@@ -26,6 +26,7 @@ provide('eventProfileHeaderCollapsed', eventProfileHeaderCollapsed)
 const usesPublicSite = computed(() => usesPublicShell(route))
 const isEventProfileRoute = computed(() => ['event-details', 'event-details-legacy'].includes(route.name))
 watch(() => route.name, (name) => {
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', name === 'home' ? '#000000' : '#ef277a')
   const screen = ['event-details', 'event-details-legacy'].includes(name) ? 'event-page' : name === 'event-tickets' ? 'event-tickets' : name === 'checkout' ? 'event-checkout' : null
   if (screen) document.body.dataset.rhPage = screen
   else if (['event-page', 'event-tickets', 'event-checkout'].includes(document.body.dataset.rhPage)) delete document.body.dataset.rhPage

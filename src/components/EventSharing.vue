@@ -2,7 +2,7 @@
 import { nextTick, ref, shallowRef } from 'vue'
 import QrcodeVue from 'qrcode.vue'
 import { drawQrExport, qrFlyerLayout, qrPositions } from '@/utils/eventQrExport'
-import { DocumentDuplicateIcon, QrCodeIcon, XMarkIcon } from '@/components/icons/pngIcons'
+import { DocumentDuplicateIcon, QrCodeIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import { getEventShareLinks, createEventShareLink } from '@/services/dashboardShareService'
 import { mergeShareLinks, platformFor } from '@/components/event-workspace/promotionModel'
 const props = defineProps({
@@ -197,7 +197,7 @@ function savePoster() {
 defineExpose({ openShare })
 </script>
 <template>
-  <button type="button" class="ep-secondary rh24-quiet-button" @click="openPoster">
+  <button v-if="owner" type="button" class="ep-secondary rh24-quiet-button" @click="openPoster">
     <QrCodeIcon />Print QR code
   </button>
   <dialog

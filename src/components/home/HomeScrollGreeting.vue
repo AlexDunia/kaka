@@ -103,15 +103,27 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+#app .public-site .home-greeting-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
 #app .public-site .home-greeting-wave {
-  margin-left: 4px;
-  vertical-align: middle;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  transform-origin: center;
 }
 #app .public-site .home-greeting-wave img {
   display: block;
   width: 20px;
   height: 20px;
   animation: none;
+  transform: rotate(-30deg);
+  transform-origin: center;
 }
 .home-greeting-label {
   padding-bottom: 3px;

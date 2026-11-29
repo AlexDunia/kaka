@@ -99,6 +99,8 @@
   --ds-event-card-cover-ratio: 1.9;
   --ds-event-card-radius: 4px;
   --ds-event-card-price-weight: 700;
+  --ds-event-grid-row-gap: var(--ds-space-64);
+  --ds-event-grid-row-gap-mobile: var(--ds-space-40);
 }
 #app, #app :is(.public-site, .event-profile, .event-workspace, .app-container) {
   --rh-color-canvas: var(--ds-color-canvas);

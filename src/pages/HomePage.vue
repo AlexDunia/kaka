@@ -7,7 +7,7 @@ defineProps({ sectionOnly: String })
 const root = ref(null)
 const publicPageLoading = inject('publicPageLoading', ref(false))
 const heroReady = computed(() => !publicPageLoading.value)
-const heroCaption = ['Concerts,', 'meetups,', 'pop-ups and culture,', 'all in one place.']
+const heroCaption = ['Create your event,', 'sell tickets', 'and welcome your guests,', 'all in one place.']
 const { replay } = useLandingMotion(root)
 const campaignHeading = ref(null)
 const campaignArmed = ref(false)
@@ -39,15 +39,13 @@ const asset = (path) => `${import.meta.env.BASE_URL}${path}`
     >
       <div class="container hero-grid">
         <div class="hero-copy">
-          <h1 id="hero-title" aria-label="Find events worth showing up for.">
+          <h1 id="hero-title" aria-label="Everything you need to run your event.">
             <span class="hero-title-opening" aria-hidden="true"
-              ><span class="hero-bounce-word" style="--beat: 0">Find events</span>
-              <span class="hero-bounce-word" style="--beat: 1">worth</span></span
+              ><span class="hero-bounce-word" style="--beat: 0">Everything</span>{{ ' ' }}<span class="hero-bounce-word" style="--beat: 1">you need</span></span
             >
             {{ ' '
             }}<span class="hero-title-accent" aria-hidden="true"
-              ><span class="hero-bounce-word" style="--beat: 2">showing up</span>
-              <span class="hero-bounce-word" style="--beat: 3">for.</span></span
+              ><span class="hero-bounce-word" style="--beat: 2">to run</span>{{ ' ' }}<span class="hero-bounce-word" style="--beat: 3">your event.</span></span
             >
           </h1>
           <p class="hero-lede">
@@ -100,9 +98,9 @@ const asset = (path) => `${import.meta.env.BASE_URL}${path}`
                 'campaign-heading--playing': campaignPlaying,
               }"
             >
-              <span class="campaign-phrase campaign-phrase--first">Everything</span
+              <span class="campaign-phrase campaign-phrase--first">From the first ticket</span
               ><span class="campaign-phrase campaign-phrase--second"
-                >you need to run your event.</span
+                >to the last guest.</span
               >
             </h2>
             <p>Share it, manage your guests and see your sales in one place.</p>

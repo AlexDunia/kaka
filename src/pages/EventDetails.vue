@@ -1,20 +1,10 @@
 <script setup>
 import FeedbackToast from '@/components/FeedbackToast.vue'
-import { HeartIcon, ShareIcon, ChevronLeftIcon } from '@heroicons/vue/24/outline'
+import { HeartIcon, ShareIcon, ChevronLeftIcon, EyeIcon, Squares2X2Icon, PencilSquareIcon, CalendarDaysIcon, MapPinIcon, GlobeAltIcon, ChevronRightIcon, XMarkIcon, SparklesIcon, TicketIcon, CheckIcon, InformationCircleIcon } from '@heroicons/vue/24/outline'
 import { pngIconUrl } from '@/constants/pngIcons'
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRoute, useRouter } from 'vue-router'
-import {
-  CalendarDaysIcon,
-  MapPinIcon,
-  GlobeAltIcon,
-  ChevronRightIcon,
-  XMarkIcon,
-  SparklesIcon,
-  TicketIcon,
-  CheckIcon,
-} from '@/components/icons/pngIcons'
 import { useEventStore } from '@/stores/events'
 import { useAuthStore } from '@/stores/auth'
 import { useSeo } from '@/composables/useSeo'
@@ -62,11 +52,14 @@ const preview = computed(() => isStaticPreview() || Boolean(getStaticEvent(route
 const ticketPickerOpen = computed(
   () => route.query.tickets === '1' || typeof route.query.ticket === 'string',
 )
+const mobileLayoutQuery = window.matchMedia('(max-width: 768px), (max-width: 1000px) and (hover: none) and (pointer: coarse)')
+const mobileLayout = ref(mobileLayoutQuery.matches)
+function syncMobileLayout() { mobileLayout.value = mobileLayoutQuery.matches }
 const attendeeView = ref(false)
 const canEdit = computed(
   () =>
-    isStaticPreview() || (authStore.isAuthenticated &&
-    Number(currentEvent.value?.created_by) === Number(authStore.user?.id)),
+    authStore.isAuthenticated && authStore.user?.id != null && currentEvent.value?.created_by != null &&
+    Number(currentEvent.value.created_by) === Number(authStore.user.id),
 )
 const showOwnerActions = computed(() => canEdit.value && !attendeeView.value)
 watch(() => [route.params.id, authStore.user?.id], () => { attendeeView.value = false })
@@ -162,6 +155,11 @@ function openTickets() {
 }
 function updateScroll() {
   scrollFrame = 0
+  if (mobileLayout.value) {
+    headerCollapsed.value = false
+    document.body.classList.remove('rh30-scrolled')
+    return
+  }
   if (!navAnchor.value || loading.value || error.value) {
     headerCollapsed.value = false
     return
@@ -377,6 +375,7 @@ onMounted(() => {
   } catch {
     following.value = []
   }
+  mobileLayoutQuery.addEventListener('change', syncMobileLayout)
   window.addEventListener('scroll', scheduleScroll, { passive: true })
   window.addEventListener('resize', scheduleScroll)
   clockTimer = setInterval(() => {
@@ -387,6 +386,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   requestVersion++
   headerCollapsed.value = false
+  mobileLayoutQuery.removeEventListener('change', syncMobileLayout)
   window.removeEventListener('scroll', scheduleScroll)
   window.removeEventListener('resize', scheduleScroll)
   cancelAnimationFrame(scrollFrame)
@@ -438,6 +438,7 @@ onBeforeUnmount(() => {
                 </button>
               </div>
             </div>
+            <div id="ep-mobile-owner-tools" class="ep-mobile-owner-tools" :class="{ 'ep-mobile-owner-tools--owner': canEdit }"></div>
           </div>
           <div class="ep-system-hero-copy">
             <span class="ep-eyebrow">{{ profile.category }}</span>
@@ -446,7 +447,7 @@ onBeforeUnmount(() => {
               This event has been cancelled. Bookings are closed. Refund updates will be sent to
               buyers.
             </p>
-            <p v-if="profile.summary">{{ profile.summary }}</p>
+            <p v-if="profile.summary" class="ep-hero-summary">{{ profile.summary }}</p>
             <div v-if="profile.tags.length" class="ep-system-hero-tags">
               <span v-for="tag in profile.tags" :key="tag">{{ tag }}</span>
             </div>
@@ -466,6 +467,7 @@ onBeforeUnmount(() => {
             </div>
           </div>
         </section>
+        <Teleport defer to="#ep-mobile-owner-tools" :disabled="!mobileLayout">
         <div class="ep-action-strip rh24-action-strip" :class="{ 'ep-action-strip--empty-mobile': !hasHeroSignal && !canEdit }">
           <div v-if="hasHeroSignal" class="ep-signal rh24-signal">
             <span class="ep-signal-icon rh24-signal-icon"><SparklesIcon /></span>
@@ -480,9 +482,9 @@ onBeforeUnmount(() => {
           </div>
           <div class="ep-inline-actions rh24-inline-actions">
             <button v-if="canEdit" type="button" class="ep-secondary" :aria-pressed="attendeeView" @click="attendeeView = !attendeeView">
-              {{ attendeeView ? 'Return to organiser view' : 'Preview attendee view' }}
+              <EyeIcon aria-hidden="true" />{{ attendeeView ? 'Return to organiser view' : 'Preview attendee view' }}
             </button>
-            <RouterLink v-if="showOwnerActions" class="ep-secondary" :to="{ name: 'dashboard-event', params: { eventId: profile.id } }">Visit dashboard</RouterLink>
+            <RouterLink v-if="showOwnerActions" class="ep-secondary" :to="{ name: 'dashboard-event', params: { eventId: profile.id } }"><Squares2X2Icon aria-hidden="true" />Visit dashboard</RouterLink>
             <button
               v-if="showOwnerActions"
               type="button"
@@ -495,7 +497,7 @@ onBeforeUnmount(() => {
                 })
               "
             >
-              Edit event</button
+              <PencilSquareIcon aria-hidden="true" />Edit event</button
             ><button
               type="button"
               class="ep-secondary rh24-quiet-button ep-desktop-hero-action"
@@ -525,6 +527,7 @@ onBeforeUnmount(() => {
             />
           </div>
         </div>
+        </Teleport>
       </div>
       <div ref="navAnchor" class="ep-nav-anchor"></div>
       <div ref="sectionNav" class="ep-section-bar rh29-nav-row">
@@ -611,7 +614,7 @@ onBeforeUnmount(() => {
             </div>
             <div v-if="profile.extras.length" class="ep-extra-details rh25-extras">
               <div v-for="detail in profile.extras" :key="detail.label">
-                <h3>{{ detail.label }}</h3>
+                <InformationCircleIcon class="ep-extra-icon" aria-hidden="true" /><h3>{{ detail.label }}</h3>
                 <p>{{ detail.value }}</p>
               </div>
             </div>
@@ -640,7 +643,7 @@ onBeforeUnmount(() => {
                 ><span class="ep-person-meta rh24-person-meta"
                   ><small v-if="guest.role" class="rh24-role">{{ guest.role }}</small
                   ><strong>{{ guest.name }}</strong
-                  ><span>View profile <ChevronRightIcon /></span
+                  ><span>View profile</span
                 ></span>
               </button>
             </div>
@@ -648,7 +651,7 @@ onBeforeUnmount(() => {
           <section v-if="profile.schedule.length" id="ep-schedule" class="ep-chapter rh24-chapter">
             <div class="ep-section-heading rh24-section-heading">
               <div><h2>Schedule</h2></div>
-              <p>See what’s planned.</p>
+              <p class="ep-desktop-schedule-caption">See what&rsquo;s planned.</p>
             </div>
             <div v-if="profile.schedule.length" class="ep-schedule rh24-schedule-list">
               <div v-for="(item, index) in profile.schedule" :key="index">
@@ -700,9 +703,7 @@ onBeforeUnmount(() => {
             class="ep-organiser rh24-organizer"
             aria-labelledby="ep-organiser-title"
           >
-            <span class="ep-organiser-avatar rh24-organizer-badge">{{
-              initials(profile.organiser.name)
-            }}</span>
+            <span class="ep-organiser-avatar rh24-organizer-badge"><span>{{ initials(profile.organiser.name) }}</span><img v-if="profile.organiser.image" :src="profile.organiser.image" :alt="profile.organiser.name" loading="lazy" @error="$event.target.hidden = true" /></span>
             <div>
               <span class="ep-small">Presented by</span>
               <h2 id="ep-organiser-title">{{ profile.organiser.name }}</h2>
