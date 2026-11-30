@@ -16,7 +16,7 @@ onMounted(async () => {
   }
 
   try {
-    const authenticatedUser = await authStore.initialize()
+    const authenticatedUser = await authStore.initialize({ force: true })
     if (!authenticatedUser || !authStore.isAuthenticated) {
       await router.replace('/login?error=session_not_established')
       return

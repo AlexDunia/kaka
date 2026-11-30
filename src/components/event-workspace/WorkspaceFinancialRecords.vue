@@ -1,4 +1,7 @@
 <script setup>
+import AuthenticatedPageSkeleton from '@/components/AuthenticatedPageSkeleton.vue'
+import { usePageLoading } from '@/composables/usePageLoading'
+import { useMinimumLoading } from '@/composables/useMinimumLoading'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useDashboardStore } from '@/stores/dashboard'
@@ -34,6 +37,12 @@ const search = ref(''),
   selected = ref(null),
   reason = ref(''),
   notice = ref('')
+const foregroundReading = ref(false)
+const pageSkeleton = usePageLoading({
+  pending: () => reading.value && !metrics.value && !purchases.value,
+  key: () => props.eventId,
+})
+const recordsSkeleton = useMinimumLoading(foregroundReading)
 const emit = defineEmits(['changed'])
 let generation = 0,
   timer,
@@ -42,10 +51,12 @@ const scope = computed(() => `${auth.user?.id}:${props.eventId}`)
 async function load(
   page = purchases.value?.current_page || 1,
   refundPage = refunds.value?.current_page || 1,
+  { background = false } = {},
 ) {
   if (reading.value) return
   const version = generation
   reading.value = true
+  foregroundReading.value = !background
   try {
     const results = await Promise.all([
       getEventEarnings(props.eventId),
@@ -67,7 +78,10 @@ async function load(
         metrics.value = purchases.value = refunds.value = null
     }
   } finally {
-    if (version === generation) reading.value = false
+    if (version === generation) {
+      reading.value = false
+      foregroundReading.value = false
+    }
   }
 }
 function invalidate() {
@@ -140,6 +154,7 @@ watch(
   () => {
     generation++
     reading.value = false
+    foregroundReading.value = false
     busy.value = false
     metrics.value = purchases.value = refunds.value = selected.value = null
     reason.value = search.value = notice.value = error.value = ''
@@ -147,7 +162,8 @@ watch(
     if (!auth.user?.id) return
     void load(1, 1)
     timer = setInterval(() => {
-      if (document.visibilityState !== 'hidden' && !busy.value) void load()
+      if (document.visibilityState !== 'hidden' && !busy.value)
+        void load(undefined, undefined, { background: true })
     }, 15000)
   },
   { immediate: true },
@@ -159,17 +175,18 @@ onBeforeUnmount(() => {
 })
 </script>
 <template>
-  <section class="rhe-earn-section">
+  <AuthenticatedPageSkeleton v-if="pageSkeleton" variant="financial" compact />
+  <section v-show="!pageSkeleton" class="rhe-earn-section">
     <p v-if="error" role="alert">
       {{ error }} <button class="rhea-inline-link" @click="load()">Reload records</button>
     </p>
     <p v-if="notice" role="status">{{ notice }}</p>
-    <p v-if="reading" role="status">Getting your financial records…</p>
     <template v-if="!purchasesOnly">
       <section v-for="group in metrics?.by_currency || []" :key="group.currency" class="rhe-card">
         <h2>Your earnings in {{ group.currency }}</h2>
         <p>
-          Original purchase amounts stay unchanged. Ticket earnings and confirmed payouts are shown separately.
+          Original purchase amounts stay unchanged. Ticket earnings and confirmed payouts are shown
+          separately.
         </p>
         <div class="rhe-ledger">
           <div v-for="[key, label] in financialRows" :key="key">
@@ -199,7 +216,13 @@ onBeforeUnmount(() => {
             maxlength="100" /></label
         ><button class="rh-button rh-button-outline" :disabled="reading">Search</button>
       </form>
-      <div v-for="item in purchases?.data || []" :key="item.id" class="rhe-ledger">
+      <AuthenticatedPageSkeleton v-if="recordsSkeleton" variant="tickets" compact />
+      <div
+        v-show="!recordsSkeleton"
+        v-for="item in purchases?.data || []"
+        :key="item.id"
+        class="rhe-ledger"
+      >
         <strong>{{ item.ticket_name }} · {{ item.order?.public_id }}</strong>
         <p>
           {{ item.order?.customer_email }} · {{ financeStatus(item.order?.status) }} ·
@@ -218,11 +241,14 @@ onBeforeUnmount(() => {
           class="rh-button rh-button-outline"
           :disabled="busy"
           @click="selectPurchase(item)"
-         :aria-busy="busy">
+          :aria-busy="busy"
+        >
           Refund this item
         </button>
       </div>
-      <p v-if="purchases && !purchases.data.length">No purchases match your search.</p>
+      <p v-if="!recordsSkeleton && purchases && !purchases.data.length">
+        No purchases match your search.
+      </p>
       <nav v-if="purchases" aria-label="Purchase pages">
         <button
           :disabled="reading || purchases.current_page <= 1"
@@ -242,7 +268,9 @@ onBeforeUnmount(() => {
     <form v-if="selected" class="rhe-card" @submit.prevent="refund">
       <h2>Refund {{ selected.ticket_name }}</h2>
       <p>
-        This refunds all {{ selected.quantity }} tickets or tables in this item, including their guest places. We’ll check the amount and whether it can be refunded. Items with guests who have entered can’t be refunded here. Free registrations are cancelled without a payment.
+        This refunds all {{ selected.quantity }} tickets or tables in this item, including their
+        guest places. We’ll check the amount and whether it can be refunded. Items with guests who
+        have entered can’t be refunded here. Free registrations are cancelled without a payment.
       </p>
       <label
         >Reason<textarea v-model="reason" minlength="3" maxlength="300" required :disabled="busy" />
@@ -255,14 +283,21 @@ onBeforeUnmount(() => {
           class="rh-button rh-button-outline"
           :disabled="busy"
           @click="selected = null"
-         :aria-busy="busy">
+          :aria-busy="busy"
+        >
           Keep purchase
         </button>
       </div>
     </form>
     <section class="rhe-card">
       <h2>Refund history</h2>
-      <div v-for="row in refunds?.data || []" :key="row.public_id" class="rhe-ledger">
+      <AuthenticatedPageSkeleton v-if="recordsSkeleton" variant="tickets" compact />
+      <div
+        v-show="!recordsSkeleton"
+        v-for="row in refunds?.data || []"
+        :key="row.public_id"
+        class="rhe-ledger"
+      >
         <strong>{{ row.public_id }} · {{ financeStatus(row.status) }}</strong>
         <p>{{ money(row.amount_minor, row.currency) }} · {{ row.reason }}</p>
         <button
@@ -270,11 +305,12 @@ onBeforeUnmount(() => {
           class="rh-button rh-button-outline"
           :disabled="busy"
           @click="retry(row)"
-         :aria-busy="busy">
+          :aria-busy="busy"
+        >
           Check this refund again
         </button>
       </div>
-      <p v-if="refunds && !refunds.data.length">No refund requests yet.</p>
+      <p v-if="!recordsSkeleton && refunds && !refunds.data.length">No refund requests yet.</p>
       <nav v-if="refunds" aria-label="Refund pages">
         <button
           :disabled="reading || refunds.current_page <= 1"

@@ -1,4 +1,6 @@
 ﻿<script setup>
+import AuthenticatedPageSkeleton from '@/components/AuthenticatedPageSkeleton.vue'
+import { usePageLoading } from '@/composables/usePageLoading'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useRoute, useRouter } from 'vue-router'
@@ -13,6 +15,7 @@ const route = useRoute(),
   error = ref(''),
   copyMessage = ref('')
 const orderId = computed(() => String(route.params.orderId || ''))
+const pageSkeleton = usePageLoading({ pending: loading, key: orderId })
 const checkoutToken = computed(() => getOrderToken(orderId.value))
 const callbackReference = computed(() => String(route.query.reference || route.query.trxref || ''))
 const paid = computed(() =>
@@ -86,9 +89,9 @@ refreshTimer = setInterval(refreshVisible, 30000)
 window.addEventListener('focus', refreshVisible)
 </script>
 <template>
-  <main>
+  <main class="order-details-page" :aria-busy="pageSkeleton">
     <p v-if="copyMessage" role="status">{{ copyMessage }}</p>
-    <section v-if="loading">Confirming your payment…</section>
+    <AuthenticatedPageSkeleton v-if="pageSkeleton" variant="order" />
     <section v-else-if="error">
       <h1>We couldn't open this order</h1>
       <p>{{ error }}</p>

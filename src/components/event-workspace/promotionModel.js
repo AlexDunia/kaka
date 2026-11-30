@@ -64,7 +64,7 @@ export const freshDiscount = () => ({
   active: true,
 })
 export function validateDiscount(offer, codes, editing = null) {
-  if (offer.name.trim().length < 2) return 'Enter an offer name with at least 2 characters.'
+  if (offer.name.trim().length < 2) return 'Give this discount a name with at least 2 characters.'
   if (!/^[A-Z0-9-]{3,20}$/.test(offer.code))
     return 'Enter a code using 3–20 letters, numbers or hyphens.'
   if (codes.some((c) => c.code.toUpperCase() === offer.code && c.code !== editing))

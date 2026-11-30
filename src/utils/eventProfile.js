@@ -287,7 +287,6 @@ export function normalizeEventProfile(source = {}, now = new Date()) {
           : null
   return {
     id: source.id,
-    demo: source.demo === true,
     title: text(source.title) || 'Event',
     description: text(source.description),
     summary: text(source.summary || source.tagline || source.short_description),

@@ -1,5 +1,10 @@
 <script setup>
+import AuthenticatedPageSkeleton from '@/components/AuthenticatedPageSkeleton.vue'
+import WorkspacePromotionSkeleton from './WorkspacePromotionSkeleton.vue'
+import { usePageLoading } from '@/composables/usePageLoading'
+import { workspaceSkeletonVariant } from './workspaceSkeleton'
 import { pngIconUrl } from '@/constants/pngIcons'
+import { isDiscountWorkspace, discountDestination } from './discountRoutes'
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
@@ -13,8 +18,7 @@ import WorkspaceEventPreview from './WorkspaceEventPreview.vue'
 import WorkspaceEvents from './WorkspaceEvents.vue'
 import { overviewStage } from './overviewModel'
 import { useWorkspacePrivacy } from '@/composables/useWorkspacePrivacy'
-import { DASHBOARD_PREVIEW } from '@/services/dashboardPreview'
-import { usePreviewWorkspaceAttendees } from './previewAttendeesModel'
+
 const props = defineProps({
   view: String,
   event: Object,
@@ -39,9 +43,7 @@ const route = useRoute()
 const accountWorkspace = computed(() => props.view === 'events' || !props.event)
 const attendeeMode = computed(() =>
   props.event && props.overview
-    ? DASHBOARD_PREVIEW
-      ? usePreviewWorkspaceAttendees(props.event.id, props.overview.event?.ticket_mode).mode.value
-      : props.overview.event?.ticket_mode || 'paid'
+    ? props.overview.event?.ticket_mode || 'paid'
     : props.event?.ticket_mode || 'paid',
 )
 watch(
@@ -108,27 +110,60 @@ const visibleGroups = computed(() =>
     }))
     .filter((group) => group.items.length),
 )
+const discountWorkspace = computed(() => isDiscountWorkspace(props.view, route.query))
 const title = computed(() =>
   accountWorkspace.value
     ? 'Dashboard'
-    : props.view === 'edit'
-      ? 'Edit event'
-    : props.view === 'event-page'
-      ? 'Event preview'
-      : props.view === 'events'
-        ? 'Dashboard'
-        : groups.flatMap((g) => g.items).find((i) => i.key === activeView.value)?.label ||
-          'Overview',
+    : discountWorkspace.value && route.query.screen === 'create-discount'
+      ? 'What discount would you like to give?'
+      : discountWorkspace.value && route.query.screen === 'edit-discount'
+        ? 'Edit discount code'
+        : discountWorkspace.value
+          ? 'Discount codes'
+          : props.view === 'edit'
+            ? 'Edit event'
+            : props.view === 'event-page'
+              ? 'Event preview'
+              : props.view === 'events'
+                ? 'Dashboard'
+                : groups.flatMap((g) => g.items).find((i) => i.key === activeView.value)?.label ||
+                  'Overview',
 )
 const page = computed(() =>
   accountWorkspace.value
     ? 'events'
-    : props.view === 'promo' && route.query.screen === 'discount'
-      ? 'discount-detail'
-      : { share: 'promote', promo: 'discounts', email: 'messages', payout: 'earnings' }[
-          props.view
-        ] || props.view,
+    : discountWorkspace.value && ['create-discount', 'edit-discount'].includes(route.query.screen)
+      ? 'discount-form'
+      : discountWorkspace.value && route.query.screen === 'discount'
+        ? 'discount-detail'
+        : discountWorkspace.value
+          ? 'discounts'
+          : { share: 'promote', promo: 'discounts', email: 'messages', payout: 'earnings' }[
+              props.view
+            ] || props.view,
 )
+const skeletonVariant = computed(() => workspaceSkeletonVariant(page.value, route.query))
+const pageSkeleton = usePageLoading({
+  pending: () => props.loading,
+  key: () =>
+    [
+      props.view,
+      props.event?.id,
+      route.query.screen,
+      route.query.order,
+      route.query.guest,
+      route.query.history,
+      route.query.entrance,
+      route.query.doorGuest,
+      route.query.code,
+      route.query.tier,
+      route.query.source,
+      route.query.channel,
+      route.query.period,
+      route.query.discountPage,
+      route.query.attendeePage,
+    ].join(':'),
+})
 const phase = computed(
   () =>
     ({ upcoming: 'Upcoming', live: 'Live now', ended: 'Event ended', draft: 'Draft' })[
@@ -190,18 +225,20 @@ const phase = computed(
         <nav class="rh29-workspace-nav" aria-label="Workspace navigation">
           <span class="rh29-side-label">Workspace</span
           ><button class="rh29-workspace-link rh29-workspace-link-active" @click="$emit('back')">
-            <svg class="rh-side-icon" aria-hidden="true"><use href="#ico-grid" /></svg
-            >Dashboard</button
+            Dashboard</button
           ><button data-publish-events class="rh29-workspace-link" @click="$emit('back')">
-            <svg class="rh-side-icon" aria-hidden="true"><use href="#ico-calendar" /></svg>My events</button
-          ><button class="rh29-workspace-link" @click="$emit('create')">
-            <svg class="rh-side-icon" aria-hidden="true"><use href="#ico-calendar" /></svg>Create
-            event
-          </button>
+            My events</button
+          ><button class="rh29-workspace-link" @click="$emit('create')">Create event</button>
         </nav>
         <nav v-if="!accountWorkspace" class="rh-back-nav" aria-label="Your events">
           <a class="rh-my-events" href="#" @click.prevent="$emit('back')"
-            ><svg class="rh-side-icon" viewBox="0 0 24 24" aria-hidden="true"><image :href="pngIconUrl('back')" width="24" height="24" preserveAspectRatio="xMidYMid meet" /></svg
+            ><svg class="rh-side-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <image
+                :href="pngIconUrl('back')"
+                width="24"
+                height="24"
+                preserveAspectRatio="xMidYMid meet"
+              /></svg
             ><span>My events</span></a
           >
         </nav>
@@ -249,9 +286,23 @@ const phase = computed(
     <div id="top" class="main">
       <header class="topbar">
         <div class="main-inner">
-          <strong id="rh35-header-title" class="rh35-header-title" aria-live="polite">{{
-            title
-          }}</strong>
+          <button
+            v-if="page === 'discount-form'"
+            class="small-circle workspace-discount-back"
+            type="button"
+            aria-label="Back to discount codes"
+            @click="$emit('navigate', discountDestination({ view: 'promo' }, view === 'share'))"
+          >
+            <img :src="pngIconUrl('back')" width="18" height="18" alt="" aria-hidden="true" />
+          </button>
+          <strong
+            id="rh35-header-title"
+            class="rh35-header-title"
+            aria-live="polite"
+            :role="page === 'discount-form' ? 'heading' : undefined"
+            :aria-level="page === 'discount-form' ? 1 : undefined"
+            >{{ title }}</strong
+          >
           <div class="mobile-head">
             <span class="brand-square">rh<br />tk</span
             ><span class="rh-wordmark brand-name"
@@ -269,13 +320,10 @@ const phase = computed(
               aria-controls="nx-panel"
               @click="notificationPanel.toggle()"
             >
-              <svg class="icon" aria-hidden="true"><use href="#ico-bell" /></svg
-              ><span
-                v-if="notificationPanel?.pending?.length"
-                class="nx-badge"
-                aria-hidden="true"
-                >{{ notificationPanel.pending.length }}</span
-              ></button
+              <svg class="icon" aria-hidden="true"><use href="#ico-bell" /></svg>
+              <span v-if="notificationPanel?.pending?.length" class="nx-badge" aria-hidden="true">{{
+                notificationPanel.pending.length
+              }}</span></button
             ><span class="avatar" :title="displayName">{{ initials }}</span
             ><button
               class="workspace-mobile-toggle"
@@ -289,35 +337,44 @@ const phase = computed(
           </div>
         </div>
       </header>
-      <Transition name="rh-popup" appear><nav
-        v-if="mobileOpen"
-        id="workspace-mobile-nav"
-        class="workspace-mobile-nav"
-        aria-label="Mobile event navigation"
-      >
-        <button @click="$emit('back')"><svg class="rh-tab-icon" width="20" height="20" aria-hidden="true"><use href="#ico-calendar" /></svg>My events</button>
-        <button v-if="accountWorkspace" @click="navigateMobile('create')"><svg class="rh-tab-icon" width="20" height="20" aria-hidden="true"><use href="#ico-calendar" /></svg>Create event</button>
-        <strong v-else>{{ event?.title }}</strong
-        ><template v-for="group in visibleGroups" :key="group.name"
-          ><span>{{ group.name }}</span
-          ><button
-            v-for="item in group.items"
-            :key="item.key"
-            :aria-current="activeView === item.key ? 'page' : undefined"
-            @click="navigateMobile(item.key)"
-          >
-            <svg class="rh-tab-icon" width="20" height="20" aria-hidden="true"><use :href="`#ico-${item.icon}`" /></svg>{{ item.label }}
-          </button></template
+      <Transition name="rh-popup" appear
+        ><nav
+          v-if="mobileOpen"
+          id="workspace-mobile-nav"
+          class="workspace-mobile-nav"
+          aria-label="Mobile event navigation"
         >
-      </nav></Transition>
-      <main class="main-inner content" :aria-busy="loading">
-        <div v-if="loading" class="workspace-loading" role="status">
-          <span class="rh-sr">Getting your dashboard ready…</span>
-          <div class="workspace-skeleton-hero" />
-          <div class="workspace-skeleton-row"><i v-for="i in 4" :key="i" /></div>
-          <div class="workspace-skeleton-panels"><i /><i /></div>
-        </div>
-        <section v-else-if="error" class="rh-module workspace-empty" role="alert">
+          <button @click="$emit('back')">My events</button>
+          <button v-if="accountWorkspace" @click="navigateMobile('create')">Create event</button>
+          <strong v-else>{{ event?.title }}</strong
+          ><template v-for="group in visibleGroups" :key="group.name"
+            ><span>{{ group.name }}</span
+            ><button
+              v-for="item in group.items"
+              :key="item.key"
+              :aria-current="activeView === item.key ? 'page' : undefined"
+              @click="navigateMobile(item.key)"
+            >
+              {{ item.label }}
+            </button></template
+          >
+        </nav></Transition
+      >
+      <main
+        class="main-inner content"
+        :aria-busy="pageSkeleton"
+        :data-page-loading="pageSkeleton || undefined"
+      >
+        <WorkspacePromotionSkeleton
+          v-if="
+            pageSkeleton &&
+            ['promote', 'discounts', 'discount-form', 'discount-detail'].includes(page)
+          "
+          :variant="page"
+          class="auth-skeleton"
+        />
+        <AuthenticatedPageSkeleton v-else-if="pageSkeleton" :variant="skeletonVariant" />
+        <section v-if="error && !loading" class="rh-module workspace-empty" role="alert">
           <h1>
             {{
               accountWorkspace ? 'We couldn’t load your events.' : 'We couldn’t load this event.'
@@ -333,12 +390,12 @@ const phase = computed(
           @open="$emit('select-event', $event.id, $event.query)"
           @create="$emit('create')"
         />
-        <section v-else-if="!overview" class="rh-module workspace-empty" role="alert">
+        <section v-else-if="!overview && !loading" class="rh-module workspace-empty" role="alert">
           <h1>We couldn’t load this event’s overview.</h1>
           <p>Reload the event details to continue.</p>
           <button class="rh-button rh-button-dark" @click="$emit('retry')">Reload event</button>
         </section>
-        <template v-else>
+        <template v-else-if="overview">
           <WorkspaceEventPreview
             v-if="view === 'event-page'"
             :overview="overview"
@@ -396,3 +453,10 @@ const phase = computed(
 <style src="@/assets/event-workspace/checkin.css"></style>
 <style src="@/assets/event-workspace/promote.css"></style>
 <style src="@/assets/event-workspace/shell.css"></style>
+<style src="@/assets/event-workspace/discounts-mobile.css"></style>
+
+<style scoped>
+.main-inner[data-page-loading] > :not(.auth-skeleton) {
+  display: none !important;
+}
+</style>

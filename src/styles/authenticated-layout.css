@@ -1,0 +1,365 @@
+/* Authenticated layouts share one rhythm. Public-page spacing stays independent. */
+#app
+  :is(
+    .event-workspace,
+    .create-event-page,
+    .transactions-page,
+    .order-details-page,
+    .tradelog-dashboard
+  ) {
+  --rh-auth-section-gap: var(--ds-rhythm-auth-section-gap);
+  --rh-auth-tab-gap: var(--ds-rhythm-auth-tab-gap);
+  --rh-auth-page-width: var(--ds-rhythm-page-width);
+  --rh-auth-card-gap: var(--ds-rhythm-card-gap);
+  --ds-rhythm-section-gap: var(--rh-auth-section-gap);
+  --rh30-section-gap: var(--rh-auth-section-gap);
+}
+
+/* The header and every routed form/detail screen use the same content rail. */
+#app .event-workspace .main-inner {
+  box-sizing: border-box;
+  width: var(--rh-auth-page-width) !important;
+  max-width: var(--ds-rhythm-page-max) !important;
+  min-width: 0;
+  margin-inline: auto !important;
+  padding-inline: 0 !important;
+}
+#app .event-workspace .main-inner.content {
+  padding-block: var(--rh-auth-section-gap) !important;
+}
+#app .event-workspace:is([data-rh-page='overview'], [data-rh-page='events']) .main-inner.content {
+  width: 100% !important;
+  max-width: none !important;
+  padding-top: 0 !important;
+}
+#app .event-workspace[data-rh-page='overview'] .content > .rh-overview-section:not(#event-preview),
+#app .event-workspace .rh29-home-inner {
+  width: var(--rh-auth-page-width) !important;
+  max-width: var(--ds-rhythm-page-max) !important;
+  margin-inline: auto !important;
+}
+#app .event-workspace[data-rh-page='overview'] .content > .rh-overview-section {
+  margin-top: 0 !important;
+  margin-bottom: var(--rh-auth-section-gap) !important;
+}
+#app .event-workspace .rh29-home-content {
+  padding-top: var(--rh-auth-section-gap) !important;
+}
+#app
+  .event-workspace:is([data-rh-page='overview'], [data-rh-page='events'])
+  .content
+  > .auth-skeleton {
+  width: var(--rh-auth-page-width);
+  max-width: var(--ds-rhythm-page-max);
+  margin-inline: auto;
+  padding-top: var(--rh-auth-section-gap);
+}
+#app
+  .event-workspace
+  .content
+  :is(
+    .rh-summary-grid,
+    .metrics-surface,
+    .rh35-detail-stats,
+    .rh-d13-metrics,
+    .rh29-overall-kpis,
+    .rh29-event-grid,
+    .rh-dc-door-list
+  ) {
+  gap: var(--rh-auth-card-gap) !important;
+}
+
+/* Topic changes get the section gap; headings and controls keep their smaller hierarchy. */
+#app
+  .event-workspace
+  .content
+  :is(
+    .rh-page-heading,
+    .rh-v25-heading,
+    .rh-v26-history-heading,
+    .rh-attendee-source-tabs,
+    .rh-v19-summary,
+    .rh-d13-page-heading,
+    .rh-d13-metrics,
+    .rh35-detail-intro,
+    .rh35-code-hero,
+    .rh35-detail-stats,
+    .rh35-detail-panel,
+    .rh33-intro,
+    .rh35-quick,
+    .rh33-section,
+    .rhe-head,
+    .rhe-earn-section,
+    .rhea-page-head,
+    .rh-dc-top,
+    .rh-dc-activity,
+    .rh-dc-doors-section,
+    .rh-dc-manage-header,
+    .rh-dc-manage-layout,
+    .rh-dc-manage-module,
+    .rh29-overall-kpis,
+    .rh29-event-grid
+  ) {
+  margin-top: 0 !important;
+  margin-bottom: var(--rh-auth-section-gap) !important;
+}
+#app
+  .event-workspace
+  .content
+  :is(.rh-page-heading, .rh33-intro, .rh35-detail-intro, .rhe-head, .rh-module-title)
+  p:last-child {
+  margin-bottom: 0 !important;
+}
+#app
+  .event-workspace
+  .content
+  :is(
+    .rh-module-title,
+    .section-title,
+    .rh33-section-heading,
+    .rhe-section-head,
+    .rh29-home-sectiontop
+  ) {
+  margin-bottom: var(--ds-rhythm-group-gap) !important;
+}
+#app .event-workspace [role='tablist'],
+#app .event-workspace .rh-tabbar.rh-promo-tabs,
+#app .event-workspace .workspace-editor .rhs-tabs {
+  gap: var(--rh-auth-tab-gap) !important;
+  margin-bottom: var(--rh-auth-section-gap) !important;
+  border-bottom: 0;
+  max-width: 100%;
+}
+#app .event-workspace [role='tablist'] > [role='tab'][aria-selected='true'] {
+  font-weight: var(--ds-weight-semibold);
+}
+#app .event-workspace :is(.rh-v25-all-details, #rh-v25-other-guests, .rh-public-columns) {
+  row-gap: var(--rh-auth-section-gap) !important;
+}
+#app .event-workspace :is(.rh-v26-visit-card, .rh-v26-activity-card) {
+  margin-top: var(--rh-auth-section-gap) !important;
+}
+#app .event-workspace :is(.rhe-bank, .rhe-get-paid) {
+  margin-bottom: var(--rh-auth-section-gap) !important;
+}
+#app
+  .event-workspace
+  .rhe-earn-section
+  > :is(.rhe-card, form.rhe-card)
+  + :is(.rhe-card, form.rhe-card) {
+  margin-top: var(--rh-auth-section-gap);
+}
+
+#app
+  .event-workspace
+  .content
+  :is(.rh35-detail-panel, .rhe-earn-section, .rh33-section, .rh-dc-manage-module):last-child {
+  margin-bottom: 0 !important;
+}
+#app .event-workspace .rh-table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+/* One owner for spacing between discount form sections, without doubled padding. */
+#app .event-workspace .rh-discount-form-page #rh-d13-form .rh-d13-form-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rh-auth-section-gap);
+  padding: 0;
+}
+#app .event-workspace .rh-discount-form-page #rh-d13-form .rh-d13-form-section {
+  gap: var(--rh-auth-section-gap);
+  padding-block: 0 !important;
+  margin: 0;
+  border: 0;
+}
+#app .event-workspace .rh-discount-form-page .rh-d13-form-actions {
+  margin-top: 0;
+}
+#app .event-workspace .rh-discount-form-page .rh-d13-inline-fields {
+  gap: var(--rh-auth-section-gap);
+}
+#app .event-workspace :is(#rh-message-form, .rh-dc-entrance-form) > .rh-field {
+  margin-bottom: var(--rh-auth-section-gap);
+}
+#app .event-workspace .content :is(.rh-form-actions, .rhe-actions) {
+  flex-wrap: wrap;
+}
+
+/* Creation and editing keep the same cadence as the rest of the workspace. */
+#app .create-event-page:not(.ce-embedded) .ce-wrap {
+  width: var(--rh-auth-page-width);
+  max-width: var(--ds-rhythm-page-max);
+  margin-inline: auto;
+  padding-block: var(--rh-auth-section-gap);
+}
+#app .create-event-page .screen {
+  gap: var(--rh-auth-section-gap);
+}
+#app .create-event-page .ce-form .field {
+  margin-bottom: var(--rh-auth-section-gap);
+}
+#app .create-event-page .ce-form :is(.two-col, .three-col) {
+  row-gap: var(--rh-auth-section-gap);
+}
+#app .create-event-page .ce-form :is(.two-col, .three-col) > .field,
+#app .create-event-page .ce-form .field:last-child {
+  margin-bottom: 0;
+}
+#app .create-event-page.ce-embedded .screen + .screen {
+  margin-top: var(--rh-auth-section-gap);
+}
+#app .create-event-page .nav-actions {
+  margin-top: var(--rh-auth-section-gap);
+  margin-bottom: 0;
+}
+#app .create-event-page .preview-toggle {
+  margin-top: 0;
+  margin-bottom: var(--rh-auth-section-gap);
+}
+
+#app .transactions-page,
+#app .order-details-page {
+  box-sizing: border-box;
+  width: var(--rh-auth-page-width);
+  max-width: var(--ds-rhythm-page-max);
+  margin-inline: auto;
+  padding: var(--rh-auth-section-gap) 0;
+}
+#app .transactions-page > h1 {
+  margin-bottom: var(--rh-auth-section-gap) !important;
+}
+#app .transactions-page > .overflow-hidden {
+  overflow-x: auto;
+}
+#app .order-details-page > section {
+  margin-bottom: var(--rh-auth-section-gap);
+}
+#app .order-details-page article > div {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+
+#app .tradelog-dashboard #contentInner {
+  padding-block: var(--rh-auth-section-gap);
+}
+#app .tradelog-dashboard .section-hd {
+  margin-top: var(--rh-auth-section-gap);
+}
+
+/* Let grid children shrink around long guest names, references, emails and controls. */
+#app
+  .event-workspace
+  .content
+  :is(
+    .rh-screen,
+    .rh-module,
+    .rh-two-col,
+    .rh-summary-grid,
+    .rh-message-columns,
+    .rh-dc-manage-layout,
+    .rh-purchase-guest-content,
+    .rh35-facts,
+    .rhe-card,
+    .rhe-form
+  ) {
+  min-width: 0;
+  max-width: 100%;
+}
+#app .event-workspace .content :is(.rh-two-col, .rh-message-columns, .rh-dc-manage-layout) > * {
+  min-width: 0;
+}
+#app
+  .event-workspace
+  .content
+  :is(.rh-person-copy, .rh-v25-fields strong, .rh35-facts dd, .rhe-ledger) {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 760px) {
+  #app
+    :is(
+      .event-workspace,
+      .create-event-page,
+      .transactions-page,
+      .order-details-page,
+      .tradelog-dashboard
+    ) {
+    --rh-auth-section-gap: var(--ds-rhythm-auth-section-gap-mobile);
+    --rh-auth-tab-gap: var(--ds-rhythm-auth-tab-gap-mobile);
+    --rh-auth-page-width: var(--ds-rhythm-page-width-mobile);
+    --rh-auth-card-gap: var(--ds-rhythm-card-gap-mobile);
+  }
+  #app
+    .event-workspace
+    .content
+    :is(
+      .rh-two-col,
+      .rh-message-columns,
+      .rh-public-columns,
+      .rh-purchase-guest-content,
+      .rh-dc-top,
+      .rh-dc-manage-layout,
+      .rhea-overview,
+      .rhe-form
+    ) {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: var(--rh-auth-section-gap);
+  }
+  #app
+    .event-workspace
+    .content
+    :is(
+      .rh-summary-grid,
+      .metrics-surface,
+      .rh-v19-summary,
+      .rh35-detail-stats,
+      .rh-d13-metrics,
+      .rhea-metrics,
+      .rhea-ticket-metrics,
+      .rh29-overall-kpis,
+      .rh29-event-grid
+    ) {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: var(--rh-auth-card-gap);
+  }
+  #app
+    .event-workspace
+    .content
+    :is(.rh-page-heading, .rhe-head, .rhe-section-head, .rh33-section-heading) {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  #app .event-workspace .content :is(.rh-module, .rh35-detail-panel, .rh-v25-info-card) {
+    box-sizing: border-box;
+  }
+  #app .event-workspace :is(dialog, .workspace-dialog) {
+    box-sizing: border-box;
+    max-width: calc(100vw - 32px);
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+  }
+  #app
+    .event-workspace
+    .content
+    :is(input:not([type='checkbox']):not([type='radio']), textarea, select) {
+    min-width: 0;
+    max-width: 100%;
+  }
+  #app .create-event-page .ce-form :is(.two-col, .three-col) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #app .order-details-page > section {
+    box-sizing: border-box;
+    width: 100%;
+    padding: var(--ds-space-20);
+  }
+}
+
+@media (min-width: 761px) and (max-width: 1100px) {
+  #app .event-workspace .content :is(.metrics-surface, .rhea-ticket-metrics) {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}

@@ -1,4 +1,6 @@
 <script setup>
+import AuthenticatedPageSkeleton from '@/components/AuthenticatedPageSkeleton.vue'
+import { usePageLoading } from '@/composables/usePageLoading'
 import { computed, inject, nextTick, onMounted, onUnmounted, ref } from 'vue'
 
 const themeController = inject('themeController', null)
@@ -9,6 +11,7 @@ const storageKey = 'tj2_notes'
 
 const notes = ref([])
 const currentId = ref(null)
+const pageSkeleton = usePageLoading({ key: currentId })
 const emotions = ref([])
 const rating = ref(0)
 const tags = ref([])
@@ -360,7 +363,11 @@ onUnmounted(() => {
           <div class="nc-title">{{ note.title || 'Untitled trade' }}</div>
           <div class="nc-meta">
             <span v-if="note.symbol" class="badge b-sym">{{ note.symbol }}</span>
-            <span v-if="note.direction" class="badge" :class="note.direction === 'Long' ? 'b-long' : 'b-short'">
+            <span
+              v-if="note.direction"
+              class="badge"
+              :class="note.direction === 'Long' ? 'b-long' : 'b-short'"
+            >
               {{ note.direction }}
             </span>
             <span
@@ -391,7 +398,8 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <div id="main">
+    <div id="main" :aria-busy="pageSkeleton" :data-page-loading="pageSkeleton || undefined">
+      <AuthenticatedPageSkeleton v-if="pageSkeleton" variant="journal" class="journal-skeleton" />
       <div id="toolbar">
         <select class="tb-select" @change="applyFontSize">
           <option value="3">Normal</option>
@@ -401,7 +409,9 @@ onUnmounted(() => {
         </select>
         <div class="tb-sep"></div>
         <button class="tb-btn" title="Bold" @click="fmt('bold')"><b>B</b></button>
-        <button class="tb-btn" title="Italic" @click="fmt('italic')"><i style="font-style: italic">I</i></button>
+        <button class="tb-btn" title="Italic" @click="fmt('italic')">
+          <i style="font-style: italic">I</i>
+        </button>
         <button class="tb-btn" title="Underline" @click="fmt('underline')"><u>U</u></button>
         <div class="tb-sep"></div>
         <button class="tb-btn" title="Bullets" @click="fmt('insertUnorderedList')">
@@ -488,7 +498,12 @@ onUnmounted(() => {
               </div>
               <div class="info-cell">
                 <div class="info-lbl">Direction</div>
-                <select v-model="getNote().direction" class="info-select" id="mDirection" @change="calcPnL">
+                <select
+                  v-model="getNote().direction"
+                  class="info-select"
+                  id="mDirection"
+                  @change="calcPnL"
+                >
                   <option value="">-</option>
                   <option>Long</option>
                   <option>Short</option>
@@ -496,7 +511,12 @@ onUnmounted(() => {
               </div>
               <div class="info-cell">
                 <div class="info-lbl">Asset class</div>
-                <select v-model="getNote().asset" class="info-select" id="mAsset" @change="updateMeta">
+                <select
+                  v-model="getNote().asset"
+                  class="info-select"
+                  id="mAsset"
+                  @change="updateMeta"
+                >
                   <option value="">-</option>
                   <option>Forex</option>
                   <option>Crypto</option>
@@ -506,7 +526,12 @@ onUnmounted(() => {
               </div>
               <div class="info-cell">
                 <div class="info-lbl">Outcome</div>
-                <select v-model="getNote().outcome" class="info-select" id="mOutcome" @change="updateMeta">
+                <select
+                  v-model="getNote().outcome"
+                  class="info-select"
+                  id="mOutcome"
+                  @change="updateMeta"
+                >
                   <option value="">-</option>
                   <option>Win</option>
                   <option>Loss</option>
@@ -653,7 +678,9 @@ onUnmounted(() => {
 
             <div class="section-hd">
               <svg viewBox="0 0 24 24">
-                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                <polygon
+                  points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"
+                />
               </svg>
               <span class="section-hd-label">Trade quality</span>
               <div class="section-hd-line"></div>
@@ -677,7 +704,9 @@ onUnmounted(() => {
 
             <div class="section-hd">
               <svg viewBox="0 0 24 24">
-                <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
+                <path
+                  d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"
+                />
                 <line x1="7" y1="7" x2="7.01" y2="7" />
               </svg>
               <span class="section-hd-label">Tags</span>
@@ -857,7 +886,7 @@ onUnmounted(() => {
 .logo-text {
   font-size: 14px;
   font-weight: 700;
-  color:var(--color-text);
+  color: var(--color-text);
   letter-spacing: -0.01em;
 }
 
@@ -901,7 +930,7 @@ onUnmounted(() => {
   border-radius: var(--radius-sm);
   padding: 7px 10px;
   font-size: 12px;
-  color:var(--color-muted);
+  color: var(--color-muted);
   outline: none;
   font-family: 'Inter', sans-serif;
   transition:
@@ -910,7 +939,7 @@ onUnmounted(() => {
 }
 
 .sb-search input::placeholder {
-  color:var(--color-muted);
+  color: var(--color-muted);
 }
 
 .sb-search input:focus {
@@ -924,7 +953,7 @@ onUnmounted(() => {
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color:var(--color-muted);
+  color: var(--color-muted);
 }
 
 #noteList {
@@ -951,7 +980,7 @@ onUnmounted(() => {
 
 .note-card.active {
   background: rgba(29, 111, 242, 0.12);
-  border-color: rgba(29,111,242,0.165);
+  border-color: rgba(29, 111, 242, 0.165);
 }
 
 .note-card.active::before {
@@ -969,7 +998,7 @@ onUnmounted(() => {
 .nc-title {
   font-size: 12.5px;
   font-weight: 500;
-  color:var(--color-muted);
+  color: var(--color-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1023,7 +1052,7 @@ onUnmounted(() => {
 
 .nc-date {
   font-size: 10px;
-  color:var(--color-muted);
+  color: var(--color-muted);
   margin-top: 3px;
 }
 
@@ -1047,7 +1076,7 @@ onUnmounted(() => {
 .stat-val {
   font-size: 15px;
   font-weight: 700;
-  color:var(--color-text);
+  color: var(--color-text);
   font-family: 'JetBrains Mono', monospace;
   letter-spacing: -0.02em;
 }
@@ -1062,7 +1091,7 @@ onUnmounted(() => {
 
 .stat-lbl {
   font-size: 9px;
-  color:var(--color-muted);
+  color: var(--color-muted);
   text-transform: uppercase;
   letter-spacing: 0.07em;
   margin-top: 2px;
@@ -1739,7 +1768,7 @@ onUnmounted(() => {
   bottom: 72px;
   right: 28px;
   background: var(--ink);
-  color:var(--color-text);
+  color: var(--color-text);
   padding: 10px 18px;
   border-radius: var(--radius-md);
   font-size: 13px;
@@ -1827,7 +1856,7 @@ onUnmounted(() => {
   margin-top: 4px;
   padding: 9px 20px;
   background: var(--blue);
-  color:var(--color-text);
+  color: var(--color-text);
   border: none;
   border-radius: var(--radius-sm);
   font-size: 13px;
@@ -1919,7 +1948,11 @@ onUnmounted(() => {
 
 .tradelog-dashboard.light-mode .note-card.active {
   background: color-mix(in srgb, var(--color-primary, #22c55e) 12%, transparent);
-  border-color: color-mix(in srgb, var(--color-primary, color-mix(in srgb, #22c55e 55%, transparent)) 30%, transparent);
+  border-color: color-mix(
+    in srgb,
+    var(--color-primary, color-mix(in srgb, #22c55e 55%, transparent)) 30%,
+    transparent
+  );
 }
 
 .tradelog-dashboard.light-mode .nc-title,
@@ -1975,5 +2008,14 @@ onUnmounted(() => {
   .info-cell:nth-child(2n) {
     border-right: none;
   }
+}
+</style>
+
+<style scoped>
+#main[data-page-loading] > :not(.auth-skeleton) {
+  display: none !important;
+}
+.journal-skeleton {
+  padding: 32px;
 }
 </style>

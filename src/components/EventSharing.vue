@@ -2,7 +2,7 @@
 import { nextTick, ref, shallowRef } from 'vue'
 import QrcodeVue from 'qrcode.vue'
 import { drawQrExport, qrFlyerLayout, qrPositions } from '@/utils/eventQrExport'
-import { DocumentDuplicateIcon, QrCodeIcon, XMarkIcon } from '@heroicons/vue/24/outline'
+import { DocumentDuplicateIcon, XMarkIcon } from '@/components/icons/pngIcons'
 import { getEventShareLinks, createEventShareLink } from '@/services/dashboardShareService'
 import { mergeShareLinks, platformFor } from '@/components/event-workspace/promotionModel'
 const props = defineProps({
@@ -198,7 +198,7 @@ defineExpose({ openShare })
 </script>
 <template>
   <button v-if="owner" type="button" class="ep-secondary rh24-quiet-button" @click="openPoster">
-    <QrCodeIcon />Print QR code
+    Print QR code
   </button>
   <dialog
     ref="share"
@@ -237,16 +237,21 @@ defineExpose({ openShare })
             label
           }}</a
           ><button v-else class="ep-secondary" @click="copy(linkFor(key))">
-            {{ label }} <DocumentDuplicateIcon aria-hidden="true" /></button
-        ></template>
+            {{ label }}
+          </button></template
+        >
       </div>
       <p>Instagram and TikTok copy a link you can paste into your post or profile.</p>
-      <button v-if="owner" class="ep-primary" :disabled="busy || !loaded" @click="generate" :aria-busy="busy">
+      <button
+        v-if="owner"
+        class="ep-primary"
+        :disabled="busy || !loaded"
+        @click="generate"
+        :aria-busy="busy"
+      >
         {{ busy ? 'Getting your links ready…' : 'Generate event links' }}
       </button>
-      <p v-if="owner">
-        See which links bring visitors and ticket buyers.
-      </p>
+      <p v-if="owner">See which links bring visitors and ticket buyers.</p>
       <p role="status">{{ message }}</p>
     </div>
   </dialog>
@@ -324,9 +329,19 @@ defineExpose({ openShare })
       <p role="status">{{ busy ? 'Preparing your image…' : message }}</p>
       <button v-if="!busy && !loaded" class="ep-secondary" @click="renderPoster">Try again</button>
       <div class="event-export-actions">
-        <button class="ep-primary" :disabled="busy || !loaded" @click="savePoster" :aria-busy="busy">
+        <button
+          class="ep-primary"
+          :disabled="busy || !loaded"
+          @click="savePoster"
+          :aria-busy="busy"
+        >
           {{ exportMode === 'qr' ? 'Save QR code' : 'Save flyer' }}</button
-        ><button class="ep-secondary" :disabled="busy || !loaded" @click="printPoster" :aria-busy="busy">
+        ><button
+          class="ep-secondary"
+          :disabled="busy || !loaded"
+          @click="printPoster"
+          :aria-busy="busy"
+        >
           Print
         </button>
       </div>

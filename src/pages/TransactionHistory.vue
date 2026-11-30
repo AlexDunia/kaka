@@ -1,6 +1,10 @@
 <template>
-  <div class="transactions-page">
-    <h1 class="text-2xl font-bold mb-6">Your tickets</h1>
+  <div class="transactions-page" :aria-busy="pageSkeleton">
+    <span v-if="pageSkeleton" class="transaction-loading-status" role="status"
+      >Getting your tickets ready…</span
+    >
+    <SkeletonBlock v-if="pageSkeleton" shape="heading" class="mb-6" />
+    <h1 v-show="!pageSkeleton" class="text-2xl font-bold mb-6">Your tickets</h1>
     <div class="bg-white rounded-lg shadow overflow-hidden">
       <table class="min-w-full divide-y divide-gray-200">
         <thead class="bg-gray-50">
@@ -37,27 +41,9 @@
             </th>
           </tr>
         </thead>
-        <tbody class="bg-white divide-y divide-gray-200">
-          <template v-if="loading">
-            <tr v-for="row in 5" :key="`transaction-skeleton-${row}`">
-              <td class="px-6 py-4">
-                <span class="transaction-skeleton transaction-skeleton--id"></span>
-              </td>
-              <td class="px-6 py-4">
-                <span class="transaction-skeleton transaction-skeleton--event"></span>
-              </td>
-              <td class="px-6 py-4">
-                <span class="transaction-skeleton transaction-skeleton--date"></span>
-              </td>
-              <td class="px-6 py-4">
-                <span class="transaction-skeleton transaction-skeleton--amount"></span>
-              </td>
-              <td class="px-6 py-4">
-                <span class="transaction-skeleton transaction-skeleton--status"></span>
-              </td>
-            </tr>
-          </template>
-          <tr v-else-if="error">
+        <SkeletonTableRows v-if="pageSkeleton" :columns="5" :rows="5" />
+        <tbody v-show="!pageSkeleton" class="bg-white divide-y divide-gray-200">
+          <tr v-if="error">
             <td colspan="5" class="px-6 py-4 text-center text-red-600">
               {{ error }}
             </td>
@@ -99,7 +85,9 @@
       </table>
     </div>
     <nav v-if="lastPage > 1" aria-label="Order pages" class="mt-6 flex gap-4 items-center">
-      <button :disabled="page <= 1 || loading" @click="load(page - 1)" :aria-busy="loading">Previous</button>
+      <button :disabled="page <= 1 || loading" @click="load(page - 1)" :aria-busy="loading">
+        Previous
+      </button>
       <span>Page {{ page }} of {{ lastPage }}</span>
       <button :disabled="page >= lastPage || loading" @click="load(page + 1)">Next</button>
     </nav>
@@ -107,7 +95,10 @@
 </template>
 
 <script setup>
-import { ref, watch } from 'vue'
+import SkeletonTableRows from '@/components/SkeletonTableRows.vue'
+import SkeletonBlock from '@/components/SkeletonBlock.vue'
+import { usePageLoading } from '@/composables/usePageLoading'
+import { onBeforeUnmount, ref, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { getBuyerOrders } from '@/services/checkoutService'
 
@@ -115,6 +106,7 @@ const transactions = ref([])
 const loading = ref(true)
 const error = ref(null)
 const auth = useAuthStore()
+const pageSkeleton = usePageLoading({ pending: loading, key: () => auth.user?.id })
 let requestVersion = 0
 const page = ref(1)
 const lastPage = ref(1)
@@ -174,59 +166,23 @@ watch(
   () => load(),
   { immediate: true },
 )
+onBeforeUnmount(() => {
+  requestVersion++
+})
 </script>
 
 <style scoped>
+.transaction-loading-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .transactions-page {
   padding: 2rem;
   max-width: 1200px;
   margin: 0 auto;
-}
-
-.transaction-skeleton {
-  display: block;
-  height: 16px;
-  border-radius: 999px;
-  background:
-    linear-gradient(90deg, transparent, var(--color-skeleton-highlight), transparent),
-    var(--color-skeleton-base);
-  background-size: 220% 100%;
-  animation: transactionSkeletonShimmer 1.35s ease-in-out infinite;
-}
-
-.transaction-skeleton--id {
-  width: 96px;
-}
-
-.transaction-skeleton--event {
-  width: min(180px, 80%);
-}
-
-.transaction-skeleton--date {
-  width: 120px;
-}
-
-.transaction-skeleton--amount {
-  width: 76px;
-}
-
-.transaction-skeleton--status {
-  width: 88px;
-  height: 26px;
-}
-
-@keyframes transactionSkeletonShimmer {
-  0% {
-    background-position: 180% 0;
-  }
-  100% {
-    background-position: -60% 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .transaction-skeleton {
-    animation: none;
-  }
 }
 </style>

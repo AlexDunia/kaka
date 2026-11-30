@@ -1,14 +1,12 @@
 <template>
   <div class="cart-bg">
-    <button class="back-button" @click="$emit('back')">← Back</button>
+    <button class="back-button" @click="$emit('back')">Back</button>
     <div class="cart-container">
       <h1 class="cart-title">Your cart</h1>
       <div v-if="isEmpty" class="cart-empty">
         <div class="empty-cart-icon">🛒</div>
         <p>Your cart is empty.</p>
-        <button class="continue-shopping" @click="$emit('continue-shopping')">
-          Find events
-        </button>
+        <button class="continue-shopping" @click="$emit('continue-shopping')">Find events</button>
       </div>
       <div v-else class="cart-list">
         <div v-for="item in items" :key="item.eventId + '-' + item.ticketId" class="cart-item">
@@ -33,9 +31,36 @@
                   @click="$emit('update-quantity', item, item.quantity - 1)"
                   :disabled="item.quantity <= 1"
                   class="qty-btn"
-                 aria-label="Decrease quantity"><svg width="1em" height="1em" viewBox="0 0 24 24" aria-hidden="true" focusable="false" style="vertical-align: middle"><image :href="pngIconUrl('minus')" width="24" height="24" /></svg></button>
+                  aria-label="Decrease quantity"
+                >
+                  <svg
+                    width="1em"
+                    height="1em"
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                    focusable="false"
+                    style="vertical-align: middle"
+                  >
+                    <image :href="pngIconUrl('minus')" width="24" height="24" />
+                  </svg>
+                </button>
                 <span class="cart-qty">{{ item.quantity }}</span>
-                <button @click="$emit('update-quantity', item, item.quantity + 1)" class="qty-btn" aria-label="Increase quantity"><svg width="1em" height="1em" viewBox="0 0 24 24" aria-hidden="true" focusable="false" style="vertical-align: middle"><image :href="pngIconUrl('plus')" width="24" height="24" /></svg></button>
+                <button
+                  @click="$emit('update-quantity', item, item.quantity + 1)"
+                  class="qty-btn"
+                  aria-label="Increase quantity"
+                >
+                  <svg
+                    width="1em"
+                    height="1em"
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                    focusable="false"
+                    style="vertical-align: middle"
+                  >
+                    <image :href="pngIconUrl('plus')" width="24" height="24" />
+                  </svg>
+                </button>
                 <button
                   class="cart-remove cart-remove-inline"
                   @click="$emit('remove-item', item)"
@@ -52,7 +77,14 @@
                     stroke-linecap="round"
                     stroke-linejoin="round"
                     class="remove-svg"
-                  ><image :href="pngIconUrl('trash')" width="24" height="24" preserveAspectRatio="xMidYMid meet" /></svg>
+                  >
+                    <image
+                      :href="pngIconUrl('trash')"
+                      width="24"
+                      height="24"
+                      preserveAspectRatio="xMidYMid meet"
+                    />
+                  </svg>
                 </button>
               </div>
               <div class="cart-price">
@@ -144,7 +176,7 @@ defineEmits([
 .cart-title {
   font-size: 1.5rem;
   font-weight: 700;
-  color:var(--color-text);
+  color: var(--color-text);
   margin: 0.5rem 1rem 1rem;
   letter-spacing: -0.01em;
   text-align: left;
@@ -152,7 +184,7 @@ defineEmits([
 }
 
 .cart-empty {
-  color:var(--color-muted);
+  color: var(--color-muted);
   font-size: 1.15rem;
   text-align: center;
   padding: 2.5rem 1rem;
@@ -233,18 +265,18 @@ defineEmits([
 .cart-event-title {
   font-size: 1rem;
   font-weight: 600;
-  color:var(--color-text);
+  color: var(--color-text);
   line-height: 1.3;
 }
 
 .cart-ticket-type {
   font-size: 0.9rem;
-  color:var(--color-text);
+  color: var(--color-text);
 }
 
 .cart-address {
   font-size: 0.85rem;
-  color:var(--color-muted);
+  color: var(--color-muted);
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -285,7 +317,7 @@ defineEmits([
 .cart-qty {
   font-size: 0.95rem;
   font-weight: 500;
-  color:var(--color-text);
+  color: var(--color-text);
   min-width: 1.5rem;
   text-align: center;
 }
@@ -293,7 +325,7 @@ defineEmits([
 .cart-price {
   font-size: 1.1rem;
   font-weight: 600;
-  color:var(--color-text);
+  color: var(--color-text);
 }
 
 .cart-remove-inline {
@@ -320,7 +352,7 @@ defineEmits([
   align-items: center;
   font-size: 1.1rem;
   font-weight: 600;
-  color:var(--color-text);
+  color: var(--color-text);
   width: 90%;
   margin: 0 auto 0.75rem;
 }

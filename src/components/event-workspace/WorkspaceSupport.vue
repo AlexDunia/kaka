@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import QrcodeVue from 'qrcode.vue'
 import { formatMoneyMinor } from '@/utils/dashboardFormat'
-const props = defineProps({ event: Object, guests: Array, preview: Boolean })
+const props = defineProps({ event: Object, guests: Array })
 const emit = defineEmits(['scan'])
 const dialog = ref(null),
   mode = ref('scan'),
@@ -19,18 +19,10 @@ let stream = null,
   disposed = false
 
 const money = (value) => formatMoneyMinor(value, order.value?.currency || 'NGN')
-const samplePrice = { 'Early bird': 500000, 'General admission': 1000000, VIP: 2500000 }
-const orderGuests = computed(() => {
-  if (!props.preview)
-    return (props.guests || []).filter((guest) => order.value?.itemIds?.includes(guest.orderItemId))
-  const ids = order.value?.guests?.map((g) => (typeof g === 'string' ? g : g.id)) || []
-  return (props.guests || []).filter((g) => ids.includes(g.id) || g.email === order.value?.email)
-})
-const receiptTotal = computed(() =>
-  !props.preview
-    ? order.value?.amountMinor || 0
-    : orderGuests.value.reduce((total, guest) => total + (samplePrice[guest.type] || 0), 0),
+const orderGuests = computed(() =>
+  (props.guests || []).filter((guest) => order.value?.itemIds?.includes(guest.orderItemId)),
 )
+const receiptTotal = computed(() => order.value?.amountMinor || 0)
 const entranceUrl = computed(() => {
   const url = new URL(location.href)
   url.searchParams.set('view', 'checkin')
@@ -102,28 +94,9 @@ async function startCamera() {
         const found = await detector.detect(video.value)
         if (disposed || version !== cameraVersion) return
         if (found.length) {
-          let code = found[0].rawValue
-          if (!props.preview) {
-            emit('scan', code)
-            close()
-            return
-          }
-          try {
-            const data = JSON.parse(code)
-            code = data.ticket || data.id || code
-          } catch {
-            /* A plain ticket code does not need JSON parsing. */
-          }
-          const guest = props.guests?.find(
-            (g) => g.id.toUpperCase() === String(code).trim().toUpperCase(),
-          )
-          if (guest) {
-            emit('scan', guest.id)
-            close()
-            return
-          }
-          error.value =
-            'This ticket wasn’t found for your event. Try another ticket or enter its code.'
+          emit('scan', found[0].rawValue)
+          close()
+          return
         }
       } catch {
         error.value = 'We couldn’t read that ticket. Hold the code steady and try again.'
@@ -186,7 +159,7 @@ defineExpose({ open })
           ><span class="rh-wordmark-name">Rush Hour</span
           ><span class="rh-wordmark-tickets">Tickets</span></span
         >
-        <p class="rh-note">{{ preview ? 'Sample purchase receipt' : 'Purchase receipt' }}</p>
+        <p class="rh-note">Purchase receipt</p>
         <h2>{{ event?.title }}</h2>
         <div class="rh-detail-list">
           <div>
@@ -215,21 +188,18 @@ defineExpose({ open })
                 <strong>{{ guest.name }}</strong
                 ><small class="workspace-cell-note">{{ guest.type }} · {{ guest.id }}</small>
               </td>
-              <td>{{ money(samplePrice[guest.type]) }}</td>
+              <td>{{ guest.amountMinor == null ? 'Not available' : money(guest.amountMinor) }}</td>
             </tr>
           </tbody>
           <tfoot>
             <tr>
-              <th>Total at sample ticket prices</th>
+              <th>Total</th>
               <td>
                 <strong>{{ money(receiptTotal) }}</strong>
               </td>
             </tr>
           </tfoot>
         </table>
-        <p class="rh-note">
-          This receipt shows the reference’s sample purchase. It isn’t a receipt for a live payment.
-        </p>
       </article>
       <div class="rh-form-actions workspace-no-print">
         <button class="rh-button rh-button-outline" @click="close">Close receipt</button
@@ -241,8 +211,7 @@ defineExpose({ open })
       <p>{{ entrance.contact || 'No entrance contact added yet.' }}</p>
       <QrcodeVue :value="entranceUrl" :size="192" level="M" class="workspace-entrance-qr" />
       <p class="rh-note">
-        This preview link opens the event’s check-in screen. Staff permissions still need to be
-        connected.
+        This link opens your event?s check-in screen. Staff need access to this event.
       </p>
       <label class="rh-field"
         ><span>Entrance link</span

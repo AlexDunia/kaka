@@ -1,0 +1,208 @@
+/* All discount screens use the same mobile rail defined in shell.css. */
+@media (max-width: 760px) {
+  #app .event-workspace [data-route='discounts'] .rh-d13-page-heading {
+    gap: var(--ds-space-32);
+    margin-bottom: var(--rh-auth-section-gap) !important;
+  }
+  #app .event-workspace [data-route='discounts'] .rh-d13-metrics {
+    margin-bottom: var(--rh-auth-section-gap) !important;
+  }
+  #app .event-workspace [data-route='discounts'] .rh-d13-list {
+    margin-bottom: var(--ds-space-40);
+  }
+  #app .event-workspace [aria-label='Discount code pages'] {
+    flex-wrap: wrap;
+    gap: var(--ds-space-24);
+    padding-inline: 0;
+  }
+  #app .event-workspace [aria-label='Discount code pages'] button {
+    min-height: 44px;
+  }
+  #app .event-workspace [data-route='discount-create'] fieldset {
+    min-inline-size: 0;
+  }
+  #app
+    .event-workspace
+    :is([data-route='discounts'], [data-route='discount-create'], [data-route='discount-detail']) {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  #app .event-workspace [data-route='discounts'] #rh-d13-create {
+    justify-self: stretch;
+    width: 100%;
+  }
+  #app .event-workspace [data-route='discounts'] .rh-d13-metrics {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ds-space-24);
+  }
+  #app .event-workspace [data-route='discounts'] .rh-summary-card {
+    width: 100%;
+    grid-column: auto;
+    min-height: 0;
+    padding: var(--ds-space-24);
+  }
+  #app .event-workspace [data-route='discounts'] .rh-summary-card > span {
+    font-size: var(--ds-size-body);
+    line-height: 1.5;
+  }
+  #app .event-workspace [data-route='discounts'] .rh-summary-card > small {
+    font-size: var(--ds-size-small);
+    line-height: 1.6;
+    color: var(--ds-color-text-secondary);
+  }
+  #app .event-workspace [data-route='discounts'] .rh-summary-card > strong {
+    font-size: var(--ds-size-metric);
+  }
+  #app .event-workspace [data-route='discounts'] .rh-d13-metric-label {
+    align-items: flex-start;
+  }
+  #app .event-workspace [data-route='discounts'] .rh-d13-list-head {
+    gap: var(--ds-space-16);
+    padding-inline: var(--ds-space-16);
+  }
+  #app .event-workspace [data-route='discounts'] .rh-d13-export {
+    width: 100%;
+  }
+  #app .event-workspace [data-route='discounts'] .rh-d13-tools {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--ds-space-12);
+    padding-inline: var(--ds-space-16);
+  }
+  #app .event-workspace [data-route='discounts'] :is(.rh-d13-search, .rh-d13-filter) {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    min-height: 44px;
+  }
+  #app .event-workspace [data-route='discounts'] .rh-d13-table-scroll {
+    overflow: visible;
+    padding: 0 var(--ds-space-16);
+  }
+  #app .event-workspace [data-route='discounts'] .rh-d13-table {
+    display: block;
+    min-width: 0;
+    width: 100%;
+  }
+  /* Keep column headings available to assistive technology. */
+  #app .event-workspace [data-route='discounts'] .rh-d13-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  #app .event-workspace [data-route='discounts'] .rh-d13-table tbody {
+    display: grid;
+    gap: var(--ds-space-24);
+  }
+  #app .event-workspace [data-route='discounts'] .rh-d13-table tbody tr {
+    display: grid;
+    min-width: 0;
+    padding: var(--ds-space-16);
+    border: 1px solid var(--ds-color-border);
+    border-radius: var(--ds-radius-card);
+  }
+  #app .event-workspace [data-route='discounts'] .rh-d13-table td {
+    display: block;
+    min-width: 0;
+    padding: var(--ds-space-12) 0;
+    text-align: left;
+    white-space: normal;
+  }
+  #app .event-workspace [data-route='discounts'] .rh-d13-table td::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: var(--ds-space-8);
+    color: var(--ds-color-text-secondary);
+    font-size: var(--ds-size-label);
+    font-weight: var(--ds-weight-medium);
+  }
+  #app .event-workspace [data-route='discounts'] .rh-d13-actions {
+    display: flex;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: var(--ds-space-8);
+  }
+  #app .event-workspace [data-route='discounts'] .rh-d13-actions button {
+    min-height: 44px;
+    min-width: 44px;
+    white-space: normal;
+  }
+  #app .event-workspace [data-route='discounts'] .rh-d13-footer-note {
+    gap: var(--ds-space-12);
+    padding: var(--ds-space-16);
+  }
+  #app .event-workspace [data-route='discounts'] .rh-d13-footer-note button {
+    margin: 0;
+    max-width: 100%;
+    min-height: 44px;
+  }
+  #app
+    .event-workspace
+    [data-route='discount-create']
+    :is(.rh-d13-editor, .rh-d13-form-main, .rh-d13-inline-fields, .rh-field) {
+    min-width: 0;
+    max-width: 100%;
+  }
+  #app .event-workspace [data-route='discount-create'] .rh-d13-form-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--ds-space-12);
+  }
+  #app .event-workspace [data-route='discount-create'] .rh-d13-form-actions button {
+    width: 100%;
+  }
+  #app .event-workspace [data-route='discount-create'] .rh36-ticket-options label {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    gap: var(--ds-space-8);
+  }
+  #app .event-workspace [data-route='discount-detail'] .rh35-code-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--ds-space-16);
+    gap: var(--ds-space-16);
+  }
+  #app .event-workspace [data-route='discount-detail'] .rh35-code-hero-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+  }
+  #app .event-workspace [data-route='discount-detail'] .rh35-detail-stats {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--ds-space-12);
+  }
+  #app
+    .event-workspace
+    [data-route='discount-detail']
+    :is(.rh35-detail-stats article, .rh35-detail-panel) {
+    padding: var(--ds-space-16);
+    min-width: 0;
+  }
+  #app .event-workspace [data-route='discount-detail'] .rh35-facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--ds-space-20);
+  }
+  #app
+    .event-workspace
+    :is([data-route='discounts'], [data-route='discount-create'])
+    :is(input:not([type='checkbox']), select) {
+    font-size: 16px;
+  }
+  #app
+    .event-workspace
+    :is([data-route='discounts'], [data-route='discount-create'], [data-route='discount-detail'])
+    button {
+    min-height: 44px;
+    white-space: normal;
+  }
+}
+@media (max-width: 479px) {
+  #app .event-workspace [data-route='discount-create'] .rh-d13-form-main {
+    padding-inline: var(--ds-space-16);
+  }
+}

@@ -1,7 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { isScheduleNavigation } from '@/utils/routePresentation'
 import { useAuthStore } from '@/stores/auth'
-import { isStaticPreview } from '@/services/staticPreviewMode'
 import HomePage from '../pages/HomePage.vue'
 import FindEvents from '../pages/FindEvents.vue'
 
@@ -267,7 +266,11 @@ const router = createRouter({
     {
       path: '/events/:id/edit',
       name: 'EditEvent',
-      redirect: (to) => ({ name: 'dashboard-event', params: { eventId: to.params.id }, query: { ...to.query, view: 'edit', tab: 'details' } }),
+      redirect: (to) => ({
+        name: 'dashboard-event',
+        params: { eventId: to.params.id },
+        query: { ...to.query, view: 'edit', tab: 'details' },
+      }),
       meta: {
         title: 'Edit event',
         description: 'Update your published event.',
@@ -385,8 +388,7 @@ router.beforeEach(async (to) => {
   if (to.meta.requiresAuth) {
     await authStore.initialize()
 
-    const staticRoute = isStaticPreview() && ['dashboard', 'dashboard-event', 'CreateEvent', 'EditEvent'].includes(to.name)
-    if (!authStore.isAuthenticated && !staticRoute) {
+    if (!authStore.isAuthenticated) {
       return {
         name: 'login',
         query: {

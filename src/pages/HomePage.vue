@@ -7,7 +7,12 @@ defineProps({ sectionOnly: String })
 const root = ref(null)
 const publicPageLoading = inject('publicPageLoading', ref(false))
 const heroReady = computed(() => !publicPageLoading.value)
-const heroCaption = ['Create your event,', 'sell tickets', 'and welcome your guests,', 'all in one place.']
+const heroCaption = [
+  'Create your event,',
+  'sell tickets',
+  'and welcome your guests,',
+  'all in one place.',
+]
 const { replay } = useLandingMotion(root)
 const campaignHeading = ref(null)
 const campaignArmed = ref(false)
@@ -41,18 +46,18 @@ const asset = (path) => `${import.meta.env.BASE_URL}${path}`
         <div class="hero-copy">
           <h1 id="hero-title" aria-label="Everything you need to run your event.">
             <span class="hero-title-opening" aria-hidden="true"
-              ><span class="hero-bounce-word" style="--beat: 0">Everything</span>{{ ' ' }}<span class="hero-bounce-word" style="--beat: 1">you need</span></span
+              ><span class="hero-bounce-word" style="--beat: 0">Everything</span>{{ ' '
+              }}<span class="hero-bounce-word" style="--beat: 1">you need</span></span
             >
             {{ ' '
             }}<span class="hero-title-accent" aria-hidden="true"
-              ><span class="hero-bounce-word" style="--beat: 2">to run</span>{{ ' ' }}<span class="hero-bounce-word" style="--beat: 3">your event.</span></span
+              ><span class="hero-bounce-word" style="--beat: 2">to run</span>{{ ' '
+              }}<span class="hero-bounce-word" style="--beat: 3">your event.</span></span
             >
           </h1>
           <p class="hero-lede">
             <template v-for="(phrase, index) in heroCaption" :key="phrase"
-              ><span class="hero-caption-beat" :style="{ '--beat': index }">{{
-                phrase
-              }}</span
+              ><span class="hero-caption-beat" :style="{ '--beat': index }">{{ phrase }}</span
               >{{ index < heroCaption.length - 1 ? ' ' : '' }}</template
             >
           </p>
@@ -99,9 +104,7 @@ const asset = (path) => `${import.meta.env.BASE_URL}${path}`
               }"
             >
               <span class="campaign-phrase campaign-phrase--first">From the first ticket</span
-              ><span class="campaign-phrase campaign-phrase--second"
-                >to the last guest.</span
-              >
+              ><span class="campaign-phrase campaign-phrase--second">to the last guest.</span>
             </h2>
             <p>Share it, manage your guests and see your sales in one place.</p>
           </div>
@@ -122,7 +125,16 @@ const asset = (path) => `${import.meta.env.BASE_URL}${path}`
               <h3>Share your event. See what works.</h3>
               <p>Track ticket sales from Instagram, WhatsApp and your other sharing links.</p>
               <RouterLink class="text-link" to="/dashboard?view=share"
-                >Explore promotion <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6" /></svg
+                >Explore promotion
+                <svg
+                  class="icon"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  aria-hidden="true"
+                >
+                  <path d="M4 12h16m-6-6 6 6-6 6" /></svg
               ></RouterLink>
             </div>
             <div class="story-stage stage-promo">
@@ -135,8 +147,17 @@ const asset = (path) => `${import.meta.env.BASE_URL}${path}`
                   ><span class="demo-mini-note">Sample</span>
                 </div>
                 <div class="demo-promobox">
-                  <span class="demo-success-mark"><svg width="1em" height="1em" viewBox="0 0 24 24" aria-hidden="true" focusable="false" style="vertical-align: middle"><image :href="pngIconUrl('check')" width="24" height="24" /></svg></span><span>Sharing links</span
-                  ><span class="demo-tiny-check">3 channels</span>
+                  <span class="demo-success-mark"
+                    ><svg
+                      width="1em"
+                      height="1em"
+                      viewBox="0 0 24 24"
+                      aria-hidden="true"
+                      focusable="false"
+                      style="vertical-align: middle"
+                    >
+                      <image :href="pngIconUrl('check')" width="24" height="24" /></svg></span
+                  ><span>Sharing links</span><span class="demo-tiny-check">3 channels</span>
                 </div>
                 <div class="demo-channel">
                   <span class="channel-icon ig">◎</span><span class="channel-label">Instagram</span
@@ -156,7 +177,17 @@ const asset = (path) => `${import.meta.env.BASE_URL}${path}`
                 <div class="promo-conversion">
                   <span class="conversion-dot"></span>
                   <div><b>New ticket sale</b><small>From Instagram · General admission</small></div>
-                  <span class="conversion-check"><svg width="1em" height="1em" viewBox="0 0 24 24" aria-hidden="true" focusable="false" style="vertical-align: middle"><image :href="pngIconUrl('check')" width="24" height="24" /></svg></span>
+                  <span class="conversion-check"
+                    ><svg
+                      width="1em"
+                      height="1em"
+                      viewBox="0 0 24 24"
+                      aria-hidden="true"
+                      focusable="false"
+                      style="vertical-align: middle"
+                    >
+                      <image :href="pngIconUrl('check')" width="24" height="24" /></svg
+                  ></span>
                 </div>
               </div>
               <button
@@ -166,7 +197,7 @@ const asset = (path) => `${import.meta.env.BASE_URL}${path}`
                 data-replay="promote"
                 type="button"
               >
-                <svg class="icon"><use href="#i-arrow"></use></svg> Replay
+                Replay
               </button>
             </div>
           </article>
@@ -176,7 +207,16 @@ const asset = (path) => `${import.meta.env.BASE_URL}${path}`
               <h3>Know how your event is selling.</h3>
               <p>See tickets sold, money earned and what’s still available.</p>
               <RouterLink class="text-link" to="/dashboard?view=overview"
-                >Explore overview <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6" /></svg
+                >Explore overview
+                <svg
+                  class="icon"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  aria-hidden="true"
+                >
+                  <path d="M4 12h16m-6-6 6 6-6 6" /></svg
               ></RouterLink>
             </div>
             <div class="story-stage stage-sales">
@@ -230,7 +270,7 @@ const asset = (path) => `${import.meta.env.BASE_URL}${path}`
                 data-replay="sales"
                 type="button"
               >
-                <svg class="icon"><use href="#i-arrow"></use></svg> Replay
+                Replay
               </button>
             </div>
           </article>
@@ -240,7 +280,16 @@ const asset = (path) => `${import.meta.env.BASE_URL}${path}`
               <h3>Know who’s coming.</h3>
               <p>Find your buyers, see their tickets and manage your guest list.</p>
               <RouterLink class="text-link" to="/dashboard?view=attendees"
-                >Explore attendees <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6" /></svg
+                >Explore attendees
+                <svg
+                  class="icon"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  aria-hidden="true"
+                >
+                  <path d="M4 12h16m-6-6 6 6-6 6" /></svg
               ></RouterLink>
             </div>
             <div class="story-stage stage-attendees">
@@ -262,16 +311,43 @@ const asset = (path) => `${import.meta.env.BASE_URL}${path}`
                 </div>
                 <div class="buyer-tickets">
                   <div>
-                    <span class="ticket-tick ticket-one"><svg width="1em" height="1em" viewBox="0 0 24 24" aria-hidden="true" focusable="false" style="vertical-align: middle"><image :href="pngIconUrl('check')" width="24" height="24" /></svg></span><span>Ticket 01</span
-                    ><strong>Confirmed</strong>
+                    <span class="ticket-tick ticket-one"
+                      ><svg
+                        width="1em"
+                        height="1em"
+                        viewBox="0 0 24 24"
+                        aria-hidden="true"
+                        focusable="false"
+                        style="vertical-align: middle"
+                      >
+                        <image :href="pngIconUrl('check')" width="24" height="24" /></svg></span
+                    ><span>Ticket 01</span><strong>Confirmed</strong>
                   </div>
                   <div>
-                    <span class="ticket-tick ticket-two"><svg width="1em" height="1em" viewBox="0 0 24 24" aria-hidden="true" focusable="false" style="vertical-align: middle"><image :href="pngIconUrl('check')" width="24" height="24" /></svg></span><span>Ticket 02</span
-                    ><strong>Confirmed</strong>
+                    <span class="ticket-tick ticket-two"
+                      ><svg
+                        width="1em"
+                        height="1em"
+                        viewBox="0 0 24 24"
+                        aria-hidden="true"
+                        focusable="false"
+                        style="vertical-align: middle"
+                      >
+                        <image :href="pngIconUrl('check')" width="24" height="24" /></svg></span
+                    ><span>Ticket 02</span><strong>Confirmed</strong>
                   </div>
                   <div>
-                    <span class="ticket-tick ticket-three"><svg width="1em" height="1em" viewBox="0 0 24 24" aria-hidden="true" focusable="false" style="vertical-align: middle"><image :href="pngIconUrl('check')" width="24" height="24" /></svg></span><span>Ticket 03</span
-                    ><strong>Confirmed</strong>
+                    <span class="ticket-tick ticket-three"
+                      ><svg
+                        width="1em"
+                        height="1em"
+                        viewBox="0 0 24 24"
+                        aria-hidden="true"
+                        focusable="false"
+                        style="vertical-align: middle"
+                      >
+                        <image :href="pngIconUrl('check')" width="24" height="24" /></svg></span
+                    ><span>Ticket 03</span><strong>Confirmed</strong>
                   </div>
                 </div>
                 <div class="buyer-total"><span>1 buyer</span><span>3 tickets</span></div>
@@ -283,7 +359,7 @@ const asset = (path) => `${import.meta.env.BASE_URL}${path}`
                 data-replay="attendees"
                 type="button"
               >
-                <svg class="icon"><use href="#i-arrow"></use></svg> Replay
+                Replay
               </button>
             </div>
           </article>
@@ -293,7 +369,16 @@ const asset = (path) => `${import.meta.env.BASE_URL}${path}`
               <h3>Check guests in with less hassle.</h3>
               <p>Scan tickets, confirm entry and keep track of arrivals.</p>
               <RouterLink class="text-link" to="/dashboard?view=checkin"
-                >Explore door check-in <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6" /></svg
+                >Explore door check-in
+                <svg
+                  class="icon"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  aria-hidden="true"
+                >
+                  <path d="M4 12h16m-6-6 6 6-6 6" /></svg
               ></RouterLink>
             </div>
             <div class="story-stage stage-checkin">
@@ -341,7 +426,7 @@ const asset = (path) => `${import.meta.env.BASE_URL}${path}`
                 data-replay="checkin"
                 type="button"
               >
-                <svg class="icon"><use href="#i-arrow"></use></svg> Replay
+                Replay
               </button>
             </div>
           </article>
@@ -366,12 +451,10 @@ const asset = (path) => `${import.meta.env.BASE_URL}${path}`
         <h2 id="moments-title">Every kind of event lives on <span>rushhourticket.</span></h2>
         <p>Find your next plan, or bring people together at an event of your own.</p>
         <div class="event-decision-actions">
-          <RouterLink class="btn btn-primary" to="/find-events"
-            >Find events <svg class="icon" aria-hidden="true"><use href="#i-arrow" /></svg
-          ></RouterLink>
+          <RouterLink class="btn btn-primary" to="/find-events">Find events </RouterLink>
           <RouterLink class="btn event-decision-create" to="/create-event"
-            >Create event <svg class="icon" aria-hidden="true"><use href="#i-arrow" /></svg
-          ></RouterLink>
+            >Create event
+          </RouterLink>
         </div>
       </div>
     </section>
@@ -380,8 +463,8 @@ const asset = (path) => `${import.meta.env.BASE_URL}${path}`
         <h2 id="start-title">Have an event in mind?</h2>
         <p>Set it up, share it and start selling tickets.</p>
         <RouterLink class="btn btn-primary start-button" to="/create-event"
-          >Create event <svg aria-hidden="true" class="icon"><use href="#i-arrow" /></svg
-        ></RouterLink>
+          >Create event
+        </RouterLink>
       </div>
     </section>
   </main>

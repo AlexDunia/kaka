@@ -1,19 +1,6 @@
-<script setup>
-import { pngIconUrl } from '@/constants/pngIcons'
-</script>
+<script setup></script>
 <template>
   <button class="favorite-btn">
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      width="20"
-      height="20"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    ><image :href="pngIconUrl('heart')" width="24" height="24" preserveAspectRatio="xMidYMid meet" /></svg>
     <span>ADD TO FAVORITES</span>
   </button>
 </template>
@@ -51,7 +38,7 @@ import { pngIconUrl } from '@/constants/pngIcons'
 .favorite-btn:hover {
   transform: translateY(-4px);
   box-shadow: var(--shadow-subtle);
-  border-color: rgba(232,67,147,0.165);
+  border-color: rgba(232, 67, 147, 0.165);
 }
 
 .favorite-btn:hover::before {
@@ -70,7 +57,7 @@ import { pngIconUrl } from '@/constants/pngIcons'
 
 .favorite-btn:hover svg {
   transform: scale(1.15);
-  filter: drop-shadow(0 1px 2px rgba(0,0,0,.035));
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.035));
 }
 
 .favorite-btn span {

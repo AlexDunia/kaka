@@ -40,6 +40,9 @@ function createModel(eventId, actualMode, account) {
     loading = ref(false),
     error = ref(''),
     busy = ref(false)
+  const attendeesLoading = ref(false),
+    purchasesLoading = ref(false),
+    historyLoading = ref(false)
   const attendeePage = pageState(),
     purchasePage = pageState(),
     historyPage = pageState()
@@ -105,9 +108,10 @@ function createModel(eventId, actualMode, account) {
       error.value = api.operationsError(err)
     }
   }
-  async function loadAttendees(params = queries.attendees) {
+  async function loadAttendees(params = queries.attendees, { background = false } = {}) {
     queries.attendees = { ...params, per_page: 30 }
     const version = ++versions.attendees
+    if (!background) attendeesLoading.value = true
     try {
       const result = await api.getAttendees(eventId, queries.attendees)
       if (!active || version !== versions.attendees) return
@@ -119,11 +123,14 @@ function createModel(eventId, actualMode, account) {
           .map((g) => g.id)
     } catch (err) {
       if (version === versions.attendees) fail(err)
+    } finally {
+      if (version === versions.attendees) attendeesLoading.value = false
     }
   }
-  async function loadPurchases(params = queries.purchases) {
+  async function loadPurchases(params = queries.purchases, { background = false } = {}) {
     queries.purchases = { ...params, per_page: 30 }
     const version = ++versions.purchases
+    if (!background) purchasesLoading.value = true
     try {
       const result = await api.getPurchases(eventId, queries.purchases)
       if (!active || version !== versions.purchases) return
@@ -131,11 +138,14 @@ function createModel(eventId, actualMode, account) {
       purchasePage.value = result
     } catch (err) {
       if (version === versions.purchases) fail(err)
+    } finally {
+      if (version === versions.purchases) purchasesLoading.value = false
     }
   }
-  async function loadHistory(params = queries.history) {
+  async function loadHistory(params = queries.history, { background = false } = {}) {
     queries.history = { ...params, per_page: 30 }
     const version = ++versions.history
+    if (!background) historyLoading.value = true
     try {
       const result = await api.getAdmissionHistory(eventId, queries.history)
       if (!active || version !== versions.history) return
@@ -153,6 +163,8 @@ function createModel(eventId, actualMode, account) {
       historyPage.value = result
     } catch (err) {
       if (version === versions.history) fail(err)
+    } finally {
+      if (version === versions.history) historyLoading.value = false
     }
   }
   async function loadContext() {
@@ -174,8 +186,13 @@ function createModel(eventId, actualMode, account) {
       await loadContext()
       if (!active || !context.value) return
       await Promise.all([
-        loadHistory(),
-        ...(context.value.role === 'door' ? [] : [loadAttendees(), loadPurchases()]),
+        loadHistory(queries.history, { background }),
+        ...(context.value.role === 'door'
+          ? []
+          : [
+              loadAttendees(queries.attendees, { background }),
+              loadPurchases(queries.purchases, { background }),
+            ]),
       ])
     })().finally(() => {
       refreshing = null
@@ -215,6 +232,7 @@ function createModel(eventId, actualMode, account) {
     movements.value = []
     entrances.value = []
     context.value = null
+    attendeesLoading.value = purchasesLoading.value = historyLoading.value = false
     error.value = 'Reopen this event to load the current account records.'
   }
   function detach() {
@@ -388,6 +406,9 @@ function createModel(eventId, actualMode, account) {
     activity,
     alerts,
     loading,
+    attendeesLoading,
+    purchasesLoading,
+    historyLoading,
     error,
     busy,
     attendeePage,

@@ -112,7 +112,7 @@ try {
   const appSource = await readFile(new URL('../src/App.vue', import.meta.url), 'utf8')
   assert.ok(appSource.includes('route.meta.requiresAuth && !authStore.initialized && authStore.error'), 'Public pages do not show session lookup failures')
   const callback = await readFile(new URL('../src/components/GoogleCallback.vue', import.meta.url), 'utf8')
-  assert.ok(callback.includes('authStore.initialize()'))
+  assert.ok(callback.includes('authStore.initialize({ force: true })'))
   assert.ok(!callback.includes('setUser') && !callback.includes("get('user')"))
   console.log('PASS: auth restoration, request deduplication, untrusted storage, 401, outage recovery, invalid login, logout retry, expired sessions, and callback source checks')
 } finally {

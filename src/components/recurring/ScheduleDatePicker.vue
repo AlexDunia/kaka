@@ -1,11 +1,6 @@
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
-import {
-  CalendarDaysIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  XMarkIcon,
-} from '@/components/icons/pngIcons'
+import { ChevronLeftIcon, ChevronRightIcon, XMarkIcon } from '@/components/icons/pngIcons'
 import ScheduleCalendar from './ScheduleCalendar.vue'
 import { formatScheduleDate } from '@/utils/explicitSchedule'
 const props = defineProps({
@@ -58,8 +53,7 @@ watch(
       :disabled="disabled"
       @click="open"
     >
-      <span>{{ modelValue ? formatScheduleDate(modelValue) : placeholder }}</span
-      ><CalendarDaysIcon aria-hidden="true" />
+      <span>{{ modelValue ? formatScheduleDate(modelValue) : placeholder }}</span>
     </button>
     <Teleport to="body">
       <dialog

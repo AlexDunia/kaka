@@ -14,7 +14,11 @@ import AccountMenu from '@/components/AccountMenu.vue'
 import PublicSite from '@/components/public/PublicSite.vue'
 import PublicBrandLoader from '@/components/public/PublicBrandLoader.vue'
 import { usePublicPageLoader } from '@/composables/usePublicPageLoader'
-import { isScheduleNavigation, usesPublicShell, usesPublicTypography } from '@/utils/routePresentation'
+import {
+  isScheduleNavigation,
+  usesPublicShell,
+  usesPublicTypography,
+} from '@/utils/routePresentation'
 import throttle from 'lodash.throttle' // âœ… use throttling to reduce scroll event calls
 
 const isMobileMenuOpen = ref(false)
@@ -24,14 +28,31 @@ const router = useRouter()
 const eventProfileHeaderCollapsed = ref(false)
 provide('eventProfileHeaderCollapsed', eventProfileHeaderCollapsed)
 const usesPublicSite = computed(() => usesPublicShell(route))
-const isEventProfileRoute = computed(() => ['event-details', 'event-details-legacy'].includes(route.name))
-watch(() => route.name, (name) => {
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', name === 'home' ? '#000000' : '#ef277a')
-  const screen = ['event-details', 'event-details-legacy'].includes(name) ? 'event-page' : name === 'event-tickets' ? 'event-tickets' : name === 'checkout' ? 'event-checkout' : null
-  if (screen) document.body.dataset.rhPage = screen
-  else if (['event-page', 'event-tickets', 'event-checkout'].includes(document.body.dataset.rhPage)) delete document.body.dataset.rhPage
-  document.body.classList.remove('rh30-scrolled')
-}, { immediate: true })
+const isEventProfileRoute = computed(() =>
+  ['event-details', 'event-details-legacy'].includes(route.name),
+)
+watch(
+  () => route.name,
+  (name) => {
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', name === 'home' ? '#000000' : '#ef277a')
+    const screen = ['event-details', 'event-details-legacy'].includes(name)
+      ? 'event-page'
+      : name === 'event-tickets'
+        ? 'event-tickets'
+        : name === 'checkout'
+          ? 'event-checkout'
+          : null
+    if (screen) document.body.dataset.rhPage = screen
+    else if (
+      ['event-page', 'event-tickets', 'event-checkout'].includes(document.body.dataset.rhPage)
+    )
+      delete document.body.dataset.rhPage
+    document.body.classList.remove('rh30-scrolled')
+  },
+  { immediate: true },
+)
 const { updateMetaDescription, updateSocialMeta } = useSeo()
 const pageOwnedSkeletonRoutes = new Set([
   'event-tickets',
@@ -52,6 +73,10 @@ const pageOwnedSkeletonRoutes = new Set([
   'transactions',
   'dashboard',
   'dashboard-event',
+  'CreateEvent',
+  'EditEvent',
+  'event-door',
+  'trolio',
   'payment-success',
 ])
 const routeUsesShellSkeleton = (targetRoute) => !pageOwnedSkeletonRoutes.has(targetRoute?.name)
@@ -60,15 +85,15 @@ const skeletonRoute = ref(route)
 const chromeRoute = computed(() => (isRouteLoading.value ? skeletonRoute.value : route))
 const showHero = computed(
   () =>
-    !usesPublicSite.value && !isRouteLoading.value && (chromeRoute.value.name === 'home' || chromeRoute.value.path === '/'),
+    !usesPublicSite.value &&
+    !isRouteLoading.value &&
+    (chromeRoute.value.name === 'home' || chromeRoute.value.path === '/'),
 )
-const isCreateEventRoute = computed(() =>
-  chromeRoute.value.name === 'CreateEvent' || chromeRoute.value.name === 'EditEvent',
+const isCreateEventRoute = computed(
+  () => chromeRoute.value.name === 'CreateEvent' || chromeRoute.value.name === 'EditEvent',
 )
 const usesFullScreenShell = computed(() => Boolean(chromeRoute.value.meta?.fullScreenShell))
-const showGlobalHeader = computed(
-  () => !isCreateEventRoute.value && !usesFullScreenShell.value,
-)
+const showGlobalHeader = computed(() => !isCreateEventRoute.value && !usesFullScreenShell.value)
 
 const routeSkeletonVariant = computed(() => {
   const targetRoute = skeletonRoute.value || route
@@ -76,7 +101,11 @@ const routeSkeletonVariant = computed(() => {
   if (['event-details', 'event-details-legacy'].includes(targetRoute.name)) return 'detail'
   if (['dashboard', 'dashboard-event'].includes(targetRoute.name)) return 'dashboard-overview'
   if (['admin', 'transactions'].includes(targetRoute.name)) return 'dashboard'
-  if (['login', 'register', 'forgot-password', 'reset-password', 'google-callback'].includes(targetRoute.name))
+  if (
+    ['login', 'register', 'forgot-password', 'reset-password', 'google-callback'].includes(
+      targetRoute.name,
+    )
+  )
     return 'auth'
   if (targetRoute.name === 'contact') return 'contact'
   if (targetRoute.name === 'cart') return 'cart'
@@ -240,7 +269,9 @@ watch(
     }
 
     updateSocialMeta({
-      title: meta.title ? `${meta.title} | Rush Hour Ticket` : 'Rush Hour Ticket | Find your next event',
+      title: meta.title
+        ? `${meta.title} | Rush Hour Ticket`
+        : 'Rush Hour Ticket | Find your next event',
       description: meta.description || 'Discover and book tickets for events near you',
       url: window.location.href,
     })
@@ -250,10 +281,15 @@ watch(
 
 const cartStore = useCartStore()
 const authStore = useAuthStore()
-const { visible: publicLoading, stage: publicLoadingStage, destination: publicLoadingDestination, sequence: publicLoadingSequence } = usePublicPageLoader(router)
+const {
+  visible: publicLoading,
+  stage: publicLoadingStage,
+  destination: publicLoadingDestination,
+  sequence: publicLoadingSequence,
+} = usePublicPageLoader(router)
 provide('publicPageLoading', publicLoading)
 const cartCount = computed(() => cartStore.itemCount)
-const isAuthenticated = computed(() => authStore.isAuthenticated || authStore.isPreview)
+const isAuthenticated = computed(() => authStore.isAuthenticated)
 const scrollPosition = ref(0)
 const handleScroll = throttle(() => {
   scrollPosition.value = window.scrollY
@@ -280,14 +316,40 @@ onUnmounted(() => {
 <template>
   <div v-if="route.meta.requiresAuth && !authStore.initialized && authStore.error" role="alert">
     {{ authStore.error }}
-    <button type="button" :disabled="authStore.isLoading" @click="authStore.initialize()" :aria-busy="authStore.isLoading">
+    <button
+      type="button"
+      :disabled="authStore.isLoading"
+      @click="authStore.initialize()"
+      :aria-busy="authStore.isLoading"
+    >
       {{ authStore.isLoading ? 'Checking your login...' : 'Try again' }}
     </button>
   </div>
   <PublishGuidance />
-  <PublicBrandLoader v-if="publicLoading" :stage="publicLoadingStage" :destination="publicLoadingDestination" :sequence="publicLoadingSequence" />
-  <PublicSite v-if="usesPublicSite" :header-collapsed="isEventProfileRoute && eventProfileHeaderCollapsed" :inert="publicLoading || undefined" :aria-busy="publicLoading || undefined"><RouterView /></PublicSite>
-  <div v-else :inert="publicLoading || undefined" class="app-container" :class="{ 'public-typography': usesPublicTypography(route), 'has-global-header': showGlobalHeader, 'event-profile-route': isEventProfileRoute, 'event-profile-header-collapsed': isEventProfileRoute && eventProfileHeaderCollapsed }">
+  <PublicBrandLoader
+    v-if="publicLoading"
+    :stage="publicLoadingStage"
+    :destination="publicLoadingDestination"
+    :sequence="publicLoadingSequence"
+  />
+  <PublicSite
+    v-if="usesPublicSite"
+    :header-collapsed="isEventProfileRoute && eventProfileHeaderCollapsed"
+    :inert="publicLoading || undefined"
+    :aria-busy="publicLoading || undefined"
+    ><RouterView
+  /></PublicSite>
+  <div
+    v-else
+    :inert="publicLoading || undefined"
+    class="app-container"
+    :class="{
+      'public-typography': usesPublicTypography(route),
+      'has-global-header': showGlobalHeader,
+      'event-profile-route': isEventProfileRoute,
+      'event-profile-header-collapsed': isEventProfileRoute && eventProfileHeaderCollapsed,
+    }"
+  >
     <header
       v-if="showGlobalHeader"
       class="app-header"
@@ -377,8 +439,22 @@ onUnmounted(() => {
           >
             <span class="theme-icon-window" aria-hidden="true">
               <span class="theme-icon-track" :class="{ 'is-light': theme === 'light' }">
-                <svg class="theme-icon theme-icon--moon" viewBox="0 0 24 24" fill="none"><image :href="pngIconUrl('moon')" width="24" height="24" preserveAspectRatio="xMidYMid meet" /></svg>
-                <svg class="theme-icon theme-icon--sun" viewBox="0 0 24 24" fill="none"><image :href="pngIconUrl('sun')" width="24" height="24" preserveAspectRatio="xMidYMid meet" /></svg>
+                <svg class="theme-icon theme-icon--moon" viewBox="0 0 24 24" fill="none">
+                  <image
+                    :href="pngIconUrl('moon')"
+                    width="24"
+                    height="24"
+                    preserveAspectRatio="xMidYMid meet"
+                  />
+                </svg>
+                <svg class="theme-icon theme-icon--sun" viewBox="0 0 24 24" fill="none">
+                  <image
+                    :href="pngIconUrl('sun')"
+                    width="24"
+                    height="24"
+                    preserveAspectRatio="xMidYMid meet"
+                  />
+                </svg>
               </span>
             </span>
           </button>
@@ -402,7 +478,14 @@ onUnmounted(() => {
               stroke-width="2"
               stroke-linecap="round"
               stroke-linejoin="round"
-            ><image :href="pngIconUrl('cart')" width="24" height="24" preserveAspectRatio="xMidYMid meet" /></svg>
+            >
+              <image
+                :href="pngIconUrl('cart')"
+                width="24"
+                height="24"
+                preserveAspectRatio="xMidYMid meet"
+              />
+            </svg>
             <span v-if="cartCount > 0" class="cart-badge">{{ cartCount }}</span>
           </RouterLink>
 
@@ -421,7 +504,14 @@ onUnmounted(() => {
               stroke-width="2"
               stroke-linecap="round"
               stroke-linejoin="round"
-            ><image :href="pngIconUrl('menu')" width="24" height="24" preserveAspectRatio="xMidYMid meet" /></svg>
+            >
+              <image
+                :href="pngIconUrl('menu')"
+                width="24"
+                height="24"
+                preserveAspectRatio="xMidYMid meet"
+              />
+            </svg>
           </button>
         </div>
       </div>
@@ -431,7 +521,12 @@ onUnmounted(() => {
 
     <!-- Mobile Navigation Modal -->
     <Transition name="rh-popup">
-      <div data-popup-overlay v-if="isMobileMenuOpen" class="mobile-nav-modal" :class="{ open: isMobileMenuOpen }">
+      <div
+        data-popup-overlay
+        v-if="isMobileMenuOpen"
+        class="mobile-nav-modal"
+        :class="{ open: isMobileMenuOpen }"
+      >
         <div data-popup-panel class="mobile-nav-content">
           <button class="modal-close" @click="closeMenu">
             <svg
@@ -444,7 +539,14 @@ onUnmounted(() => {
               stroke-width="2"
               stroke-linecap="round"
               stroke-linejoin="round"
-            ><image :href="pngIconUrl('close')" width="24" height="24" preserveAspectRatio="xMidYMid meet" /></svg>
+            >
+              <image
+                :href="pngIconUrl('close')"
+                width="24"
+                height="24"
+                preserveAspectRatio="xMidYMid meet"
+              />
+            </svg>
           </button>
           <nav class="mobile-nav-list">
             <RouterLink
@@ -1298,17 +1400,34 @@ onUnmounted(() => {
 
 <style>
 .event-profile-route > .app-header {
-  transition: transform .28s cubic-bezier(.2,.75,.2,1), opacity .22s ease;
+  transition:
+    transform 0.28s cubic-bezier(0.2, 0.75, 0.2, 1),
+    opacity 0.22s ease;
 }
-.event-profile-route > .app-header .container { width: 85%; max-width: 1500px; }
-.event-profile-route { --app-header-height: 81px; }
-.event-profile-header-collapsed > .app-header { transform: translateY(-104%); opacity: 0; pointer-events: none; }
+.event-profile-route > .app-header .container {
+  width: 85%;
+  max-width: 1500px;
+}
+.event-profile-route {
+  --app-header-height: 81px;
+}
+.event-profile-header-collapsed > .app-header {
+  transform: translateY(-104%);
+  opacity: 0;
+  pointer-events: none;
+}
 @media (max-width: 760px) {
-  .event-profile-route > .app-header .container { width: 80%; }
-  .event-profile-route > .app-footer { padding-bottom: 110px; }
+  .event-profile-route > .app-header .container {
+    width: 80%;
+  }
+  .event-profile-route > .app-footer {
+    padding-bottom: 110px;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .event-profile-route > .app-header { transition: none; }
+  .event-profile-route > .app-header {
+    transition: none;
+  }
 }
 .theme-instant,
 .theme-instant *,
@@ -1387,4 +1506,3 @@ body {
   }
 }
 </style>
-

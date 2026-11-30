@@ -21,7 +21,6 @@ export function commitEventSelection(cart, profile, selection) {
   for (const item of selection) {
     const ticket = current.get(item.key)
     cart.addItem({
-      demo: profile.demo === true,
       eventId: profile.id,
       eventTitle: profile.title,
       eventDate: profile.date,

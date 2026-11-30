@@ -1,16 +1,14 @@
 ﻿import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { isStaticPreview } from '@/services/staticPreviewMode'
-const prefix = isStaticPreview() ? 'rushhour:static:' : ''
-const CART_STORAGE_KEY = `${prefix}cartItems`,
-  CHECKOUT_ATTEMPT_KEY = `${prefix}checkoutAttemptToken`
+const CART_STORAGE_KEY = `cartItems`,
+  CHECKOUT_ATTEMPT_KEY = `checkoutAttemptToken`
 const readStoredItems = () => {
   try {
     const parsed = JSON.parse(sessionStorage.getItem(CART_STORAGE_KEY) || '[]')
     return Array.isArray(parsed)
       ? parsed.filter(
           (item) =>
-            item.demo === true ||
+            item.demo !== true &&
             !(
               [900001, 900002].includes(Number(item.eventId)) &&
               Number(item.ticketId) >= 990001 &&

@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import WorkspaceCopyButton from './WorkspaceCopyButton.vue'
+import WorkspaceDiscountIcon from './WorkspaceDiscountIcon.vue'
 const props = defineProps({
   item: Object,
   codeStatus: Function,
@@ -39,9 +40,13 @@ const progress = computed(() => Math.min(100, (used.value / limit.value) * 100))
   >
     <div class="rh35-detail-intro">
       <a class="rh35-back" :href="`${route.path}?view=promo`" @click.prevent="$emit('back')"
-        >← Back to discount codes</a
+        >Back to discount codes</a
       >
-      <h1 id="rh35-detail-title">{{ item ? item.name || item.code : 'Discount not found' }}</h1>
+      <h1 id="rh35-detail-title">
+        <WorkspaceDiscountIcon name="discount" :size="28" />{{
+          item ? item.name || item.code : 'Discount not found'
+        }}
+      </h1>
       <p id="rh35-detail-intro-copy">
         {{
           item
@@ -70,15 +75,28 @@ const progress = computed(() => Math.min(100, (used.value / limit.value) * 100))
       </div>
       <div class="rh35-detail-stats">
         <article>
-          <span>Used so far</span><strong>{{ used }}</strong
+          <span><WorkspaceDiscountIcon name="chart" />Used so far</span><strong>{{ used }}</strong
           ><small>orders used this code</small>
         </article>
         <article>
-          <span>Uses left</span><strong>{{ remaining }}</strong
+          <span><WorkspaceDiscountIcon name="ticket" />Uses left</span
+          ><strong>{{ remaining }}</strong
           ><small>of {{ limit }} allowed</small>
         </article>
         <article>
-          <span>Status</span><strong class="rh35-stat-word">{{ labels[state] }}</strong
+          <span
+            ><WorkspaceDiscountIcon
+              :name="
+                {
+                  available: 'check',
+                  paused: 'pause',
+                  scheduled: 'clock',
+                  expired: 'calendar',
+                  'used-up': 'minus',
+                }[state] || 'info'
+              "
+            />Status</span
+          ><strong class="rh35-stat-word">{{ labels[state] }}</strong
           ><small>{{
             {
               available: 'Ready to use',
@@ -91,7 +109,7 @@ const progress = computed(() => Math.min(100, (used.value / limit.value) * 100))
         </article>
       </div>
       <section class="rh35-detail-panel">
-        <h2>How many times was it used?</h2>
+        <h2><WorkspaceDiscountIcon name="chart" />How many times was it used?</h2>
         <p>{{ used }} of {{ limit }} orders used {{ item.code }}.</p>
         <div class="rh35-used-track" role="img" :aria-label="`${used} of ${limit} uses`">
           <span :style="{ width: `${progress}%` }" />
@@ -101,7 +119,7 @@ const progress = computed(() => Math.min(100, (used.value / limit.value) * 100))
         </div>
       </section>
       <section class="rh35-detail-panel">
-        <h2>About this discount</h2>
+        <h2><WorkspaceDiscountIcon name="info" />About this discount</h2>
         <dl class="rh35-facts">
           <div>
             <dt>Offer name</dt>

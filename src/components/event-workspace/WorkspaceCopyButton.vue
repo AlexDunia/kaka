@@ -60,27 +60,8 @@ onBeforeUnmount(() => clearTimeout(timer))
     @click="copy"
   >
     <span v-if="text">{{ copied ? 'Copied' : text }}</span>
-    <svg
-      v-else-if="!copied"
-      viewBox="0 0 24 24"
-      width="16"
-      height="16"
-      aria-hidden="true"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.8"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    ><image :href="pngIconUrl('copy')" width="24" height="24" preserveAspectRatio="xMidYMid meet" /></svg
-    ><svg
-      v-else
-      viewBox="0 0 24 24"
-      width="16"
-      height="16"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      aria-hidden="true"
-    ><image :href="pngIconUrl('check')" width="24" height="24" preserveAspectRatio="xMidYMid meet" /></svg>
+    <svg v-else viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+      <image :href="pngIconUrl(copied ? 'check' : 'copy')" width="24" height="24" />
+    </svg>
   </button>
 </template>

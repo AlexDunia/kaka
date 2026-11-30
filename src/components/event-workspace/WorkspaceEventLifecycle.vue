@@ -1,4 +1,7 @@
 <script setup>
+import AuthenticatedPageSkeleton from '@/components/AuthenticatedPageSkeleton.vue'
+import { usePageLoading } from '@/composables/usePageLoading'
+
 import { useAuthStore } from '@/stores/auth'
 import { onBeforeUnmount, ref, watch } from 'vue'
 import { getEventForEditing } from '@/services/createEventService'
@@ -21,9 +24,12 @@ const busy = ref(false),
   error = ref(''),
   notice = ref(''),
   conflict = ref(false)
+const reading = ref(false)
+const pageSkeleton = usePageLoading({ pending: reading, key: () => props.eventId })
 let generation = 0
 async function reload() {
   const request = generation
+  reading.value = true
   try {
     const record = (await getEventForEditing(props.eventId)).data
     if (request !== generation) return
@@ -36,6 +42,8 @@ async function reload() {
     error.value = ''
   } catch (e) {
     if (request === generation) error.value = operationsError(e)
+  } finally {
+    if (request === generation) reading.value = false
   }
 }
 async function submit() {
@@ -85,6 +93,7 @@ watch(
   () => `${auth.user?.id}:${props.eventId}`,
   () => {
     generation++
+    reading.value = false
     version.value = null
     savedCutoff.value = null
     reason.value = cutoff.value = notice.value = error.value = state.value = ''
@@ -99,7 +108,8 @@ onBeforeUnmount(() => {
 })
 </script>
 <template>
-  <section class="rh-module rh-form-panel rhs-form">
+  <AuthenticatedPageSkeleton v-if="pageSkeleton" variant="access" />
+  <section v-show="!pageSkeleton" class="rh-module rh-form-panel rhs-form">
     <div class="rh-module-title">
       <div>
         <h2>Event sales and status</h2>
@@ -137,8 +147,8 @@ onBeforeUnmount(() => {
         /></label>
       </div>
       <p v-if="action === 'cancel'">
-        This cancels the event and starts full refunds for each purchased item, including tickets already used.
-        This cannot be undone.
+        This cancels the event and starts full refunds for each purchased item, including tickets
+        already used. This cannot be undone.
       </p>
       <p v-if="error" role="alert">{{ error }}</p>
       <p v-if="notice" role="status">{{ notice }}</p>
@@ -146,9 +156,16 @@ onBeforeUnmount(() => {
         <button
           class="rh-button rh-button-dark"
           :disabled="busy || !version || conflict || state === 'archived'"
-         :aria-busy="busy">
+          :aria-busy="busy"
+        >
           {{ busy ? 'Updating event…' : 'Confirm event action' }}</button
-        ><button type="button" class="rh-button rh-button-outline" :disabled="busy" @click="reload" :aria-busy="busy">
+        ><button
+          type="button"
+          class="rh-button rh-button-outline"
+          :disabled="busy"
+          @click="reload"
+          :aria-busy="busy"
+        >
           Reload saved version
         </button>
       </div>

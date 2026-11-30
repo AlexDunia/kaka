@@ -1,6 +1,6 @@
 <script setup>
 import { computed, reactive, ref } from 'vue'
-import { DASHBOARD_PREVIEW } from '@/services/dashboardPreview'
+
 import { formatMoneyMinor } from '@/utils/dashboardFormat'
 import { overviewEventDate } from './overviewModel'
 import { useWorkspacePrivacy } from '@/composables/useWorkspacePrivacy'
@@ -37,7 +37,7 @@ function change(t, delta) {
         <p>See your event page as buyers will. Checkout isn’t available yet.</p>
       </div>
       <button class="rh-button rh-button-outline" @click="$emit('navigate', 'overview')">
-        ← Back to overview
+        Back to overview
       </button>
     </div>
     <div
@@ -70,16 +70,10 @@ function change(t, delta) {
         <div class="rh-module-title">
           <div>
             <h2>About this event</h2>
-            <p>
-              {{
-                DASHBOARD_PREVIEW
-                  ? 'An evening of great music and unforgettable moments.'
-                  : 'See what your event has in store.'
-              }}
-            </p>
+            <p>See what your event has in store.</p>
           </div>
         </div>
-        <p v-if="event.description || DASHBOARD_PREVIEW" class="rh-about-text">
+        <p v-if="event.description || false" class="rh-about-text">
           {{
             event.description ||
             'Experience an evening of music and good company in Lagos. Choose the ticket that works for you, then come ready for a memorable night.'
@@ -148,19 +142,10 @@ function change(t, delta) {
         <div class="rh-checkout-total">
           <span>Subtotal</span><strong>{{ money(total) }}</strong>
         </div>
-        <button
-          v-if="DASHBOARD_PREVIEW"
-          class="rh-button rh-button-dark rh-fullwidth"
-          :disabled="!count"
-          @click="review = true"
-        >
-          Continue</button
-        ><button v-else class="rh-button rh-button-dark rh-fullwidth" @click="$emit('public')">
+        <button class="rh-button rh-button-dark rh-fullwidth" @click="$emit('public')">
           Open public event page
         </button>
-        <p v-if="DASHBOARD_PREVIEW" class="rh-note">
-          Checkout isn’t available yet. No payment will be taken and no tickets will be issued.
-        </p>
+
         <p v-if="review" class="rh-note" role="status">
           You selected {{ count }} {{ count === 1 ? 'ticket' : 'tickets' }} for {{ money(total) }}.
           Your preview selection is ready.

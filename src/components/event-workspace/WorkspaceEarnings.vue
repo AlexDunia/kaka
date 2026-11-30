@@ -1,6 +1,8 @@
 <script setup>
-import { pngIconUrl } from '@/constants/pngIcons'
-import { computed, onMounted, ref, watch } from 'vue'
+import AuthenticatedPageSkeleton from '@/components/AuthenticatedPageSkeleton.vue'
+import { usePageLoading } from '@/composables/usePageLoading'
+
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useWorkspacePrivacy } from '@/composables/useWorkspacePrivacy'
 import {
@@ -8,11 +10,10 @@ import {
   formatNumber as number,
   formatPercent as percent,
 } from '@/utils/dashboardFormat'
-import { DASHBOARD_PREVIEW } from '@/services/dashboardPreview'
+
 import { getEventShareLinks } from '@/services/dashboardShareService'
-import { usePreviewWorkspaceAttendees } from './previewAttendeesModel'
 import WorkspaceFinancialRecords from './WorkspaceFinancialRecords.vue'
-import { buildEarnings, defaultEarningsCodes, tierKey } from './earningsModel'
+import { buildEarnings, tierKey } from './earningsModel'
 import WorkspaceEarningsDetails from './WorkspaceEarningsDetails.vue'
 import WorkspaceEarningsPayouts from './WorkspaceEarningsPayouts.vue'
 const props = defineProps({ overview: { type: Object, required: true }, eventId: [String, Number] })
@@ -20,48 +21,39 @@ const route = useRoute()
 const emit = defineEmits(['navigate', 'refresh'])
 const tab = ref('sales')
 const eventKey = computed(() => props.eventId || props.overview.event?.id || 'earnings')
-const attendees = computed(() =>
-  DASHBOARD_PREVIEW
-    ? usePreviewWorkspaceAttendees(eventKey.value, props.overview.event?.ticket_mode)
-    : null,
-)
-const free = computed(() => DASHBOARD_PREVIEW && attendees.value?.mode.value === 'free')
+const free = computed(() => false)
 const codes = ref([]),
   links = ref([]),
   linksError = ref('')
-function loadCodes() {
-  try {
-    const stored = DASHBOARD_PREVIEW
-      ? JSON.parse(localStorage.getItem(`rushhour:event-workspace:${eventKey.value}:codes`))
-      : null
-    codes.value = Array.isArray(stored) ? stored : DASHBOARD_PREVIEW ? defaultEarningsCodes : []
-  } catch {
-    codes.value = DASHBOARD_PREVIEW ? defaultEarningsCodes : []
-  }
-}
-loadCodes()
+const linksLoading = ref(false)
+let linksRequest = 0
 async function loadLinks() {
+  const request = ++linksRequest
   linksError.value = ''
+  linksLoading.value = true
   try {
-    links.value = await getEventShareLinks(eventKey.value)
+    const result = await getEventShareLinks(eventKey.value)
+    if (request === linksRequest) links.value = result
   } catch {
-    linksError.value = 'We couldn’t load your sharing links. Try again.'
+    if (request === linksRequest)
+      linksError.value = 'We couldn’t load your sharing links. Try again.'
+  } finally {
+    if (request === linksRequest) linksLoading.value = false
   }
 }
 onMounted(loadLinks)
+onBeforeUnmount(() => {
+  linksRequest++
+})
 watch(eventKey, () => {
-  loadCodes()
   links.value = []
   loadLinks()
 })
 const model = computed(() =>
   buildEarnings({
     overview: props.overview,
-    preview: DASHBOARD_PREVIEW,
     codes: codes.value,
     links: links.value,
-    guests: attendees.value?.guests.value || [],
-    orders: attendees.value?.orders.value || [],
   }),
 )
 const screen = computed(() =>
@@ -119,9 +111,27 @@ function moveTab(e, index) {
   selectTab(tabs[next].key)
   e.currentTarget.parentElement.children[next].focus()
 }
+const pageSkeleton = usePageLoading({
+  pending: () => linksLoading.value && (tab.value === 'social' || screen.value === 'source'),
+  key: () =>
+    [
+      eventKey.value,
+      tab.value,
+      screen.value,
+      route.query.tier,
+      route.query.code,
+      route.query.source,
+      route.query.person,
+    ].join(':'),
+})
 </script>
 <template>
-  <section data-route="earnings" class="rh-screen">
+  <section
+    :data-page-loading="pageSkeleton || undefined"
+    :aria-busy="pageSkeleton"
+    data-route="earnings"
+    class="rh-screen"
+  >
     <section v-if="free" class="rhe-card workspace-empty">
       <h1>This event is free</h1>
       <p>Free registrations don’t have ticket earnings or payouts.</p>
@@ -136,9 +146,7 @@ function moveTab(e, index) {
           <h1>{{ overview.event?.title }}</h1>
         </div>
         <button class="rh-button rh-button-outline" :aria-pressed="hidden" @click="toggleAmounts">
-          <svg class="icon" aria-hidden="true">
-            <use :href="hidden ? '#ico-eye-off' : '#ico-eye'" /></svg
-          >{{ hidden ? 'Show amounts' : 'Hide amounts' }}
+          {{ hidden ? 'Show amounts' : 'Hide amounts' }}
         </button>
       </div>
       <div v-if="!screen" class="rhe-tabs" role="tablist" aria-label="Earnings sections">
@@ -153,42 +161,26 @@ function moveTab(e, index) {
           @click="selectTab(item.key)"
           @keydown="moveTab($event, index)"
         >
-          <img class="rh-tab-icon" :src="pngIconUrl({ sales: 'chart', discounts: 'discount', social: 'link', payouts: 'wallet' }[item.key])" alt="" aria-hidden="true" width="20" height="20" />
           {{ item.label }}
         </button>
       </div>
+      <AuthenticatedPageSkeleton
+        v-if="pageSkeleton"
+        :variant="screen ? 'earnings-detail' : tab === 'payouts' ? 'payouts' : 'earnings'"
+      />
       <div
         v-if="!screen && tab === 'sales'"
         id="earnings-panel-sales"
         role="tabpanel"
         aria-labelledby="earnings-tab-sales"
       >
-        <WorkspaceFinancialRecords
-          v-if="!DASHBOARD_PREVIEW"
-          :event-id="eventKey"
-          @changed="emit('refresh')"
-        />
-        <div v-if="DASHBOARD_PREVIEW" class="rhe-summary rhe-sales-summary">
-          <article class="rhe-card rhe-main">
-            <span>Total ticket earnings</span><strong>{{ money(revenue.total_minor) }}</strong
-            ><small
-              >{{ number(sales.units_sold) }} tickets at original prices, before discounts, fees and
-              refunds</small
-            >
-          </article>
-          <article class="rhe-card">
-            <span>This week’s earnings</span
-            ><strong>{{ money(revenue.this_week_minor) }}</strong
-            ><small>From ticket sales this week, at original prices</small>
-          </article>
-        </div>
+        <WorkspaceFinancialRecords :event-id="eventKey" @changed="emit('refresh')" />
+
         <section class="rhe-earn-section">
           <div class="rhe-section-head">
             <div>
               <h2>Earnings by ticket type</h2>
-              <p>
-                See prices, tickets sold, and earnings for each ticket type.
-              </p>
+              <p>See prices, tickets sold, and earnings for each ticket type.</p>
             </div>
           </div>
           <div class="rhe-card rhe-money-list">
@@ -220,9 +212,7 @@ function moveTab(e, index) {
           <div class="rhe-section-head">
             <div>
               <h2>How your tickets are selling</h2>
-              <p>
-                See tickets sold and remaining for each ticket type.
-              </p>
+              <p>See tickets sold and remaining for each ticket type.</p>
             </div>
           </div>
           <div class="rhe-card rhe-count-list">
@@ -331,10 +321,6 @@ function moveTab(e, index) {
           <p class="rhea-note">
             A sale can use both a discount code and a social link. Don’t add these amounts together.
           </p>
-          <p v-if="DASHBOARD_PREVIEW" class="rhea-sample-note">
-            Sales by code and social link are sample figures until payments and checkout tracking
-            are connected.
-          </p>
         </section>
         <section class="rhe-card rhe-get-paid">
           <div>
@@ -366,3 +352,9 @@ function moveTab(e, index) {
     </template>
   </section>
 </template>
+
+<style scoped>
+[data-route='earnings'][data-page-loading] > :not(.rhe-head, .rhe-tabs, .auth-skeleton) {
+  display: none !important;
+}
+</style>

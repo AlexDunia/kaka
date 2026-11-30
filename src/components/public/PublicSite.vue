@@ -153,12 +153,24 @@ onBeforeUnmount(() => {
         <div class="header-actions">
           <PublicHeaderSearch />
           <RouterLink class="public-cart-link" to="/cart" aria-label="Your cart"
-            ><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" @contextmenu.prevent @dragstart.prevent><image :href="pngIconUrl('cart')" width="24" height="24" preserveAspectRatio="xMidYMid meet" /></svg></RouterLink
-          ><AccountMenu v-if="(auth.isAuthenticated || auth.isPreview)" context="site" class="header-account" /><RouterLink
-            v-else
-            class="public-login-link"
-            to="/login"
-            >Log in</RouterLink
+            ><svg
+              class="icon"
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              @contextmenu.prevent
+              @dragstart.prevent
+            >
+              <image
+                :href="pngIconUrl('cart')"
+                width="24"
+                height="24"
+                preserveAspectRatio="xMidYMid meet"
+              /></svg></RouterLink
+          ><AccountMenu
+            v-if="auth.isAuthenticated"
+            context="site"
+            class="header-account"
+          /><RouterLink v-else class="public-login-link" to="/login">Log in</RouterLink
           ><button
             ref="menuToggle"
             class="mobile-toggle"
@@ -168,29 +180,42 @@ onBeforeUnmount(() => {
             :aria-label="menuOpen ? 'Close menu' : 'Open menu'"
             @click="menuOpen = !menuOpen"
           >
-            <img class="mobile-menu-art" draggable="false" @contextmenu.prevent @dragstart.prevent :src="pngIconUrl(menuOpen ? 'close' : 'menu')" alt="" aria-hidden="true" width="24" height="24" />
+            <img
+              class="mobile-menu-art"
+              draggable="false"
+              @contextmenu.prevent
+              @dragstart.prevent
+              :src="pngIconUrl(menuOpen ? 'close' : 'menu')"
+              alt=""
+              aria-hidden="true"
+              width="24"
+              height="24"
+            />
           </button>
         </div>
       </div>
-      <Transition name="rh-popup" appear><nav v-if="menuOpen"
-        id="public-mobile-nav"
-        class="mobile-nav"
-        :class="{ open: menuOpen }"
-        aria-label="Mobile navigation"
+      <Transition name="rh-popup" appear
+        ><nav
+          v-if="menuOpen"
+          id="public-mobile-nav"
+          class="mobile-nav"
+          :class="{ open: menuOpen }"
+          aria-label="Mobile navigation"
+        >
+          <RouterLink
+            v-for="link in links"
+            :key="link.to"
+            :to="link.to"
+            :class="{ 'is-current': isActive(link) }"
+            :aria-current="isActive(link) ? 'location' : undefined"
+            @click="menuOpen = false"
+            >{{ link.label }}</RouterLink
+          ><RouterLink to="/create-event" @click="menuOpen = false">Create event</RouterLink
+          ><RouterLink to="/contact" @click="menuOpen = false">Contact us</RouterLink>
+          <AccountMenu v-if="auth.isAuthenticated" context="site" label="Your account" />
+          <RouterLink v-else to="/login" @click="menuOpen = false">Log in</RouterLink>
+        </nav></Transition
       >
-        <RouterLink
-          v-for="link in links"
-          :key="link.to"
-          :to="link.to"
-          :class="{ 'is-current': isActive(link) }"
-          :aria-current="isActive(link) ? 'location' : undefined"
-          @click="menuOpen = false"
-          >{{ link.label }}</RouterLink
-        ><RouterLink to="/create-event" @click="menuOpen = false">Create event</RouterLink
-        ><RouterLink to="/contact" @click="menuOpen = false">Contact us</RouterLink>
-        <AccountMenu v-if="(auth.isAuthenticated || auth.isPreview)" context="site" label="Your account" />
-        <RouterLink v-else to="/login" @click="menuOpen = false">Log in</RouterLink>
-      </nav></Transition>
       <HomeScrollGreeting
         v-if="isHome || discovery"
         :key="route.path"
@@ -211,7 +236,7 @@ onBeforeUnmount(() => {
         /></span>
         <RouterLink
           :to="
-            (auth.isAuthenticated || auth.isPreview)
+            auth.isAuthenticated
               ? '/create-event'
               : { path: '/register', query: { redirect: '/create-event' } }
           "

@@ -2,13 +2,7 @@
 import { pngIconUrl } from '@/constants/pngIcons'
 import EventCover from '@/components/EventCover.vue'
 import FeedbackToast from '@/components/FeedbackToast.vue'
-import {
-  ArrowLeftIcon,
-  MinusIcon,
-  PlusIcon,
-  TrashIcon,
-  MapPinIcon,
-} from '@heroicons/vue/24/outline'
+import { MinusIcon, PlusIcon, TrashIcon, MapPinIcon } from '@heroicons/vue/24/outline'
 import { ref, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useCartStore } from '@/stores/cart'
@@ -100,9 +94,7 @@ function proceedToCheckout() {
 
 <template>
   <main class="cart-bg cart-page" aria-labelledby="cart-title">
-    <button type="button" class="back-button" @click="router.back()">
-      <ArrowLeftIcon aria-hidden="true" />Back
-    </button>
+    <button type="button" class="back-button" @click="router.back()">Back</button>
     <div class="cart-container">
       <h1 id="cart-title" class="cart-title">Your cart</h1>
       <Transition name="cart-state" mode="out-in">

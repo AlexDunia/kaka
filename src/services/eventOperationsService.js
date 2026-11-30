@@ -8,6 +8,16 @@ const mutate = async (method, eventId, path, payload) => {
 }
 export const getAttendees = (eventId, params) => read(eventId, '/attendees', params)
 export const getPurchases = (eventId, params) => read(eventId, '/purchases', params)
+export const getDiscounts = (eventId, params) => read(eventId, '/discounts', params)
+export const saveEventDiscount = async (eventId, payload, id = null) =>
+  (
+    await mutate(
+      id ? 'put' : 'post',
+      eventId,
+      `/discounts${id ? `/${encodeURIComponent(id)}` : ''}`,
+      payload,
+    )
+  ).data
 export const getAdmissionContext = async (eventId) => (await read(eventId, '/admission')).data
 export const getAdmissionHistory = (eventId, params) => read(eventId, '/admission/history', params)
 export const lookupAdmission = async (eventId, payload) =>

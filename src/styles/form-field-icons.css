@@ -1,0 +1,46 @@
+/* Decorative field artwork uses the existing PNG pack without replacing controls. */
+#app
+  :is(input, textarea, select).rh-field-icon:not([type='date']):not([type='time']):not(
+    [type='datetime-local']
+  ) {
+  background-image: var(--rh-field-icon) !important;
+  background-repeat: no-repeat !important;
+  background-position: left 16px center !important;
+  background-size: 22px 22px !important;
+  padding-inline-start: 50px !important;
+}
+#app textarea.rh-field-icon {
+  background-position: left 16px top 16px !important;
+}
+#app
+  :is(
+    input[type='date'],
+    input[type='time'],
+    input[type='datetime-local']
+  ).rh-field-icon::-webkit-calendar-picker-indicator {
+  background-image: var(--rh-field-icon);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 22px 22px;
+  width: 22px;
+  height: 22px;
+  cursor: pointer;
+}
+#app .create-event-page .input-with-icon > svg {
+  width: 22px;
+  height: 22px;
+  left: 16px;
+  pointer-events: none;
+}
+#app .create-event-page .input-with-icon > input {
+  padding-inline-start: 50px;
+}
+#app .create-event-page .pill > svg {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+#app .create-event-page .calendar-icon-btn svg {
+  width: 22px;
+  height: 22px;
+}

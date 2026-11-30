@@ -1,14 +1,16 @@
 <script setup>
+import AuthenticatedPageSkeleton from '@/components/AuthenticatedPageSkeleton.vue'
+import SkeletonTableRows from '@/components/SkeletonTableRows.vue'
+import { usePageLoading } from '@/composables/usePageLoading'
+import { useMinimumLoading } from '@/composables/useMinimumLoading'
 import { pngIconUrl } from '@/constants/pngIcons'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { DASHBOARD_PREVIEW as preview } from '@/services/dashboardPreview'
+
 import { formatMoneyMinor } from '@/utils/dashboardFormat'
 import {
   arrivalWords,
   channelNames,
-  purchaseSources,
-  samplePriceMinor,
   useWorkspaceAttendees,
   visitDate,
   visitSessions,
@@ -26,6 +28,14 @@ const emit = defineEmits(['navigate', 'notify'])
 const route = useRoute()
 const model = useWorkspaceAttendees(props.eventId, props.overview.event?.ticket_mode)
 const { guests, orders, mode, photos } = model
+const pageSkeleton = usePageLoading({
+  pending: () =>
+    model.loading.value ||
+    (props.page === 'purchase' && model.purchasesLoading.value) ||
+    (props.page === 'checkin' && model.historyLoading.value),
+  key: () => [props.page, route.query.order, route.query.history, route.query.ticket].join(':'),
+})
+const recordsSkeleton = useMinimumLoading(model.purchasesLoading)
 const free = computed(() => mode.value === 'free')
 const event = computed(() => props.overview.event || {})
 const recordWord = computed(() => (free.value ? 'registration' : 'purchase'))
@@ -58,8 +68,8 @@ watch(
 )
 const weeklyOnly = computed(() => route.query.period === 'week')
 const sourceOrders = computed(() =>
-  orders.value.filter((order) => {
-    const source = preview ? purchaseSources[order.id] || {} : {}
+  orders.value.filter(() => {
+    const source = {}
     return (
       attendeeSource.value === 'all' ||
       (attendeeSource.value === 'discount' &&
@@ -71,30 +81,7 @@ const sourceOrders = computed(() =>
     )
   }),
 )
-const filteredOrders = computed(() =>
-  !preview
-    ? sourceOrders.value
-    : sourceOrders.value.filter((order) => {
-        const tickets = model.ticketsFor(order),
-          query = search.value.trim().toLowerCase()
-        const arrived = tickets.filter((t) => model.everArrived(t.id)).length
-        return (
-          (!query ||
-            [
-              order.id,
-              order.buyer,
-              order.email,
-              ...tickets.flatMap((t) => [t.name, t.email, t.id, t.type]),
-            ].some((value) => String(value).toLowerCase().includes(query))) &&
-          (tier.value === 'all' || tickets.some((t) => t.type === tier.value)) &&
-          (!weeklyOnly.value || tickets.some((t) => t.period === 'week')) &&
-          (arrival.value === 'all' ||
-            (arrival.value === 'checked' && arrived > 0) ||
-            (arrival.value === 'pending' && arrived === 0) ||
-            (arrival.value === 'complete' && arrived === tickets.length))
-        )
-      }),
-)
+const filteredOrders = computed(() => sourceOrders.value)
 const shownTickets = computed(() => [
   ...new Map(
     filteredOrders.value
@@ -138,19 +125,12 @@ const receiptFacts = computed(() =>
     ? [
         [free.value ? 'Registration number' : 'Order number', selectedOrder.value.id],
         [free.value ? 'Registered on' : 'Bought on', selectedOrder.value.purchased],
-        [
-          preview
-            ? free.value
-              ? 'Guests included'
-              : 'Tickets in this purchase'
-            : 'Loaded guest records',
-          String(purchaseGuests.value.length),
-        ],
+        ['Loaded guest records', String(purchaseGuests.value.length)],
         ...(free.value && props.context === 'door'
           ? []
           : [
               [
-                preview ? 'Amount paid' : 'Purchase items total',
+                'Purchase items total',
                 free.value ? 'Free' : money(model.orderTotal(selectedOrder.value)),
               ],
             ]),
@@ -194,7 +174,7 @@ function navigate(view, query = {}) {
   emit('navigate', navigationQuery(view, query))
 }
 function selectSource(source) {
-  if (!preview && source !== 'all') {
+  if (source !== 'all') {
     notify('Source filtering is not available for guest records yet.')
     return
   }
@@ -217,11 +197,6 @@ function clearFilters() {
   navigate('attendees')
   nextTick(() => searchInput.value?.focus())
 }
-function changeMode(value) {
-  model.setMode(value)
-  resetLocalFilters()
-  navigate('attendees')
-}
 function sourceKeys(event) {
   if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
   event.preventDefault()
@@ -237,12 +212,7 @@ function sourceKeys(event) {
   tabs[next]?.focus()
 }
 function typeSummary(order) {
-  if (!preview)
-    return order.lines.map((line) => `${line.quantity} x ${line.ticket_name}`).join(', ')
-  const types = new Map()
-  for (const ticket of model.ticketsFor(order))
-    types.set(ticket.type, (types.get(ticket.type) || 0) + 1)
-  return [...types].map(([type, count]) => `${count > 1 ? `${count} × ` : ''}${type}`).join(' · ')
+  return order.lines.map((line) => `${line.quantity} x ${line.ticket_name}`).join(', ')
 }
 function matchingGuests(order) {
   const query = search.value.trim().toLowerCase()
@@ -255,13 +225,7 @@ function matchingGuests(order) {
     .join(', ')
 }
 function sourceText(order) {
-  const source = purchaseSources[order.id] || {}
-  return [
-    !free.value && source.code ? `Code: ${source.code}` : '',
-    source.channel ? `Link: ${channelNames[source.channel] || source.channel}` : '',
-  ]
-    .filter(Boolean)
-    .join(' · ')
+  return order.sourceLabel || ''
 }
 function progress(order) {
   const tickets = model.ticketsFor(order),
@@ -274,9 +238,7 @@ function openPurchase(order) {
 function openHistory(guest) {
   navigate('checkin', {
     history: guest.id,
-    ...(preview
-      ? {}
-      : { ticket: guest.ticketPublicId, attendeePage: model.attendeePage.value.current_page }),
+    ...{ ticket: guest.ticketPublicId, attendeePage: model.attendeePage.value.current_page },
   })
 }
 function historyBack() {
@@ -301,7 +263,7 @@ const edit = reactive({ name: '', email: '', answers: {} }),
 function openEdit(guest) {
   editing.value = guest
   Object.assign(edit, {
-    name: preview ? guest.name : guest.originalName || '',
+    name: guest.originalName || '',
     email: guest.email,
     answers: { ...guest.answers },
   })
@@ -332,9 +294,7 @@ function saveArrivalAlert() {
       teammate: alert.teammate.trim(),
     })
   ) {
-    alertError.value = preview
-      ? 'We couldn’t save your alert preference. Check your browser storage and try again.'
-      : 'Arrival alerts aren’t connected yet. Your preference hasn’t been saved.'
+    alertError.value = 'Arrival alerts aren’t connected yet. Your preference hasn’t been saved.'
     return
   }
   alertDialog.value.close()
@@ -343,7 +303,7 @@ function saveArrivalAlert() {
   )
 }
 async function resend(guest) {
-  if (!preview) {
+  {
     try {
       const result = await model.resend(guest.ticketPublicId)
       notify(result.message)
@@ -352,9 +312,6 @@ async function resend(guest) {
     }
     return
   }
-  notify(
-    `We couldn’t resend the ticket to ${guest.email} because email isn’t connected yet. No email was sent.`,
-  )
 }
 function closeFromBackdrop(event) {
   const dialog = event.currentTarget
@@ -369,7 +326,7 @@ function closeFromBackdrop(event) {
     dialog.close()
 }
 async function exportGuests() {
-  if (!preview) {
+  {
     try {
       const blob = await model.exportGuests(search.value.trim())
       const url = URL.createObjectURL(blob),
@@ -384,22 +341,6 @@ async function exportGuests() {
     }
     return
   }
-  const rows = [
-    ['Name', 'Email', 'Ticket type', 'Ticket code', free.value ? 'Registered' : 'Purchased'],
-    ...guests.value.map((t) => [t.name, t.email, t.type, t.id, t.purchased]),
-  ]
-  const csv = rows
-    .map((row) => row.map((value) => `"${String(value).replace(/"/g, '""')}"`).join(','))
-    .join('\r\n')
-  const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' })),
-    link = document.createElement('a')
-  link.href = url
-  link.download = preview ? 'rushhour-demo-ticket-records.csv' : 'rushhour-guest-list.csv'
-  document.body.append(link)
-  link.click()
-  link.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 500)
-  notify('Guest list exported.')
 }
 const printing = ref(false)
 async function printReceipt() {
@@ -411,61 +352,6 @@ function finishPrint() {
   printing.value = false
 }
 const photo = computed(() => photos.value[selectedOrder.value?.id] || '')
-async function uploadPhoto(event) {
-  if (!preview) {
-    notify('Buyer photo uploads are not available.')
-    return
-  }
-  const file = event.target.files?.[0]
-  event.target.value = ''
-  if (!file) return
-  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-    notify('Choose a JPG, PNG or WebP photo.')
-    return
-  }
-  if (file.size > 10 * 1024 * 1024) {
-    notify('Choose a photo smaller than 10 MB.')
-    return
-  }
-  const id = selectedOrder.value?.id
-  try {
-    const url = URL.createObjectURL(file),
-      image = new Image()
-    try {
-      await new Promise((resolve, reject) => {
-        image.onload = resolve
-        image.onerror = reject
-        image.src = url
-      })
-    } finally {
-      URL.revokeObjectURL(url)
-    }
-    const canvas = document.createElement('canvas')
-    canvas.width = 320
-    canvas.height = 320
-    const side = Math.min(image.naturalWidth, image.naturalHeight)
-    canvas
-      .getContext('2d')
-      .drawImage(
-        image,
-        (image.naturalWidth - side) / 2,
-        (image.naturalHeight - side) / 2,
-        side,
-        side,
-        0,
-        0,
-        320,
-        320,
-      )
-    notify(
-      model.savePhoto(id, canvas.toDataURL('image/jpeg', 0.79))
-        ? 'Photo added to this browser.'
-        : 'We couldn’t save this photo. Check your browser storage and try again.',
-    )
-  } catch {
-    notify('We couldn’t open that photo. Choose another image and try again.')
-  }
-}
 const selectedGuest = ref(''),
   sticky = ref(false),
   stickyStyle = ref({}),
@@ -548,7 +434,7 @@ watch(
   },
 )
 let searchTimer
-if (!preview) {
+{
   watch(search, () => {
     clearTimeout(searchTimer)
     searchTimer = setTimeout(() => {
@@ -591,7 +477,14 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
+  <AuthenticatedPageSkeleton
+    v-if="pageSkeleton"
+    :variant="
+      page === 'attendees' ? 'attendees' : page === 'purchase' ? 'purchase' : 'guest-history'
+    "
+  />
   <div
+    v-show="!pageSkeleton"
     class="workspace-attendees"
     :class="{ 'workspace-printing-receipt': printing }"
     @click.stop
@@ -625,16 +518,12 @@ onBeforeUnmount(() => {
           :tabindex="attendeeSource === source ? 0 : -1"
           @click="selectSource(source)"
         >
-          <img class="rh-tab-icon" :src="pngIconUrl({ all: 'ticket', discount: 'discount', social: 'link' }[source])" alt="" aria-hidden="true" width="20" height="20" />
           {{ label }}
         </button>
       </div>
-      <p v-if="!preview && model.error.value" role="alert" class="rh-note">
+      <p v-if="model.error.value" role="alert" class="rh-note">
         {{ model.error.value }}
         <button type="button" class="rh-row-button" @click="model.retry">Try again</button>
-      </p>
-      <p v-if="!preview && model.loading.value" role="status" class="rh-note">
-        Getting your event records ready...
       </p>
       <div class="rh-page-heading">
         <div>
@@ -642,18 +531,7 @@ onBeforeUnmount(() => {
           <h1 id="rh-attendees-title">{{ title }}</h1>
         </div>
         <div class="rh-attendee-heading-actions">
-          <label v-if="preview" class="rh-event-type-preview"
-            ><span>Event type preview</span
-            ><select
-              id="rh-attendee-event-type"
-              :value="mode"
-              aria-label="Preview attendees for a paid or free event"
-              @change="changeMode($event.target.value)"
-            >
-              <option value="paid">Paid event</option>
-              <option value="free">Free event</option>
-            </select></label
-          ><button
+          <button
             id="rh-export-attendees"
             type="button"
             class="rh-button rh-button-outline"
@@ -663,10 +541,7 @@ onBeforeUnmount(() => {
           </button>
         </div>
       </div>
-      <p v-if="preview && weeklyOnly" class="rh-note" role="status">
-        Showing purchases from this week.
-        <button class="rh-row-button" @click="clearFilters">Show all purchases</button>
-      </p>
+
       <div class="rh-summary-grid rh-v19-summary">
         <article class="rh-summary-card">
           <span id="rh-attendee-bookings-label">{{
@@ -675,9 +550,7 @@ onBeforeUnmount(() => {
           ><strong id="rh-v19-bookings-total">{{ filteredOrders.length }}</strong>
         </article>
         <article class="rh-summary-card">
-          <span id="rh-attendee-tickets-label">{{
-            preview ? (free ? 'Guests registered' : 'Tickets bought') : 'Guest records on this page'
-          }}</span
+          <span id="rh-attendee-tickets-label">{{ 'Guest records on this page' }}</span
           ><strong id="rh-v19-tickets-total">{{ shownTickets.length }}</strong
           ><small>For the selected list</small>
         </article>
@@ -728,7 +601,7 @@ onBeforeUnmount(() => {
                         type="search"
                         autocomplete="off"
                         :placeholder="
-                          !preview
+                          true
                             ? 'Start of guest name, email or order reference'
                             : free
                               ? 'Search name, email or registration'
@@ -753,7 +626,7 @@ onBeforeUnmount(() => {
                     ><span class="rh-sr">Ticket type</span
                     ><select
                       id="rh-attendee-tier"
-                      :disabled="!preview"
+                      disabled
                       v-model="tier"
                       aria-label="Filter by ticket type"
                     >
@@ -770,7 +643,7 @@ onBeforeUnmount(() => {
                     ><span class="rh-sr">Arrival</span
                     ><select
                       id="rh-attendee-arrival"
-                      :disabled="!preview"
+                      disabled
                       v-model="arrival"
                       aria-label="Filter by arrival status"
                     >
@@ -793,7 +666,8 @@ onBeforeUnmount(() => {
                 </th>
               </tr>
             </thead>
-            <tbody id="rh-attendee-rows">
+            <SkeletonTableRows v-if="recordsSkeleton" :columns="5" />
+            <tbody v-show="!recordsSkeleton" id="rh-attendee-rows">
               <tr v-for="order in filteredOrders" :key="order.id" class="rh-v19-booking-row">
                 <td :data-label="free ? 'Registered by' : 'Buyer'" class="rh-v19-buyer-cell">
                   <div class="rh-table-person">
@@ -822,13 +696,13 @@ onBeforeUnmount(() => {
                 </td>
                 <td :data-label="free ? 'Guests' : 'Tickets bought'">
                   <strong
-                    >{{ preview ? order.ticketIds.length : order.quantity }}
+                    >{{ order.quantity }}
                     {{
                       free
-                        ? (preview ? order.ticketIds.length : order.quantity) === 1
+                        ? order.quantity === 1
                           ? 'guest'
                           : 'guests'
-                        : (preview ? order.ticketIds.length : order.quantity) === 1
+                        : order.quantity === 1
                           ? 'ticket'
                           : 'tickets'
                     }}</strong
@@ -837,7 +711,7 @@ onBeforeUnmount(() => {
                 <td data-label="Arrival">
                   <span class="rh-v19-progress" :class="progress(order)"
                     ><span class="rh-v19-progress-dot" aria-hidden="true" />{{
-                      preview
+                      false
                         ? arrivalWords(model.ticketsFor(order), model.everArrived)
                         : `${model.ticketsFor(order).filter((guest) => model.everArrived(guest.id)).length} of ${model.ticketsFor(order).length} loaded guest records arrived`
                     }}</span
@@ -856,11 +730,7 @@ onBeforeUnmount(() => {
               </tr>
               <tr v-if="!filteredOrders.length">
                 <td colspan="5" class="rh-v19-empty">
-                  <template v-if="preview"
-                    >We couldn’t find a matching {{ recordWord }}. Try another name, email or
-                    ticket, or reset your filters.
-                    <button type="button" @click="clearFilters">Reset filters</button></template
-                  ><template v-else
+                  <template
                     >No purchases on this page. Try another email or order reference.</template
                   >
                 </td>
@@ -869,11 +739,7 @@ onBeforeUnmount(() => {
           </table>
         </div>
         <div class="rh-module-foot rh-v19-foot">
-          <span v-if="preview" id="rh-attendee-count" role="status"
-            >Showing {{ filteredOrders.length }} of {{ sourceOrders.length }}
-            {{ sourceOrders.length === 1 ? recordWord : recordWord + 's' }}</span
-          >
-          <nav v-if="!preview" class="rh-form-actions" aria-label="Purchase pages">
+          <nav class="rh-form-actions" aria-label="Purchase pages">
             <button
               class="rh-button rh-button-outline"
               :disabled="model.purchasePage.value.current_page <= 1 || model.loading.value"
@@ -883,7 +749,8 @@ onBeforeUnmount(() => {
                   q: search || undefined,
                 })
               "
-             :aria-busy="model.loading.value">
+              :aria-busy="model.loading.value"
+            >
               Previous
             </button>
             <span
@@ -911,10 +778,11 @@ onBeforeUnmount(() => {
           </nav>
         </div>
       </div>
-      <section v-if="!preview" class="rh-module">
+      <section class="rh-module">
         <h2>Guest records</h2>
         <p class="rh-note">
-          Search by the first letters of a guest’s name or email. Guests and purchases have separate pages.
+          Search by the first letters of a guest’s name or email. Guests and purchases have separate
+          pages.
         </p>
         <div class="rh-table-scroll">
           <table class="rh-data-table">
@@ -991,7 +859,13 @@ onBeforeUnmount(() => {
             :href="destination('attendees')"
             :aria-label="context === 'door' ? 'Back to door check-in' : 'Back to attendees'"
             @click.prevent="navigate('attendees')"
-            ><svg aria-hidden="true" viewBox="0 0 24 24"><image :href="pngIconUrl('back')" width="24" height="24" preserveAspectRatio="xMidYMid meet" /></svg
+            ><svg aria-hidden="true" viewBox="0 0 24 24">
+              <image
+                :href="pngIconUrl('back')"
+                width="24"
+                height="24"
+                preserveAspectRatio="xMidYMid meet"
+              /></svg
             >{{ context === 'door' ? 'Door check-in' : 'Attendees' }}</a
           >
           <h1 id="rh-v22-purchase-title">
@@ -1001,7 +875,7 @@ onBeforeUnmount(() => {
                 : `We couldn’t find this ${recordWord}`
             }}
           </h1>
-          <p v-if="selectedOrder && preview" id="rh-v25-heading-description">
+          <p v-if="selectedOrder && false" id="rh-v25-heading-description">
             {{
               free
                 ? `${selectedOrder.buyer} registered ${purchaseGuests.length} ${purchaseGuests.length === 1 ? 'guest' : 'guests'}${purchaseGuests.length > 1 ? ', including themselves' : ''}.`
@@ -1035,24 +909,6 @@ onBeforeUnmount(() => {
               {{ initials(selectedOrder.buyer) }}
             </div>
           </div>
-          <label v-if="preview" class="rh28-photo-upload" for="rh28-photo-input"
-            ><svg
-              aria-hidden="true"
-              fill="none"
-              height="14"
-              stroke="currentColor"
-              stroke-width="1.75"
-              viewBox="0 0 24 24"
-              width="14"
-            ><image :href="pngIconUrl('download')" width="24" height="24" preserveAspectRatio="xMidYMid meet" /></svg
-            ><span>{{ photo ? 'Change photo' : 'Add photo' }}</span
-            ><input
-              id="rh28-photo-input"
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              aria-label="Add a photo for the ticket buyer"
-              @change="uploadPhoto"
-          /></label>
         </div>
       </div>
       <div v-if="selectedOrder" class="rh-v25-all-details">
@@ -1069,16 +925,7 @@ onBeforeUnmount(() => {
               type="button"
               @click="printReceipt"
             >
-              <svg
-                aria-hidden="true"
-                fill="none"
-                stroke="currentColor"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                stroke-width="1.8"
-                viewBox="0 0 24 24"
-              ><image :href="pngIconUrl('printer')" width="24" height="24" preserveAspectRatio="xMidYMid meet" /></svg
-              ><span>{{ free ? 'Print registration' : 'Print receipt' }}</span>
+              <span>{{ free ? 'Print registration' : 'Print receipt' }}</span>
             </button>
           </div>
           <div class="rh-v22-purchase-lead-main">
@@ -1106,7 +953,7 @@ onBeforeUnmount(() => {
               </div>
             </div>
             <span class="rh-v22-paid">{{
-              preview ? (free ? 'Free' : 'Paid') : selectedOrder.payment.replaceAll('_', ' ')
+              false ? (free ? 'Free' : 'Paid') : selectedOrder.payment.replaceAll('_', ' ')
             }}</span>
           </div>
           <div class="rh-v22-receipt-facts">
@@ -1225,27 +1072,30 @@ onBeforeUnmount(() => {
       <div id="rh-v26-history-only">
         <div class="rh-v26-history-heading">
           <a class="rh-v26-back" :href="historyBackHref" @click.prevent="historyBack"
-            ><svg aria-hidden="true" viewBox="0 0 24 24"><image :href="pngIconUrl('back')" width="24" height="24" preserveAspectRatio="xMidYMid meet" /></svg>Back to
-            {{ context === 'door' ? 'guest details' : 'tickets' }}</a
+            ><svg aria-hidden="true" viewBox="0 0 24 24">
+              <image
+                :href="pngIconUrl('back')"
+                width="24"
+                height="24"
+                preserveAspectRatio="xMidYMid meet"
+              /></svg
+            >Back to {{ context === 'door' ? 'guest details' : 'tickets' }}</a
           >
           <h1 id="rh-v26-history-title">
             {{
               historyGuest
                 ? historyGuest.name + '’s visits'
-                : !preview && route.query.ticket
+                : route.query.ticket
                   ? 'Ticket movement history'
                   : 'We couldn’t find this guest'
             }}
           </h1>
           <p>
-            {{
-              preview
-                ? 'See when this guest came in and left.'
-                : 'Ticket movement history includes counted entries and exits. A table credential can cover several guests.'
-            }}
+            Ticket movement history includes counted entries and exits. A table credential can cover
+            several guests.
           </p>
         </div>
-        <template v-if="historyGuest || (!preview && route.query.ticket)"
+        <template v-if="historyGuest || route.query.ticket"
           ><div v-if="historyGuest" class="rh-v26-history-status">
             <span
               class="rh-v23-signal"
@@ -1255,10 +1105,8 @@ onBeforeUnmount(() => {
             ><span>{{ model.guestState(historyGuest.id) }}</span>
           </div>
           <section class="rh-module rh-v26-visit-card" aria-labelledby="rh-v26-visits-heading">
-            <h2 id="rh-v26-visits-heading">
-              {{ preview ? 'Visits' : 'Ticket entries and exits' }}
-            </h2>
-            <template v-if="!preview"
+            <h2 id="rh-v26-visits-heading">Ticket entries and exits</h2>
+            <template
               ><div
                 v-for="movement in model.movements.value"
                 :key="movement.request_key || movement.at + movement.kind"
@@ -1309,7 +1157,7 @@ onBeforeUnmount(() => {
             >
             <div>
               <div
-                v-for="(session, index) in preview ? sessions : []"
+                v-for="(session, index) in false ? sessions : []"
                 :key="session.entry.at + index"
                 class="rh-v26-visit"
               >
@@ -1331,14 +1179,10 @@ onBeforeUnmount(() => {
                   }}</small>
                 </div>
               </div>
-              <div v-if="preview && !sessions.length" class="rh-v26-history-empty">
-                This guest hasn’t checked in yet. Their entry and exit times will appear here when
-                they do.
-              </div>
             </div>
           </section>
           <section
-            v-if="historyGuest && preview"
+            v-if="historyGuest && false"
             class="rh-module rh-v26-activity-card"
             aria-labelledby="rh-v26-activity-heading"
           >
@@ -1368,7 +1212,13 @@ onBeforeUnmount(() => {
           class="rh-sticky-attendees-back"
           :href="destination('attendees')"
           @click.prevent="navigate('attendees')"
-          ><svg aria-hidden="true" viewBox="0 0 24 24"><image :href="pngIconUrl('back')" width="24" height="24" preserveAspectRatio="xMidYMid meet" /></svg
+          ><svg aria-hidden="true" viewBox="0 0 24 24">
+            <image
+              :href="pngIconUrl('back')"
+              width="24"
+              height="24"
+              preserveAspectRatio="xMidYMid meet"
+            /></svg
           >{{ context === 'door' ? 'Door check-in' : 'Attendees' }}</a
         >
         <div class="rh-v21-sticky-title">
@@ -1405,7 +1255,13 @@ onBeforeUnmount(() => {
             @keydown.esc="guestTooltip = null"
           >
             <span class="rh-v20-person-icon"
-              ><svg viewBox="0 0 24 24" aria-hidden="true"><image :href="pngIconUrl('user')" width="24" height="24" preserveAspectRatio="xMidYMid meet" /></svg
+              ><svg viewBox="0 0 24 24" aria-hidden="true">
+                <image
+                  :href="pngIconUrl('user')"
+                  width="24"
+                  height="24"
+                  preserveAspectRatio="xMidYMid meet"
+                /></svg
             ></span>
           </button>
         </nav>
@@ -1437,7 +1293,18 @@ onBeforeUnmount(() => {
             class="rh-v25-dialog-close"
             aria-label="Close dialog"
             @click="editDialog.close()"
-          ><svg width="1em" height="1em" viewBox="0 0 24 24" aria-hidden="true" focusable="false" style="vertical-align: middle"><image :href="pngIconUrl('close')" width="24" height="24" /></svg></button>
+          >
+            <svg
+              width="1em"
+              height="1em"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              focusable="false"
+              style="vertical-align: middle"
+            >
+              <image :href="pngIconUrl('close')" width="24" height="24" />
+            </svg>
+          </button>
         </div>
         <p>Ticket {{ editing?.id }}</p>
         <label class="rh-field"
@@ -1445,14 +1312,14 @@ onBeforeUnmount(() => {
           ><input
             v-model="edit.name"
             :disabled="
-              !preview &&
+              true &&
               editing?.schema?.length > 0 &&
               !editing.schema.some((field) => field.id === 'name')
             "
             name="name"
             autocomplete="name"
             :required="
-              preview || editing?.schema?.some((field) => field.id === 'name' && field.required)
+              false || editing?.schema?.some((field) => field.id === 'name' && field.required)
             "
             maxlength="200" /></label
         ><label class="rh-field"
@@ -1460,7 +1327,7 @@ onBeforeUnmount(() => {
           ><input
             v-model="edit.email"
             :disabled="
-              !preview &&
+              true &&
               editing?.schema?.length > 0 &&
               !editing.schema.some((field) => field.id === 'email')
             "
@@ -1468,7 +1335,7 @@ onBeforeUnmount(() => {
             type="email"
             autocomplete="email"
             :required="
-              preview || editing?.schema?.some((field) => field.id === 'email' && field.required)
+              false || editing?.schema?.some((field) => field.id === 'email' && field.required)
             "
             maxlength="255"
         /></label>
@@ -1491,15 +1358,16 @@ onBeforeUnmount(() => {
         <div class="rh-v25-edit-controls">
           <button
             class="rh-button rh-button-dark"
-            :disabled="!preview && model.busy.value"
+            :disabled="model.busy.value"
             type="submit"
-           :aria-busy="model.busy.value">
+            :aria-busy="model.busy.value"
+          >
             Save changes</button
           ><button class="rh-button rh-button-outline" type="button" @click="editDialog.close()">
             Cancel
           </button>
         </div>
-        <template v-if="!preview"
+        <template
           ><label
             v-for="field in (editing?.schema || []).filter(
               (field) => !['name', 'email'].includes(field.id),
@@ -1512,13 +1380,7 @@ onBeforeUnmount(() => {
               :required="field.required"
               maxlength="2000" /></label
         ></template>
-        <p>
-          {{
-            preview
-              ? 'Changes are saved in this browser.'
-              : 'Changes are saved to this event. Historical purchase details stay the same.'
-          }}
-        </p>
+        <p>Changes are saved to this event. Historical purchase details stay the same.</p>
       </form>
     </dialog>
     <dialog
@@ -1536,7 +1398,18 @@ onBeforeUnmount(() => {
             aria-label="Close"
             type="button"
             @click="alertDialog.close()"
-          ><svg width="1em" height="1em" viewBox="0 0 24 24" aria-hidden="true" focusable="false" style="vertical-align: middle"><image :href="pngIconUrl('close')" width="24" height="24" /></svg></button>
+          >
+            <svg
+              width="1em"
+              height="1em"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              focusable="false"
+              style="vertical-align: middle"
+            >
+              <image :href="pngIconUrl('close')" width="24" height="24" />
+            </svg>
+          </button>
         </div>
         <p>Guest: {{ alertGuest?.name }}</p>
         <label class="rh-field"
@@ -1578,7 +1451,7 @@ onBeforeUnmount(() => {
           ><span>{{ free ? 'Registration summary' : 'Purchase receipt' }}</span>
         </div>
         <h1>{{ free ? 'Registration summary' : 'Purchase items' }}</h1>
-        <p v-if="!preview">
+        <p>
           Status: {{ selectedOrder.payment }}. This printout contains the purchase items loaded on
           this page.
         </p>
@@ -1605,35 +1478,14 @@ onBeforeUnmount(() => {
           <thead>
             <tr>
               <th>#</th>
-              <th>{{ preview ? 'Guest' : 'Ticket product' }}</th>
-              <th>{{ preview ? 'Type' : 'Quantity' }}</th>
-              <th>{{ preview ? 'Ticket code' : 'Admissions per unit' }}</th>
+              <th>Ticket product</th>
+              <th>Quantity</th>
+              <th>Admissions per unit</th>
               <th v-if="!free || context !== 'door'">Price</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="(guest, index) in preview ? purchaseGuests : []" :key="guest.id">
-              <td>{{ index + 1 }}</td>
-              <td>
-                <strong>{{ guest.name }}</strong
-                ><br /><small>{{ guest.email }}</small>
-              </td>
-              <td>{{ guest.type }}</td>
-              <td>{{ guest.id }}</td>
-              <td v-if="!free || context !== 'door'" class="rh-v24-print-money">
-                {{
-                  free
-                    ? 'Free'
-                    : money(
-                        preview
-                          ? samplePriceMinor[guest.type] || 0
-                          : selectedOrder.lines.find((line) => line.id === guest.orderItemId)
-                              ?.unit_price_minor || 0,
-                      )
-                }}
-              </td>
-            </tr>
-            <tr v-for="(line, index) in preview ? [] : selectedOrder.lines" :key="line.id">
+            <tr v-for="(line, index) in selectedOrder.lines" :key="line.id">
               <td>{{ index + 1 }}</td>
               <td>{{ line.ticket_name }}</td>
               <td>{{ line.quantity }}</td>

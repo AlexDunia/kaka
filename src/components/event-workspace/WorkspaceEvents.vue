@@ -1,11 +1,10 @@
 <script setup>
 import { pngIconUrl } from '@/constants/pngIcons'
-import { computed, watch } from 'vue'
+import { computed } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useDashboardStore } from '@/stores/dashboard'
 import { overviewEventDate } from './overviewModel'
-import { usePreviewWorkspaceAttendees } from './previewAttendeesModel'
-import { DASHBOARD_PREVIEW } from '@/services/dashboardPreview'
+
 import { formatNumber as number } from '@/utils/dashboardFormat'
 
 const props = defineProps({ events: { type: Array, default: () => [] }, overview: Object })
@@ -27,34 +26,8 @@ const featured = computed(
     [...upcoming.value].sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at))[0] ||
     events.value[0],
 )
-const totals = computed(() =>
-  DASHBOARD_PREVIEW && props.events.length && props.events.every((event) => eventSales(event))
-    ? props.events.reduce(
-        (sum, event) => {
-          const sales = eventSales(event)
-          return {
-            sold: sum.sold + Number(sales.units_sold || 0),
-            available: sum.available + Number(sales.available_units || 0),
-            capacity: sum.capacity + Number(sales.capacity_units || 0),
-          }
-        },
-        { sold: 0, available: 0, capacity: 0 },
-      )
-    : null,
-)
-const recent = computed(() =>
-  !DASHBOARD_PREVIEW
-    ? []
-    : events.value
-        .flatMap((event) =>
-          usePreviewWorkspaceAttendees(event.id, event.ticket_mode).orders.value.map((order) => ({
-            ...order,
-            event,
-          })),
-        )
-        .sort((a, b) => new Date(b.purchased) - new Date(a.purchased))
-        .slice(0, 3),
-)
+const totals = computed(() => null)
+const recent = computed(() => [])
 const cover = (event) =>
   event?.cover_image
     ? { backgroundImage: `url(${JSON.stringify(event.cover_image)})` }
@@ -81,14 +54,6 @@ function datePart(event, options) {
       }).format(date)
     : '—'
 }
-watch(
-  () => props.events.map((event) => event.id).join(','),
-  () => {
-    if (DASHBOARD_PREVIEW)
-      Promise.allSettled(props.events.map((event) => dashboard.fetchOverview(event.id)))
-  },
-  { immediate: true },
-)
 </script>
 
 <template>
@@ -138,7 +103,13 @@ watch(
               :href="href(featured)"
               @click.prevent="open(featured)"
               >Open your event
-              <svg aria-hidden="true" viewBox="0 0 24 24"><image :href="pngIconUrl('next')" width="24" height="24" preserveAspectRatio="xMidYMid meet" /></svg
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <image
+                  :href="pngIconUrl('next')"
+                  width="24"
+                  height="24"
+                  preserveAspectRatio="xMidYMid meet"
+                /></svg
             ></a>
             <button v-else class="rh29-hero-primary" type="button" @click="emit('create')">
               Create event
@@ -161,7 +132,13 @@ watch(
             ><strong>{{ featured.title }}</strong
             ><small
               >Open event
-              <svg aria-hidden="true" viewBox="0 0 24 24"><image :href="pngIconUrl('next')" width="24" height="24" preserveAspectRatio="xMidYMid meet" /></svg
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <image
+                  :href="pngIconUrl('next')"
+                  width="24"
+                  height="24"
+                  preserveAspectRatio="xMidYMid meet"
+                /></svg
             ></small>
           </div>
         </a>
@@ -234,15 +211,33 @@ watch(
             <div class="rh29-event-title-row">
               <h3>{{ event.title }}</h3>
               <span class="rh29-card-open" aria-hidden="true"
-                ><svg viewBox="0 0 24 24"><image :href="pngIconUrl('next')" width="24" height="24" preserveAspectRatio="xMidYMid meet" /></svg
+                ><svg viewBox="0 0 24 24">
+                  <image
+                    :href="pngIconUrl('next')"
+                    width="24"
+                    height="24"
+                    preserveAspectRatio="xMidYMid meet"
+                  /></svg
               ></span>
             </div>
             <p class="rh29-event-date">
-              <svg aria-hidden="true" viewBox="0 0 24 24"><image :href="pngIconUrl('calendar')" width="24" height="24" preserveAspectRatio="xMidYMid meet" /></svg
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <image
+                  :href="pngIconUrl('calendar')"
+                  width="24"
+                  height="24"
+                  preserveAspectRatio="xMidYMid meet"
+                /></svg
               ><span>{{ overviewEventDate(event) }}</span>
             </p>
             <p class="rh29-event-venue">
-              <svg aria-hidden="true" viewBox="0 0 24 24"><image :href="pngIconUrl('location')" width="24" height="24" preserveAspectRatio="xMidYMid meet" /></svg
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <image
+                  :href="pngIconUrl('location')"
+                  width="24"
+                  height="24"
+                  preserveAspectRatio="xMidYMid meet"
+                /></svg
               ><span>{{ event.venue || 'Venue to be confirmed' }}</span>
             </p>
             <div v-if="eventSales(event)" class="rh29-event-progress">
@@ -263,13 +258,18 @@ watch(
             </div>
             <span class="rh29-event-card-cta"
               >View event details
-              <svg aria-hidden="true" viewBox="0 0 24 24"><image :href="pngIconUrl('next')" width="24" height="24" preserveAspectRatio="xMidYMid meet" /></svg
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <image
+                  :href="pngIconUrl('next')"
+                  width="24"
+                  height="24"
+                  preserveAspectRatio="xMidYMid meet"
+                /></svg
             ></span>
           </div>
         </a>
         <button class="rh29-new-event-card" type="button" @click="emit('create')">
-          <span class="rh29-plus-circle"
-            ><svg aria-hidden="true" viewBox="0 0 24 24"><image :href="pngIconUrl('plus')" width="24" height="24" preserveAspectRatio="xMidYMid meet" /></svg></span
+          <span class="rh29-plus-circle"></span
           ><strong>{{ firstEvent ? 'Create your first event' : 'Create a new event' }}</strong
           ><span>Start with the event name and date.</span>
         </button>
@@ -299,11 +299,15 @@ watch(
                 >{{ order.buyer }} bought {{ order.ticketIds.length }}
                 {{ order.ticketIds.length === 1 ? 'ticket' : 'tickets' }}</strong
               ><small>{{ order.event.title }} · {{ order.purchased }}</small></span
-            ><svg aria-hidden="true" viewBox="0 0 24 24"><image :href="pngIconUrl('next')" width="24" height="24" preserveAspectRatio="xMidYMid meet" /></svg
+            ><svg aria-hidden="true" viewBox="0 0 24 24">
+              <image
+                :href="pngIconUrl('next')"
+                width="24"
+                height="24"
+                preserveAspectRatio="xMidYMid meet"
+              /></svg
           ></a>
-          <p v-if="!recent.length" class="rh-note">
-            Recent ticket purchases will appear here.
-          </p>
+          <p v-if="!recent.length" class="rh-note">Recent ticket purchases will appear here.</p>
         </section>
         <section class="rh29-next-card" aria-labelledby="rh29-next-title">
           <span class="rh29-overline">{{ phase(featured) }}</span>
@@ -318,7 +322,13 @@ watch(
           <p>View event details and ticket sales.</p>
           <a class="rh29-next-link" :href="href(featured)" @click.prevent="open(featured)"
             >Open event overview
-            <svg aria-hidden="true" viewBox="0 0 24 24"><image :href="pngIconUrl('next')" width="24" height="24" preserveAspectRatio="xMidYMid meet" /></svg
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <image
+                :href="pngIconUrl('next')"
+                width="24"
+                height="24"
+                preserveAspectRatio="xMidYMid meet"
+              /></svg
           ></a>
         </section>
       </div>

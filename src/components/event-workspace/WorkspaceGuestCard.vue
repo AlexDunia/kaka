@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import WorkspaceCopyButton from './WorkspaceCopyButton.vue'
 import { visitDate } from './attendeesModel'
-import { DASHBOARD_PREVIEW } from '@/services/dashboardPreview'
+
 const props = defineProps({
   guest: Object,
   order: Object,
@@ -21,9 +21,7 @@ const fields = computed(() => [
   ['Email address', props.guest.email],
   ['Ticket type', props.guest.type],
   ['Ticket code', props.guest.ticketPublicId || props.guest.id],
-  ...(DASHBOARD_PREVIEW && props.guest.id === props.order?.ticketIds?.[0]
-    ? []
-    : [[props.free ? 'Registered by' : 'Bought by', props.order?.buyer || 'Not available']]),
+  ...[[props.free ? 'Registered by' : 'Bought by', props.order?.buyer || 'Not available']],
 ])
 const alert = computed(() => props.model.alerts.value[props.guest.id])
 const stamp = (visit) =>
@@ -83,7 +81,7 @@ const stamp = (visit) =>
           </div>
           <div class="rh-v25-arrival-facts">
             <div>
-              <span>{{ DASHBOARD_PREVIEW ? 'Last entered' : 'Latest loaded ticket entry' }}</span
+              <span>Latest loaded ticket entry</span
               ><strong>{{ stamp(lastEntry) || 'Not yet' }}</strong>
             </div>
             <div>
@@ -91,14 +89,7 @@ const stamp = (visit) =>
             </div>
           </div>
           <div class="rh-v25-actions rh-v25-arrival-actions">
-            <button
-              v-if="DASHBOARD_PREVIEW && !model.everArrived(guest.id)"
-              type="button"
-              class="rh-v25-action rh-v25-alert-btn"
-              @click="$emit('alert', guest)"
-            >
-              Notify me on arrival</button
-            ><a class="rh-v25-action" :href="historyHref" @click.prevent="$emit('history', guest)"
+            <a class="rh-v25-action" :href="historyHref" @click.prevent="$emit('history', guest)"
               >See entry history</a
             >
           </div>

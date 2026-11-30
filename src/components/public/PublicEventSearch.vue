@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { isNavigationFailure, NavigationFailureType, useRoute, useRouter } from 'vue-router'
 import { MagnifyingGlassIcon } from '@/components/icons/pngIcons'
-import { ChevronDownIcon, ArrowRightIcon } from '@heroicons/vue/24/outline'
+import { ChevronDownIcon } from '@heroicons/vue/24/outline'
 import { getPublicCategories } from '@/services/publicCatalog'
 const props = defineProps({ discovery: Boolean, filters: Boolean })
 const emit = defineEmits(['searched'])
@@ -24,8 +24,10 @@ const query = ref(String(route.query.q || ''))
 const city = ref(String(route.query.city || 'all'))
 const cities = ['Lagos', 'Abuja', 'Ibadan', 'Port Harcourt']
 const cityInput = computed({
-  get: () => city.value === 'all' ? '' : city.value,
-  set: (value) => { city.value = value || 'all' },
+  get: () => (city.value === 'all' ? '' : city.value),
+  set: (value) => {
+    city.value = value || 'all'
+  },
 })
 watch(
   () => route.query,
@@ -99,8 +101,18 @@ async function search() {
         <label class="search-field" :for="cityId">
           <span>City</span>
           <div class="search-select-wrap">
-            <input :id="cityId" v-model="cityInput" type="text" :list="`${cityId}-suggestions`" placeholder="Any city" maxlength="255" autocomplete="off" />
-            <datalist :id="`${cityId}-suggestions`"><option v-for="place in cities" :key="place" :value="place" /></datalist>
+            <input
+              :id="cityId"
+              v-model="cityInput"
+              type="text"
+              :list="`${cityId}-suggestions`"
+              placeholder="Any city"
+              maxlength="255"
+              autocomplete="off"
+            />
+            <datalist :id="`${cityId}-suggestions`">
+              <option v-for="place in cities" :key="place" :value="place" />
+            </datalist>
             <ChevronDownIcon aria-hidden="true" />
           </div>
         </label>
@@ -126,11 +138,12 @@ async function search() {
         </label>
       </div>
       <p v-if="categoryError" class="search-filter-error" role="status">
-        We couldn’t load categories. <button type="button" @click="loadCategories">Try again</button>
+        We couldn’t load categories.
+        <button type="button" @click="loadCategories">Try again</button>
       </p>
       <div class="search-form-actions">
         <button class="search-submit" type="submit" :disabled="searching" :aria-busy="searching">
-          Find events <ArrowRightIcon aria-hidden="true" />
+          Find events
         </button>
       </div>
     </template>
@@ -151,7 +164,7 @@ async function search() {
         <option v-for="place in cities" :key="place">{{ place }}</option>
       </select>
       <button class="btn btn-primary" type="submit" :disabled="searching" :aria-busy="searching">
-        Find events <ArrowRightIcon class="icon" aria-hidden="true" />
+        Find events
       </button>
     </template>
     <p v-if="searchError" class="search-filter-error" role="status">{{ searchError }}</p>
@@ -210,7 +223,9 @@ async function search() {
 .search-with-filters .search-input-wrap input {
   padding-left: 42px;
 }
-.search-with-filters .search-select-wrap input { padding-right: 40px; }
+.search-with-filters .search-select-wrap input {
+  padding-right: 40px;
+}
 .search-with-filters input::placeholder {
   color: var(--ds-color-text-muted);
   opacity: 1;
@@ -301,14 +316,33 @@ async function search() {
   }
 }
 @media (max-width: 760px) {
-  .search-with-filters { gap: var(--ds-space-16); }
-  .search-with-filters > .search-field > span {
-    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
-    overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  .search-with-filters {
+    gap: var(--ds-space-16);
   }
-  .search-field > span { font-weight: var(--ds-weight-medium); }
-  .search-with-filters :is(input, select) { min-height: 44px; padding-block: 10px; font-weight: var(--ds-weight-regular); }
-  .search-filter-grid { gap: var(--ds-space-16); }
-  .search-form-actions { margin-top: 0; padding-top: var(--ds-space-16); }
+  .search-with-filters > .search-field > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .search-field > span {
+    font-weight: var(--ds-weight-medium);
+  }
+  .search-with-filters :is(input, select) {
+    min-height: 44px;
+    padding-block: 10px;
+    font-weight: var(--ds-weight-regular);
+  }
+  .search-filter-grid {
+    gap: var(--ds-space-16);
+  }
+  .search-form-actions {
+    margin-top: 0;
+    padding-top: var(--ds-space-16);
+  }
 }
 </style>

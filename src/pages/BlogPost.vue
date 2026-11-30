@@ -84,7 +84,7 @@ const estimatedReadingTime = computed(() => {
   <div class="blog-post">
     <div v-if="error" class="error-message">
       {{ error }}
-      <button @click="goBack" class="back-button">← Back to blog</button>
+      <button @click="goBack" class="back-button">Back to blog</button>
     </div>
 
     <template v-else>
@@ -135,7 +135,14 @@ const estimatedReadingTime = computed(() => {
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
-            ><image :href="pngIconUrl('clock')" width="24" height="24" preserveAspectRatio="xMidYMid meet" /></svg>
+            >
+              <image
+                :href="pngIconUrl('clock')"
+                width="24"
+                height="24"
+                preserveAspectRatio="xMidYMid meet"
+              />
+            </svg>
             {{ estimatedReadingTime }}
           </span>
         </div>
@@ -197,7 +204,7 @@ const estimatedReadingTime = computed(() => {
       </div>
 
       <!-- Back Button -->
-      <button @click="goBack" class="back-button">← Back to blog</button>
+      <button @click="goBack" class="back-button">Back to blog</button>
 
       <!-- Loading State -->
       <PageSkeleton v-if="loading" variant="detail" :rows="5" />
@@ -285,7 +292,7 @@ const estimatedReadingTime = computed(() => {
   max-width: 800px;
   margin: 0 auto;
   padding: 2rem;
-  color:var(--color-text);
+  color: var(--color-text);
   background: transparent;
   padding-top: 110px;
   animation: fadeIn 0.6s ease-out;
@@ -309,7 +316,7 @@ const estimatedReadingTime = computed(() => {
   font-size: 1.2rem;
   background: rgba(255, 82, 82, 0.1);
   border-radius: 8px;
-  border: 1px solid rgba(255,82,82,0.110);
+  border: 1px solid rgba(255, 82, 82, 0.11);
   backdrop-filter: blur(10px);
 }
 
@@ -378,7 +385,7 @@ const estimatedReadingTime = computed(() => {
   display: flex;
   align-items: center;
   gap: 0.7rem;
-  color:var(--color-muted);
+  color: var(--color-muted);
   font-size: 1.05rem;
   font-weight: 400;
   transition: transform 0.3s ease;
@@ -416,7 +423,7 @@ const estimatedReadingTime = computed(() => {
 }
 
 .post-author {
-  color:var(--color-text);
+  color: var(--color-text);
   font-weight: 500;
   transition: color 0.2s ease;
 }
@@ -427,18 +434,18 @@ const estimatedReadingTime = computed(() => {
 
 .author-role {
   font-size: 0.8rem;
-  color:var(--color-muted);
+  color: var(--color-muted);
   transition: color 0.2s ease;
 }
 
 .dot {
   font-size: 1.2em;
-  color:var(--color-muted);
+  color: var(--color-muted);
   margin: 0 0.5rem;
 }
 
 .reading-time {
-  color:var(--color-muted);
+  color: var(--color-muted);
   font-size: 1.05rem;
   font-weight: 400;
   display: flex;
@@ -448,7 +455,7 @@ const estimatedReadingTime = computed(() => {
 }
 
 .reading-time:hover {
-  color:var(--color-text);
+  color: var(--color-text);
 }
 
 .clock-icon {
@@ -465,12 +472,12 @@ const estimatedReadingTime = computed(() => {
   align-items: center;
   gap: 0.8rem;
   font-size: 1rem;
-  color:var(--color-muted);
+  color: var(--color-muted);
 }
 
 .share-links span {
   font-weight: 500;
-  color:var(--color-muted);
+  color: var(--color-muted);
 }
 
 .share-btn {
@@ -541,7 +548,7 @@ const estimatedReadingTime = computed(() => {
 
 .blog-title {
   font-size: 2.7rem;
-  color:var(--color-text);
+  color: var(--color-text);
   font-weight: 800;
   margin: 2rem 0;
   line-height: 1.15;
@@ -570,7 +577,7 @@ const estimatedReadingTime = computed(() => {
 }
 
 .text-block {
-  color:var(--color-text);
+  color: var(--color-text);
   font-size: 1.18rem;
   font-weight: 400;
   margin: 0;
@@ -580,7 +587,7 @@ const estimatedReadingTime = computed(() => {
 }
 
 .text-block:hover {
-  color:var(--color-text);
+  color: var(--color-text);
 }
 
 .image-block {
@@ -620,7 +627,7 @@ const estimatedReadingTime = computed(() => {
 
 .image-caption {
   text-align: center;
-  color:var(--color-muted);
+  color: var(--color-muted);
   font-size: 0.98rem;
   margin-top: 1rem;
   font-style: italic;
@@ -628,12 +635,12 @@ const estimatedReadingTime = computed(() => {
 }
 
 .image-block:hover .image-caption {
-  color:var(--color-text);
+  color: var(--color-text);
 }
 
 .section-heading {
   font-size: 1.8rem;
-  color:var(--color-text);
+  color: var(--color-text);
   margin: 2.5rem 0 1.5rem;
   position: relative;
   padding-left: 1rem;
@@ -661,7 +668,7 @@ const estimatedReadingTime = computed(() => {
   padding: 1.5rem 2rem;
   font-style: italic;
   margin: 2rem 0;
-  color:var(--color-muted);
+  color: var(--color-muted);
   font-size: 1.1rem;
   background: rgba(79, 195, 247, 0.05);
   border-radius: 0 8px 8px 0;
@@ -669,7 +676,7 @@ const estimatedReadingTime = computed(() => {
 }
 
 .quote-block:hover {
-  color:var(--color-text);
+  color: var(--color-text);
   background: rgba(79, 195, 247, 0.1);
   transform: translateX(5px);
 }
@@ -685,7 +692,12 @@ const estimatedReadingTime = computed(() => {
 .skeleton-title,
 .skeleton-meta,
 .skeleton-block {
-  background: linear-gradient(90deg, var(--color-surface) 0%, var(--color-surface) 50%, var(--color-surface) 100%);
+  background: linear-gradient(
+    90deg,
+    var(--color-surface) 0%,
+    var(--color-surface) 50%,
+    var(--color-surface) 100%
+  );
   background-size: 200% 100%;
   animation: shimmer 1.5s infinite;
   border-radius: 4px;
@@ -760,18 +772,18 @@ const estimatedReadingTime = computed(() => {
   height: 80px;
   border-radius: 50%;
   object-fit: cover;
-  border: 3px solid rgba(79,195,247,0.110);
+  border: 3px solid rgba(79, 195, 247, 0.11);
   transition: all 0.3s ease;
 }
 
 .author-bio:hover .author-bio-img {
-  border-color: rgba(79,195,247,0.220);
+  border-color: rgba(79, 195, 247, 0.22);
   transform: scale(1.05);
 }
 
 .author-bio-info h3 {
   margin: 0;
-  color:var(--color-text);
+  color: var(--color-text);
   font-size: 1.4rem;
   transition: color 0.2s ease;
 }
@@ -781,20 +793,20 @@ const estimatedReadingTime = computed(() => {
 }
 
 .author-bio-role {
-  color:var(--color-muted);
+  color: var(--color-muted);
   margin: 0.4rem 0 0;
   font-size: 1rem;
 }
 
 .author-bio-text {
-  color:var(--color-text);
+  color: var(--color-text);
   line-height: 1.8;
   font-size: 1.1rem;
   transition: color 0.2s ease;
 }
 
 .author-bio:hover .author-bio-text {
-  color:var(--color-text);
+  color: var(--color-text);
 }
 
 .author-social-links {
@@ -826,7 +838,7 @@ const estimatedReadingTime = computed(() => {
   background: linear-gradient(135deg, rgba(2, 13, 19, 0.8), rgba(2, 13, 19, 0.6));
   border-radius: 16px;
   text-align: center;
-  border: 1px solid rgba(79,195,247,0.055);
+  border: 1px solid rgba(79, 195, 247, 0.055);
   transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
   position: relative;
   overflow: hidden;
@@ -850,12 +862,12 @@ const estimatedReadingTime = computed(() => {
 
 .cta-block:hover {
   transform: translateY(-3px);
-  border-color: rgba(79,195,247,0.110);
+  border-color: rgba(79, 195, 247, 0.11);
   box-shadow: var(--shadow-subtle);
 }
 
 .cta-text {
-  color:var(--color-text);
+  color: var(--color-text);
   font-size: 1.8rem;
   margin-bottom: 2rem;
   line-height: 1.4;

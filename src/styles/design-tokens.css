@@ -82,6 +82,10 @@
   --ds-rhythm-page-width: 88%;
   --ds-rhythm-page-width-mobile: 80%;
   --ds-rhythm-page-max: 1440px;
+  --ds-rhythm-auth-section-gap: 64.5px;
+  --ds-rhythm-auth-section-gap-mobile: 54px;
+  --ds-rhythm-auth-tab-gap: 40px;
+  --ds-rhythm-auth-tab-gap-mobile: 32px;
   --ds-shadow-card: 0 2px 12px rgba(17, 17, 17, 0.045);
   --ds-shadow-focus: 0 0 0 1px rgba(191, 24, 91, 0.08);
   --ds-motion-fast: 150ms;

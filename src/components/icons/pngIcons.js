@@ -83,3 +83,6 @@ export const ChevronLeftIcon = pngIcon('back')
 export const ChevronRightIcon = pngIcon('next')
 export const ChevronDownIcon = pngIcon('down')
 export const MagnifyingGlassIcon = pngIcon('search')
+
+export const Squares2X2Icon = pngIcon('chart')
+export const PencilSquareIcon = pngIcon('edit')

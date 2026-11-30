@@ -1,7 +1,7 @@
 <script setup>
 import { nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { MagnifyingGlassIcon } from '@/components/icons/pngIcons'
+
 import { XMarkIcon } from '@heroicons/vue/24/outline'
 import PublicEventSearch from './PublicEventSearch.vue'
 
@@ -37,7 +37,7 @@ watch(() => route.fullPath, closeSearch)
     aria-haspopup="dialog"
     @click="openSearch"
   >
-    <MagnifyingGlassIcon aria-hidden="true" @contextmenu.prevent @dragstart.prevent /><span>Search</span>
+    <span>Search</span>
   </button>
   <Teleport to="body">
     <dialog
@@ -151,11 +151,30 @@ watch(() => route.fullPath, closeSearch)
   }
 }
 @media (max-width: 760px) {
-  .public-search-dialog { padding: var(--ds-space-20); box-sizing: border-box; }
-  .public-search-dialog header { margin-bottom: var(--ds-space-16); align-items: center; }
-  .public-search-dialog h2 { font-size: var(--ds-size-h4); font-weight: var(--ds-weight-medium); }
-  .public-search-dialog header p { display: none; }
-  .header-search-trigger { width: 44px; height: 44px; padding: 0; justify-content: center; border: 0; }
-  .header-search-trigger > span { display: none; }
+  .public-search-dialog {
+    padding: var(--ds-space-20);
+    box-sizing: border-box;
+  }
+  .public-search-dialog header {
+    margin-bottom: var(--ds-space-16);
+    align-items: center;
+  }
+  .public-search-dialog h2 {
+    font-size: var(--ds-size-h4);
+    font-weight: var(--ds-weight-medium);
+  }
+  .public-search-dialog header p {
+    display: none;
+  }
+  .header-search-trigger {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    justify-content: center;
+    border: 0;
+  }
+  .header-search-trigger > span {
+    display: none;
+  }
 }
 </style>

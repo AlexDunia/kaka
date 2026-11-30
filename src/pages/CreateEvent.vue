@@ -1,28 +1,18 @@
 <script setup>
-import {
-  computed,
-  inject,
-  nextTick,
-  onBeforeUnmount,
-  onMounted,
-  reactive,
-  ref,
-  watch,
-} from 'vue'
+import { usePageLoading } from '@/composables/usePageLoading'
+import { fieldIconStyle } from '@/constants/pngIcons'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useSlug } from '@/composables/useSlug'
 import {
   AcademicCapIcon,
   ArrowLeftIcon,
-  ArrowRightIcon,
   BanknotesIcon,
   CalendarDaysIcon,
   CheckIcon,
   ClockIcon,
   ComputerDesktopIcon,
   DocumentTextIcon,
-  EyeIcon,
-  EyeSlashIcon,
   GlobeAltIcon,
   HeartIcon,
   InformationCircleIcon,
@@ -32,7 +22,6 @@ import {
   MusicalNoteIcon,
   PaintBrushIcon,
   PhotoIcon,
-  PlusIcon,
   QuestionMarkCircleIcon,
   SparklesIcon,
   SunIcon,
@@ -44,7 +33,11 @@ import {
 } from '@/components/icons/pngIcons'
 import { usePublishGuidanceStore } from '@/stores/publishGuidance'
 import RecurringEventSection from '@/components/recurring/RecurringEventSection.vue'
-import { createExplicitSchedule, explicitScheduleError, isExplicitSchedule } from '@/utils/explicitSchedule'
+import {
+  createExplicitSchedule,
+  explicitScheduleError,
+  isExplicitSchedule,
+} from '@/utils/explicitSchedule'
 import WeeklyScheduleCalendar from '@/components/WeeklyScheduleCalendar.vue'
 import EventEditorConflict from '@/components/EventEditorConflict.vue'
 import { editorSections, sectionChanges, retainOtherSections } from '@/utils/eventEditorSections'
@@ -53,6 +46,7 @@ import { getPublicCategories } from '@/services/publicCatalog'
 import DateTimePickerInput from '@/components/DateTimePickerInput.vue'
 import CreateEventStepSkeleton from '@/components/CreateEventStepSkeleton.vue'
 import EventCard from '@/components/EventCard.vue'
+import EventPublishedDialog from '@/components/EventPublishedDialog.vue'
 import { getRushHourLogo } from '@/constants/brand'
 import { playThemeToggleClick } from '@/utils/themeClickSound'
 import {
@@ -109,46 +103,28 @@ const categoryPresentation = [
 
 const categoryOptions = ref([])
 const categoryLoadError = ref('')
+const categoriesLoading = ref(false)
 async function loadCategories() {
+  categoriesLoading.value = true
   categoryLoadError.value = ''
   try {
     categoryOptions.value = (await getPublicCategories()).map((category) => ({
       ...category,
-      icon:
-        categoryPresentation.find((item) => item.name === category.name)
-          ?.icon || TicketIcon,
+      icon: categoryPresentation.find((item) => item.name === category.name)?.icon || TicketIcon,
     }))
   } catch {
     categoryLoadError.value = 'We could not load categories. Please try again.'
+  } finally {
+    categoriesLoading.value = false
   }
 }
 
 const venues = [
-  [
-    'Eko Hotel & Suites',
-    'Plot 1415 Adetokunbo Ademola St, Victoria Island, Lagos',
-    'Africa/Lagos',
-  ],
-  [
-    'The Civic Centre',
-    'Ozumba Mbadiwe Ave, Victoria Island, Lagos',
-    'Africa/Lagos',
-  ],
-  [
-    'Landmark Event Centre',
-    'Water Corporation Dr, Oniru, Lagos',
-    'Africa/Lagos',
-  ],
-  [
-    'Terra Kulture',
-    '1376 Tiamiyu Savage St, Victoria Island, Lagos',
-    'Africa/Lagos',
-  ],
-  [
-    'Transcorp Hilton Abuja',
-    '1 Aguiyi-Ironsi St, Maitama, Abuja',
-    'Africa/Lagos',
-  ],
+  ['Eko Hotel & Suites', 'Plot 1415 Adetokunbo Ademola St, Victoria Island, Lagos', 'Africa/Lagos'],
+  ['The Civic Centre', 'Ozumba Mbadiwe Ave, Victoria Island, Lagos', 'Africa/Lagos'],
+  ['Landmark Event Centre', 'Water Corporation Dr, Oniru, Lagos', 'Africa/Lagos'],
+  ['Terra Kulture', '1376 Tiamiyu Savage St, Victoria Island, Lagos', 'Africa/Lagos'],
+  ['Transcorp Hilton Abuja', '1 Aguiyi-Ironsi St, Maitama, Abuja', 'Africa/Lagos'],
 ]
 
 const detailOptions = [
@@ -326,10 +302,16 @@ const form = reactive({
 
 const legacyScheduleLoaded = ref(false)
 const oneTimeTiming = ref(null)
-const explicitSchedule = computed(() => form.eventType === 'recurring' && isExplicitSchedule(form.recurrence))
+const explicitSchedule = computed(
+  () => form.eventType === 'recurring' && isExplicitSchedule(form.recurrence),
+)
 const scheduleTimingDraft = reactive({ date: '', startTime: '', endTime: '' })
 
-const props = defineProps({ embedded: Boolean, eventId: [Number, String], editorSection: { type: String, default: 'details' } })
+const props = defineProps({
+  embedded: Boolean,
+  eventId: [Number, String],
+  editorSection: { type: String, default: 'details' },
+})
 const emit = defineEmits(['section-change'])
 const isEditMode = computed(() => props.embedded || route.name === 'EditEvent')
 const editingEventId = computed(() => {
@@ -349,7 +331,8 @@ function hydrateEventForm(payload = {}) {
   hydrating.value = true
   Object.assign(scheduleTimingDraft, { date: '', startTime: '', endTime: '' })
   const next = hydrateEditorForm(payload)
-  legacyScheduleLoaded.value = next.eventType === 'recurring' && !isExplicitSchedule(next.recurrence)
+  legacyScheduleLoaded.value =
+    next.eventType === 'recurring' && !isExplicitSchedule(next.recurrence)
   Object.assign(form, next, {
     title: next.title || '',
     city: next.city || '',
@@ -361,25 +344,25 @@ function hydrateEventForm(payload = {}) {
     meetingLink: next.meetingLink || '',
     coverImage: next.coverImage || '',
     freeCapacity: next.freeCapacity ?? '',
-    recurrence: isExplicitSchedule(next.recurrence) ? next.recurrence : {
-      frequency: null,
-      weeklyDays: [],
-      monthlyMode: 'day_of_month',
-      dayOfMonth: null,
-      nthWeekday: { ordinal: null, weekday: null },
-      seriesEndType: 'on_date',
-      seriesEndDate: '',
-      occurrenceCount: null,
-      ...(next.recurrence || {}),
-    },
+    recurrence: isExplicitSchedule(next.recurrence)
+      ? next.recurrence
+      : {
+          frequency: null,
+          weeklyDays: [],
+          monthlyMode: 'day_of_month',
+          dayOfMonth: null,
+          nthWeekday: { ordinal: null, weekday: null },
+          seriesEndType: 'on_date',
+          seriesEndDate: '',
+          occurrenceCount: null,
+          ...(next.recurrence || {}),
+        },
     attendeeFields: next.attendeeFields?.length
       ? next.attendeeFields.map((field) => ({ ...field }))
       : attendeeFieldDefaults.map((field) => ({ ...field })),
     extraDetails: (next.extraDetails || []).map((detail) => ({
       ...detail,
-      icon:
-        detailOptions.find((item) => item.type === detail.type)?.icon ||
-        InformationCircleIcon,
+      icon: detailOptions.find((item) => item.type === detail.type)?.icon || InformationCircleIcon,
     })),
   })
   nextTick(() => {
@@ -404,8 +387,7 @@ async function loadEventForEditing() {
     acceptSavedEvent(record)
     maxStepReached.value = steps.length
   } catch (error) {
-    editorLoadError.value =
-      error.userMessage || 'We could not load this event. Please try again.'
+    editorLoadError.value = error.userMessage || 'We could not load this event. Please try again.'
   } finally {
     editorLoading.value = false
   }
@@ -414,12 +396,9 @@ async function loadConflictRecord() {
   conflictLoading.value = true
   conflictError.value = ''
   try {
-    conflictRecord.value = (
-      await getEventForEditing(draftId.value || editingEventId.value)
-    ).data
+    conflictRecord.value = (await getEventForEditing(draftId.value || editingEventId.value)).data
   } catch {
-    conflictError.value =
-      'We could not load the saved event. Your edits are still here.'
+    conflictError.value = 'We could not load the saved event. Your edits are still here.'
   } finally {
     conflictLoading.value = false
   }
@@ -472,7 +451,11 @@ async function saveEventChanges() {
       const section = props.editorSection
       const retained = retainOtherSections(form, section)
       const retainedScheduleTiming = { ...scheduleTimingDraft }
-      const response = await patchEvent(editingEventId.value, sectionChanges(buildCreateEventPayload(form), section), form.version)
+      const response = await patchEvent(
+        editingEventId.value,
+        sectionChanges(buildCreateEventPayload(form), section),
+        form.version,
+      )
       acceptSavedEvent(response.data)
       Object.assign(form, retained)
       if (section !== 'details') Object.assign(scheduleTimingDraft, retainedScheduleTiming)
@@ -480,12 +463,19 @@ async function saveEventChanges() {
     } else await persistDraft()
     showToast('Your changes are saved.')
     if (!props.embedded && route.query.returnTo === 'event') {
-      await router.push({ name: 'event-details', params: { id: editingEventId.value, slug: useSlug().generateSlug(form.title) || 'event' } })
+      await router.push({
+        name: 'event-details',
+        params: { id: editingEventId.value, slug: useSlug().generateSlug(form.title) || 'event' },
+      })
     }
   } catch (error) {
     saveError.value = normalizeRequestErrors(error)
     applyBackendErrors(saveError.value, error.response?.status === 422)
-    if (props.embedded && error.response?.status === 422) emit('section-change', currentStep.value === 3 ? 'tickets' : currentStep.value === 4 ? 'checkout' : 'details')
+    if (props.embedded && error.response?.status === 422)
+      emit(
+        'section-change',
+        currentStep.value === 3 ? 'tickets' : currentStep.value === 4 ? 'checkout' : 'details',
+      )
     await handleWriteError(error)
   } finally {
     isSaving.value = false
@@ -493,17 +483,11 @@ async function saveEventChanges() {
 }
 const clock = ref(new Date())
 const eventTimeZone = computed(() =>
-  isValidTimeZone(form.venueTimezone)
-    ? form.venueTimezone
-    : APP_DEFAULT_TIME_ZONE,
+  isValidTimeZone(form.venueTimezone) ? form.venueTimezone : APP_DEFAULT_TIME_ZONE,
 )
-const venueToday = computed(() =>
-  getVenueToday(eventTimeZone.value, clock.value),
-)
+const venueToday = computed(() => getVenueToday(eventTimeZone.value, clock.value))
 const minimumStartDateTime = computed(() =>
-  isEditMode.value
-    ? null
-    : getMinimumStartDateTime(eventTimeZone.value, clock.value),
+  isEditMode.value ? null : getMinimumStartDateTime(eventTimeZone.value, clock.value),
 )
 const minimumEndDateTime = computed(() => {
   if (!form.startsAt) return minimumStartDateTime.value
@@ -511,16 +495,11 @@ const minimumEndDateTime = computed(() => {
 })
 const themePreferenceKey = 'kaka-theme-preference'
 const fallbackTheme = ref('dark')
-const theme = computed(
-  () => themeController?.theme?.value || fallbackTheme.value,
-)
+const theme = computed(() => themeController?.theme?.value || fallbackTheme.value)
 const brandLogoUrl = computed(() => getRushHourLogo(theme.value))
 let themeInstantToken = 0
 const currentStep = ref(1)
 const maxStepReached = ref(1)
-const isStepLoading = ref(false)
-const loadingStep = ref(1)
-let stepLoadingToken = 0
 const previewOn = ref(
   typeof window !== 'undefined' && window.localStorage?.getItem('kaka-create-preview') !== 'false',
 )
@@ -559,24 +538,16 @@ const currentTip = computed(
 )
 
 const publishedEvent = computed(() => publishedResponse.value?.data || {})
-const publishedMessage = computed(
-  () =>
-    publishedResponse.value?.message ||
-    'Share it and start collecting attendees. Your dashboard can track everything live.',
-)
 const publicEventRoute = computed(() => ({
   name: 'event-details',
-  params: { id: publishedEvent.value.id || draftId.value, slug: useSlug().generateSlug(form.title) || 'event' },
+  params: {
+    id: publishedEvent.value.id || draftId.value,
+    slug: useSlug().generateSlug(form.title) || 'event',
+  },
 }))
-const publishedUrl = computed(() => new URL(router.resolve(publicEventRoute.value).href, window.location.origin).href)
-async function copyPublishedLink() {
-  try {
-    await navigator.clipboard.writeText(publishedUrl.value)
-    showToast('Event link copied')
-  } catch {
-    showToast('We could not copy the link. Select the link to copy it.')
-  }
-}
+const publishedUrl = computed(
+  () => new URL(router.resolve(publicEventRoute.value).href, window.location.origin).href,
+)
 const lastSavedLabel = computed(() =>
   lastSavedAt.value
     ? `Saved ${lastSavedAt.value.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
@@ -587,29 +558,20 @@ const venueResults = computed(() => {
   const query = form.venue.toLowerCase().trim()
   if (!query) return []
   return venues
-    .filter(([name, address]) =>
-      `${name} ${address}`.toLowerCase().includes(query),
-    )
+    .filter(([name, address]) => `${name} ${address}`.toLowerCase().includes(query))
     .slice(0, 5)
 })
 
-const selectedDetailTypes = computed(
-  () => new Set(form.extraDetails.map((detail) => detail.type)),
-)
+const selectedDetailTypes = computed(() => new Set(form.extraDetails.map((detail) => detail.type)))
 
-const visibleTickets = computed(() =>
-  form.tickets.filter((ticket) => ticket.visible),
-)
+const visibleTickets = computed(() => form.tickets.filter((ticket) => ticket.visible))
 
 const hasCommitments = (ticket) =>
-  Number(ticket.inventory?.sold_units || 0) +
-    Number(ticket.inventory?.reserved_units || 0) >
-  0
+  Number(ticket.inventory?.sold_units || 0) + Number(ticket.inventory?.reserved_units || 0) > 0
 
 const totalCapacity = computed(() =>
   form.tickets.reduce((sum, ticket) => {
-    if (ticket.unitType === 'table')
-      return sum + ticket.units * ticket.peoplePerUnit
+    if (ticket.unitType === 'table') return sum + ticket.units * ticket.peoplePerUnit
     return sum + ticket.units
   }, 0),
 )
@@ -623,32 +585,23 @@ const previewEvent = computed(() => ({
   location:
     form.format === 'online'
       ? 'Online event'
-      : form.venue ||
-        (form.format === 'hybrid' ? 'In-person & online' : 'Location TBC'),
+      : form.venue || (form.format === 'hybrid' ? 'In-person & online' : 'Location TBC'),
   category: { name: form.category || 'Event' },
   ticket_mode: form.ticketMode,
   price:
     form.ticketMode === 'free'
       ? 0
       : visibleTickets.value.length
-        ? Math.min(
-            ...visibleTickets.value.map((ticket) => Number(ticket.price) || 0),
-          )
+        ? Math.min(...visibleTickets.value.map((ticket) => Number(ticket.price) || 0))
         : null,
 }))
 
 const emailDate = computed(() => formatDateTime(form.startsAt))
 const isMultiDayEvent = computed(() => {
-  if (form.eventType !== 'one_time' || !form.startsAt || !form.endsAt)
-    return false
+  if (form.eventType !== 'one_time' || !form.startsAt || !form.endsAt) return false
   const start = new Date(form.startsAt)
   const end = new Date(form.endsAt)
-  if (
-    Number.isNaN(start.getTime()) ||
-    Number.isNaN(end.getTime()) ||
-    end <= start
-  )
-    return false
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) return false
   return (
     start.getFullYear() !== end.getFullYear() ||
     start.getMonth() !== end.getMonth() ||
@@ -658,8 +611,7 @@ const isMultiDayEvent = computed(() => {
 const multiDayDurationLabel = computed(() => {
   if (!isMultiDayEvent.value) return ''
   const totalMinutes = Math.floor(
-    (new Date(form.endsAt).getTime() - new Date(form.startsAt).getTime()) /
-      60_000,
+    (new Date(form.endsAt).getTime() - new Date(form.startsAt).getTime()) / 60_000,
   )
   const days = Math.floor(totalMinutes / (24 * 60))
   const hours = Math.floor((totalMinutes % (24 * 60)) / 60)
@@ -670,12 +622,8 @@ const multiDayDurationLabel = computed(() => {
   if (minutes) parts.push(`${minutes} minute${minutes === 1 ? '' : 's'}`)
   return parts.join(', ')
 })
-const firstOccurrenceDate = computed(() =>
-  form.startsAt ? new Date(form.startsAt) : null,
-)
-const firstOccurrenceWeekday = computed(
-  () => firstOccurrenceDate.value?.getDay() ?? null,
-)
+const firstOccurrenceDate = computed(() => (form.startsAt ? new Date(form.startsAt) : null))
+const firstOccurrenceWeekday = computed(() => firstOccurrenceDate.value?.getDay() ?? null)
 const monthlyPattern = computed(() => deriveMonthlyPattern(form.startsAt))
 const seriesEndMinDate = computed(() => {
   if (!firstOccurrenceDate.value) return toDateInputValue(venueToday.value)
@@ -685,31 +633,43 @@ const seriesEndMinDate = computed(() => {
 })
 // Daily and weekly controls present the overall range while retaining the existing
 // event-local start/end timestamps and recurrence end rule in saved data.
-const isDailySchedule = computed(() => form.eventType === 'recurring' && form.recurrence.frequency === 'daily')
-const isWeeklySchedule = computed(() => form.eventType === 'recurring' && form.recurrence.frequency === 'weekly')
+const isDailySchedule = computed(
+  () => form.eventType === 'recurring' && form.recurrence.frequency === 'daily',
+)
+const isWeeklySchedule = computed(
+  () => form.eventType === 'recurring' && form.recurrence.frequency === 'weekly',
+)
 const usesDateRange = computed(() => isDailySchedule.value || isWeeklySchedule.value)
 function updateScheduleTiming(date, startTime, endTime) {
   Object.assign(scheduleTimingDraft, { date, startTime, endTime })
   const endDate = dateOnlyToDate(date)
   if (endDate && startTime && endTime < startTime) endDate.setDate(endDate.getDate() + 1)
   form.startsAt = date && startTime ? fromLocalDateTimeString(`${date}T${startTime}:00`) : null
-  form.endsAt = endDate && endTime ? fromLocalDateTimeString(`${toDateInputValue(endDate)}T${endTime}:00`) : null
+  form.endsAt =
+    endDate && endTime
+      ? fromLocalDateTimeString(`${toDateInputValue(endDate)}T${endTime}:00`)
+      : null
   clearError('startsAt')
   clearError('endsAt')
-  if (!isEditMode.value && form.startsAt && !isStartDateTimeValid(form.startsAt, eventTimeZone.value, clock.value))
+  if (
+    !isEditMode.value &&
+    form.startsAt &&
+    !isStartDateTimeValid(form.startsAt, eventTimeZone.value, clock.value)
+  )
     setError('startsAt', 'Choose a start time at least 30 minutes from now.')
 }
 const scheduleStartDate = computed({
-  get: () => form.startsAt ? toLocalDateTimeString(form.startsAt).slice(0, 10) : scheduleTimingDraft.date,
-  set: value => updateScheduleTiming(value, scheduleStartTime.value, scheduleEndTime.value),
+  get: () =>
+    form.startsAt ? toLocalDateTimeString(form.startsAt).slice(0, 10) : scheduleTimingDraft.date,
+  set: (value) => updateScheduleTiming(value, scheduleStartTime.value, scheduleEndTime.value),
 })
 const scheduleStartTime = computed({
-  get: () => form.startsAt ? toTimeInputValue(form.startsAt) : scheduleTimingDraft.startTime,
-  set: value => updateScheduleTiming(scheduleStartDate.value, value, scheduleEndTime.value),
+  get: () => (form.startsAt ? toTimeInputValue(form.startsAt) : scheduleTimingDraft.startTime),
+  set: (value) => updateScheduleTiming(scheduleStartDate.value, value, scheduleEndTime.value),
 })
 const scheduleEndTime = computed({
-  get: () => form.endsAt ? toTimeInputValue(form.endsAt) : scheduleTimingDraft.endTime,
-  set: value => updateScheduleTiming(scheduleStartDate.value, scheduleStartTime.value, value),
+  get: () => (form.endsAt ? toTimeInputValue(form.endsAt) : scheduleTimingDraft.endTime),
+  set: (value) => updateScheduleTiming(scheduleStartDate.value, scheduleStartTime.value, value),
 })
 const scheduleEndDate = computed({
   get: () => {
@@ -724,7 +684,7 @@ const scheduleEndDate = computed({
     end.setDate(end.getDate() + count - 1)
     return Number.isNaN(end.getTime()) ? '' : toDateInputValue(end)
   },
-  set: value => {
+  set: (value) => {
     form.recurrence.seriesEndType = 'on_date'
     form.recurrence.seriesEndDate = value
     clearError('repeatSchedule')
@@ -747,18 +707,13 @@ const seriesEndValid = computed(() => {
   return Boolean(endDate && endDate >= startDate)
 })
 const recurrenceReady = computed(() => {
-  if (explicitSchedule.value) return !explicitScheduleError(form.recurrence, { publish: true, today: toDateInputValue(venueToday.value) })
-  if (
-    !form.recurrence.frequency ||
-    !seriesEndValid.value ||
-    recurrenceOverlaps.value
-  )
-    return false
-  if (
-    form.recurrence.frequency === 'weekly' &&
-    !form.recurrence.weeklyDays.length
-  )
-    return false
+  if (explicitSchedule.value)
+    return !explicitScheduleError(form.recurrence, {
+      publish: true,
+      today: toDateInputValue(venueToday.value),
+    })
+  if (!form.recurrence.frequency || !seriesEndValid.value || recurrenceOverlaps.value) return false
+  if (form.recurrence.frequency === 'weekly' && !form.recurrence.weeklyDays.length) return false
   return true
 })
 const recurrenceInlineError = computed(() => {
@@ -783,24 +738,20 @@ const recurrenceInlineError = computed(() => {
   return ''
 })
 const nextOccurrences = computed(() =>
-  recurrenceReady.value
-    ? generateOccurrences(form.startsAt, form.recurrence, 5)
-    : [],
+  recurrenceReady.value ? generateOccurrences(form.startsAt, form.recurrence, 5) : [],
 )
 const recurrencePatternText = computed(() => {
   const recurrence = form.recurrence
   if (recurrence.frequency === 'daily') return 'Every day'
   if (recurrence.frequency === 'weekly') {
-    const names = WEEKDAYS.filter((day) =>
-      recurrence.weeklyDays.includes(day.value),
-    ).map((day) => day.label)
+    const names = WEEKDAYS.filter((day) => recurrence.weeklyDays.includes(day.value)).map(
+      (day) => day.label,
+    )
     return names.length ? `Every week on ${joinWithAnd(names)}` : 'Every week'
   }
   if (recurrence.frequency === 'monthly') {
     if (recurrence.monthlyMode === 'nth_weekday') {
-      const weekday = WEEKDAYS.find(
-        (day) => day.value === recurrence.nthWeekday.weekday,
-      )?.label
+      const weekday = WEEKDAYS.find((day) => day.value === recurrence.nthWeekday.weekday)?.label
       return `Every month on the ${ordinalWord(recurrence.nthWeekday.ordinal)} ${weekday || ''}`.trim()
     }
     return `Every month on the ${ordinalNumber(recurrence.dayOfMonth)}`
@@ -810,9 +761,7 @@ const recurrencePatternText = computed(() => {
 const seriesEndText = computed(() => {
   if (form.recurrence.seriesEndType === 'after_occurrences') {
     const count = Number(form.recurrence.occurrenceCount)
-    return count > 0
-      ? `After ${count} event${count === 1 ? '' : 's'}`
-      : 'Choose how many events'
+    return count > 0 ? `After ${count} event${count === 1 ? '' : 's'}` : 'Choose how many events'
   }
   return form.recurrence.seriesEndDate
     ? `Until ${formatReviewDate(form.recurrence.seriesEndDate)}`
@@ -845,9 +794,7 @@ function formatReviewDate(value) {
     month: 'short',
     year: 'numeric',
   }).formatToParts(new Date(value))
-  const byType = Object.fromEntries(
-    parts.map((part) => [part.type, part.value]),
-  )
+  const byType = Object.fromEntries(parts.map((part) => [part.type, part.value]))
   return `${byType.day} ${byType.month} ${byType.year}`
 }
 
@@ -866,9 +813,7 @@ function ordinalNumber(value) {
 }
 
 function ordinalWord(value) {
-  return (
-    ['', 'first', 'second', 'third', 'fourth', 'fifth'][Number(value)] || ''
-  )
+  return ['', 'first', 'second', 'third', 'fourth', 'fifth'][Number(value)] || ''
 }
 
 function formatOccurrenceDate(value) {
@@ -952,8 +897,7 @@ const backendErrorMap = {
 
 function normalizeRequestErrors(error) {
   const responseErrors = error?.response?.data?.errors
-  if (typeof responseErrors === 'string')
-    return [{ key: 'request', message: responseErrors }]
+  if (typeof responseErrors === 'string') return [{ key: 'request', message: responseErrors }]
   if (responseErrors && typeof responseErrors === 'object') {
     return Object.entries(responseErrors).flatMap(([key, value]) => {
       const messages = Array.isArray(value) ? value : [value]
@@ -995,26 +939,20 @@ function applyBackendErrors(requestErrors, navigate = false) {
   requestErrors.forEach(({ key, message }) => {
     const target = backendErrorTarget(key)
     if (!target) return
-    errors[target.field] = errors[target.field]
-      ? `${errors[target.field]} ${message}`
-      : message
+    errors[target.field] = errors[target.field] ? `${errors[target.field]} ${message}` : message
   })
 
   if (!navigate) return
-  const firstTarget = requestErrors
-    .map(({ key }) => backendErrorTarget(key))
-    .find(Boolean)
+  const firstTarget = requestErrors.map(({ key }) => backendErrorTarget(key)).find(Boolean)
   if (!firstTarget) return
 
   maxStepReached.value = Math.max(maxStepReached.value, firstTarget.step)
   currentStep.value = firstTarget.step
   requestAnimationFrame(() => {
-    document
-      .querySelector(`[data-error-key="${firstTarget.field}"]`)
-      ?.scrollIntoView({
-        behavior: 'smooth',
-        block: 'center',
-      })
+    document.querySelector(`[data-error-key="${firstTarget.field}"]`)?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'center',
+    })
   })
 }
 
@@ -1060,10 +998,7 @@ async function saveDraft() {
 
 function togglePreview() {
   previewOn.value = !previewOn.value
-  window.localStorage?.setItem(
-    'kaka-create-preview',
-    previewOn.value ? 'true' : 'false',
-  )
+  window.localStorage?.setItem('kaka-create-preview', previewOn.value ? 'true' : 'false')
 }
 
 function applyTheme(value) {
@@ -1081,9 +1016,7 @@ function applyTheme(value) {
     if (themeInstantToken === token) root.classList.remove('theme-instant')
   }
   if (window.requestAnimationFrame) {
-    window.requestAnimationFrame(() =>
-      window.requestAnimationFrame(releaseInstantTheme),
-    )
+    window.requestAnimationFrame(() => window.requestAnimationFrame(releaseInstantTheme))
   } else {
     releaseInstantTheme()
   }
@@ -1098,8 +1031,7 @@ function initializeTheme() {
     return
   }
   const prefersLight =
-    window.matchMedia &&
-    window.matchMedia('(prefers-color-scheme: light)').matches
+    window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches
   applyTheme(prefersLight ? 'light' : 'dark')
 }
 
@@ -1115,17 +1047,13 @@ function toggleTheme() {
 function setStep(step) {
   if (step > maxStepReached.value) return
   if (step === currentStep.value || isStepLoading.value) return
-  const token = ++stepLoadingToken
-  const rtt = Number(navigator.connection?.rtt) || 120
-  const duration = Math.min(1450, Math.max(1050, 900 + rtt))
-  loadingStep.value = step
-  isStepLoading.value = true
-  window.scrollTo({ top: 0, behavior: 'smooth' })
-  window.setTimeout(() => {
-    if (token !== stepLoadingToken) return
-    currentStep.value = step
-    isStepLoading.value = false
-  }, duration)
+  currentStep.value = step
+  window.scrollTo({
+    top: 0,
+    behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      ? 'instant'
+      : 'smooth',
+  })
 }
 
 function goNext() {
@@ -1152,22 +1080,20 @@ function isStepComplete(step) {
   if (step === 1) {
     if (!form.title.trim()) return false
     if (!explicitSchedule.value && (!form.startsAt || !form.endsAt)) return false
-    if (
-      form.endsAt &&
-      form.startsAt &&
-      new Date(form.endsAt) <= new Date(form.startsAt)
-    ) {
+    if (form.endsAt && form.startsAt && new Date(form.endsAt) <= new Date(form.startsAt)) {
       return false
     }
     if (form.format !== 'online' && !form.venue.trim()) return false
-    if (
-      (form.format === 'online' || form.format === 'hybrid') &&
-      !form.meetingLink.trim()
-    ) {
+    if ((form.format === 'online' || form.format === 'hybrid') && !form.meetingLink.trim()) {
       return false
     }
     if (!form.category) return false
-    if (usesDateRange.value && !isEditMode.value && !isStartDateTimeValid(form.startsAt, eventTimeZone.value, clock.value)) return false
+    if (
+      usesDateRange.value &&
+      !isEditMode.value &&
+      !isStartDateTimeValid(form.startsAt, eventTimeZone.value, clock.value)
+    )
+      return false
     if (form.eventType === 'recurring') return recurrenceReady.value
     return true
   }
@@ -1177,9 +1103,7 @@ function isStepComplete(step) {
   if (step === 3 && form.ticketMode === 'paid') {
     return (
       form.tickets.length > 0 &&
-      form.tickets.every(
-        (ticket) => ticket.name.trim() && Number(ticket.price) > 0,
-      )
+      form.tickets.every((ticket) => ticket.name.trim() && Number(ticket.price) > 0)
     )
   }
 
@@ -1199,10 +1123,7 @@ function validateStep(step) {
 
   if (step === 1) {
     if (!isValidTimeZone(form.venueTimezone))
-      setError(
-        'timeZone',
-        'Choose a valid IANA timezone, such as Africa/Lagos.',
-      )
+      setError('timeZone', 'Choose a valid IANA timezone, such as Africa/Lagos.')
     if (form.title.length > 100)
       setError('title', 'Use 100 characters or fewer for the event name.')
     if (form.meetingLink && !/^https?:\/\//i.test(form.meetingLink))
@@ -1211,43 +1132,35 @@ function validateStep(step) {
     if (!explicitSchedule.value && !form.startsAt)
       setError('startsAt', 'Choose a start date and time.')
     if (!explicitSchedule.value && !form.endsAt) setError('endsAt', 'Choose an end date and time.')
-    if (usesDateRange.value && !isEditMode.value && form.startsAt && !isStartDateTimeValid(form.startsAt, eventTimeZone.value, clock.value))
-      setError('startsAt', 'Choose a start time at least 30 minutes from now.')
     if (
-      form.endsAt &&
+      usesDateRange.value &&
+      !isEditMode.value &&
       form.startsAt &&
-      new Date(form.endsAt) <= new Date(form.startsAt)
-    ) {
+      !isStartDateTimeValid(form.startsAt, eventTimeZone.value, clock.value)
+    )
+      setError('startsAt', 'Choose a start time at least 30 minutes from now.')
+    if (form.endsAt && form.startsAt && new Date(form.endsAt) <= new Date(form.startsAt)) {
       setError('endsAt', 'End time must be after the start time.')
     }
     if (form.format !== 'online' && !form.venue.trim()) {
       setError('venue', 'Enter the venue or address.')
     }
-    if (
-      (form.format === 'online' || form.format === 'hybrid') &&
-      !form.meetingLink.trim()
-    ) {
-      setError(
-        'meetingLink',
-        'Please add the meeting link for online attendees.',
-      )
+    if ((form.format === 'online' || form.format === 'hybrid') && !form.meetingLink.trim()) {
+      setError('meetingLink', 'Please add the meeting link for online attendees.')
     }
     if (!form.category) setError('category', 'Choose a category.')
     if (explicitSchedule.value) {
-      const scheduleError = explicitScheduleError(form.recurrence, { publish: true, today: toDateInputValue(venueToday.value) })
+      const scheduleError = explicitScheduleError(form.recurrence, {
+        publish: true,
+        today: toDateInputValue(venueToday.value),
+      })
       if (scheduleError) setError('repeatSchedule', scheduleError)
     } else if (form.eventType === 'recurring') {
       if (!form.recurrence.frequency) {
         setError('repeatSchedule', 'Choose how often this event repeats.')
-      } else if (
-        form.recurrence.frequency === 'weekly' &&
-        !form.recurrence.weeklyDays.length
-      ) {
+      } else if (form.recurrence.frequency === 'weekly' && !form.recurrence.weeklyDays.length) {
         setError('repeatSchedule', 'Choose at least one weekday.')
-      } else if (
-        form.recurrence.seriesEndType === 'on_date' &&
-        !form.recurrence.seriesEndDate
-      ) {
+      } else if (form.recurrence.seriesEndType === 'on_date' && !form.recurrence.seriesEndDate) {
         setError('repeatSchedule', 'Choose when to stop repeating.')
       } else if (!seriesEndValid.value) {
         setError(
@@ -1275,8 +1188,7 @@ function validateStep(step) {
       setError('organiser', 'Keep the organiser name within 100 characters.')
     if (
       form.organiserWebsite &&
-      (!/^https?:\/\//i.test(form.organiserWebsite) ||
-        form.organiserWebsite.length > 500)
+      (!/^https?:\/\//i.test(form.organiserWebsite) || form.organiserWebsite.length > 500)
     )
       setError(
         'organiserWebsite',
@@ -1284,18 +1196,13 @@ function validateStep(step) {
       )
   }
   if (step === 2 && !form.coverImage) {
-    setError(
-      'coverImage',
-      'Add a cover photo for your event.',
-    )
+    setError('coverImage', 'Add a cover photo for your event.')
   }
 
   if (step === 3 && form.ticketMode === 'paid') {
-    if (!form.tickets.length)
-      setError('tickets', 'Add at least one paid ticket type.')
+    if (!form.tickets.length) setError('tickets', 'Add at least one paid ticket type.')
     form.tickets.forEach((ticket) => {
-      if (!ticket.name.trim())
-        setError(`ticket-${ticket.id}-name`, 'Enter a ticket name.')
+      if (!ticket.name.trim()) setError(`ticket-${ticket.id}-name`, 'Enter a ticket name.')
       if (
         !/^\d+(?:\.\d{1,2})?$/.test(String(ticket.price)) ||
         Number(ticket.price) <= 0 ||
@@ -1306,10 +1213,7 @@ function validateStep(step) {
           'Enter a price above 0 and up to 999,999.99, with no more than two decimal places.',
         )
       if (ticket.name.length > 50)
-        setError(
-          `ticket-${ticket.id}-name`,
-          'Use 50 characters or fewer for the ticket name.',
-        )
+        setError(`ticket-${ticket.id}-name`, 'Use 50 characters or fewer for the ticket name.')
       if (
         !Number.isInteger(Number(ticket.units)) ||
         Number(ticket.units) < 0 ||
@@ -1321,8 +1225,7 @@ function validateStep(step) {
         )
       if (
         Number(ticket.units) <
-        Number(ticket.inventory?.sold_units || 0) +
-          Number(ticket.inventory?.reserved_units || 0)
+        Number(ticket.inventory?.sold_units || 0) + Number(ticket.inventory?.reserved_units || 0)
       )
         setError(
           `ticket-${ticket.id}-units`,
@@ -1334,10 +1237,7 @@ function validateStep(step) {
           Number(ticket.peoplePerUnit) < 1 ||
           Number(ticket.peoplePerUnit) > 10000)
       )
-        setError(
-          `ticket-${ticket.id}-peoplePerUnit`,
-          'Enter 1 to 10,000 people per table.',
-        )
+        setError(`ticket-${ticket.id}-peoplePerUnit`, 'Enter 1 to 10,000 people per table.')
       if (
         ticket.maxPerPerson != null &&
         ticket.maxPerPerson !== '' &&
@@ -1345,29 +1245,12 @@ function validateStep(step) {
           Number(ticket.maxPerPerson) < 1 ||
           Number(ticket.maxPerPerson) > 1000000)
       )
-        setError(
-          `ticket-${ticket.id}-maxPerPerson`,
-          'Enter a purchase limit from 1 to 1,000,000.',
-        )
-      if (
-        ticket.salesStart &&
-        ticket.salesEnd &&
-        !isAfter(ticket.salesEnd, ticket.salesStart)
-      ) {
-        setError(
-          `ticket-${ticket.id}-salesEnd`,
-          'Sales must end after they start.',
-        )
+        setError(`ticket-${ticket.id}-maxPerPerson`, 'Enter a purchase limit from 1 to 1,000,000.')
+      if (ticket.salesStart && ticket.salesEnd && !isAfter(ticket.salesEnd, ticket.salesStart)) {
+        setError(`ticket-${ticket.id}-salesEnd`, 'Sales must end after they start.')
       }
-      if (
-        ticket.salesEnd &&
-        form.endsAt &&
-        isAfter(ticket.salesEnd, form.endsAt)
-      ) {
-        setError(
-          `ticket-${ticket.id}-salesEnd`,
-          'Ticket sales must end by the event end time.',
-        )
+      if (ticket.salesEnd && form.endsAt && isAfter(ticket.salesEnd, form.endsAt)) {
+        setError(`ticket-${ticket.id}-salesEnd`, 'Ticket sales must end by the event end time.')
       }
     })
   }
@@ -1387,12 +1270,10 @@ function validateStep(step) {
   const firstError = Object.keys(errors)[0]
   if (firstError) {
     requestAnimationFrame(() => {
-      document
-        .querySelector(`[data-error-key="${firstError}"]`)
-        ?.scrollIntoView({
-          behavior: 'smooth',
-          block: 'center',
-        })
+      document.querySelector(`[data-error-key="${firstError}"]`)?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+      })
     })
     return false
   }
@@ -1445,9 +1326,7 @@ function ensureFirstOccurrenceWeekday() {
 function toggleWeeklyDay(day) {
   if (day === firstOccurrenceWeekday.value) return
   if (form.recurrence.weeklyDays.includes(day)) {
-    form.recurrence.weeklyDays = form.recurrence.weeklyDays.filter(
-      (value) => value !== day,
-    )
+    form.recurrence.weeklyDays = form.recurrence.weeklyDays.filter((value) => value !== day)
   } else {
     form.recurrence.weeklyDays.push(day)
     form.recurrence.weeklyDays.sort((left, right) => left - right)
@@ -1474,15 +1353,18 @@ function setSeriesEndType(type) {
 }
 
 const flyerFormat = ref('4:5')
-const flyerFormats = [{ value: '4:5', label: 'Portrait ? 4:5', width: 1080, height: 1350 }, { value: '9:16', label: 'Tall portrait ? 9:16', width: 1080, height: 1920 }, { value: '16:9', label: 'Landscape ? 16:9', width: 1600, height: 900 }, { value: '3:2', label: 'Wide landscape ? 3:2', width: 1500, height: 1000 }]
+const flyerFormats = [
+  { value: '4:5', label: 'Portrait ? 4:5', width: 1080, height: 1350 },
+  { value: '9:16', label: 'Tall portrait ? 9:16', width: 1080, height: 1920 },
+  { value: '16:9', label: 'Landscape ? 16:9', width: 1600, height: 900 },
+  { value: '3:2', label: 'Wide landscape ? 3:2', width: 1500, height: 1000 },
+]
 
 async function handleFiles(files) {
   dragActive.value = false
   for (const file of Array.from(files)) {
     if (
-      !['image/jpeg', 'image/png', 'image/gif', 'image/webp'].includes(
-        file.type,
-      ) ||
+      !['image/jpeg', 'image/png', 'image/gif', 'image/webp'].includes(file.type) ||
       file.size > 5 * 1024 * 1024
     ) {
       showToast('Choose a JPEG, PNG, GIF or WebP image up to 5 MB.')
@@ -1497,7 +1379,7 @@ async function handleFiles(files) {
         showToast('Choose an image with no more than 40 million pixels.')
         continue
       }
-      const format = flyerFormats.find(format => format.value === flyerFormat.value)
+      const format = flyerFormats.find((format) => format.value === flyerFormat.value)
       const canvas = document.createElement('canvas')
       canvas.width = format.width
       canvas.height = format.height
@@ -1505,7 +1387,13 @@ async function handleFiles(files) {
       context.fillStyle = '#ffffff'
       context.fillRect(0, 0, canvas.width, canvas.height)
       const scale = Math.max(canvas.width / bitmap.width, canvas.height / bitmap.height)
-      context.drawImage(bitmap, (canvas.width - bitmap.width * scale) / 2, (canvas.height - bitmap.height * scale) / 2, bitmap.width * scale, bitmap.height * scale)
+      context.drawImage(
+        bitmap,
+        (canvas.width - bitmap.width * scale) / 2,
+        (canvas.height - bitmap.height * scale) / 2,
+        bitmap.width * scale,
+        bitmap.height * scale,
+      )
       bitmap.close()
       const src = canvas.toDataURL('image/jpeg', 0.92)
       if (!form.coverImage) form.coverImage = src
@@ -1578,9 +1466,7 @@ function selectTicketMode(mode) {
   clearError('tickets')
 }
 
-function addTicket(
-  template = { name: '', unitType: 'individual', color: '#3d3935', price: 0 },
-) {
+function addTicket(template = { name: '', unitType: 'individual', color: '#3d3935', price: 0 }) {
   if (form.tickets.length >= 100) {
     showToast('You can add up to 100 ticket products.')
     return
@@ -1607,9 +1493,7 @@ function removeTicket(id) {
 }
 
 function ticketSeatCount(ticket) {
-  return ticket.unitType === 'table'
-    ? ticket.units * ticket.peoplePerUnit
-    : ticket.units
+  return ticket.unitType === 'table' ? ticket.units * ticket.peoplePerUnit : ticket.units
 }
 
 async function publishEvent() {
@@ -1682,10 +1566,7 @@ watch(
   () => form.startsAt,
   (value) => {
     if (hydrating.value || explicitSchedule.value) return
-    if (
-      value &&
-      isStartDateTimeValid(value, eventTimeZone.value, clock.value)
-    ) {
+    if (value && isStartDateTimeValid(value, eventTimeZone.value, clock.value)) {
       clearError('startsAt')
     }
     if (value && form.endsAt && !isAfter(form.endsAt, value)) {
@@ -1693,10 +1574,7 @@ watch(
       setError('endsAt', 'End time must be after the start time.')
     }
     syncMonthlyPattern()
-    if (
-      form.eventType === 'recurring' &&
-      form.recurrence.frequency === 'weekly'
-    ) {
+    if (form.eventType === 'recurring' && form.recurrence.frequency === 'weekly') {
       ensureFirstOccurrenceWeekday()
     }
     if (
@@ -1705,10 +1583,7 @@ watch(
       !seriesEndValid.value
     ) {
       form.recurrence.seriesEndDate = ''
-      setError(
-        'repeatSchedule',
-        'Choose a new repeat end date after your start date.',
-      )
+      setError('repeatSchedule', 'Choose a new repeat end date after your start date.')
     }
   },
 )
@@ -1717,15 +1592,13 @@ watch(
   () => form.endsAt,
   (value) => {
     if (hydrating.value) return
-    if (value && form.startsAt && isAfter(value, form.startsAt))
-      clearError('endsAt')
+    if (value && form.startsAt && isAfter(value, form.startsAt)) clearError('endsAt')
   },
 )
 watch(
   () => form.recurrence,
   () => {
-    if (errors.repeatSchedule && recurrenceReady.value)
-      clearError('repeatSchedule')
+    if (errors.repeatSchedule && recurrenceReady.value) clearError('repeatSchedule')
   },
   { deep: true },
 )
@@ -1741,10 +1614,7 @@ watch(
       ]) {
         for (const key of keys) {
           const saved = source._savedTimes?.[key]
-          if (
-            saved?.instant &&
-            saved.local === toLocalDateTimeString(source[key])
-          ) {
+          if (saved?.instant && saved.local === toLocalDateTimeString(source[key])) {
             source[key] = instantToLocalDate(saved.instant, timeZone)
             saved.local = toLocalDateTimeString(source[key])
             saved.timeZone = timeZone
@@ -1753,25 +1623,31 @@ watch(
       }
       clearError('timeZone')
     } catch {
-      setError(
-        'timeZone',
-        'Choose a valid IANA timezone, such as Africa/Lagos.',
-      )
+      setError('timeZone', 'Choose a valid IANA timezone, such as Africa/Lagos.')
     }
   },
 )
+const loadingStep = computed(() =>
+  props.embedded
+    ? { details: 1, tickets: 3, checkout: 4 }[props.editorSection] || 1
+    : currentStep.value,
+)
+const isStepLoading = usePageLoading({
+  pending: () => editorLoading.value || (loadingStep.value === 1 && categoriesLoading.value),
+  key: () => [editingEventId.value, props.editorSection, currentStep.value].join(':'),
+})
 </script>
 
 <template>
-  <div class="create-event-page" :class="[{ 'ce-embedded': embedded }, theme === 'dark' ? 'is-dark' : 'is-light']">
+  <div
+    class="create-event-page"
+    :class="[{ 'ce-embedded': embedded }, theme === 'dark' ? 'is-dark' : 'is-light']"
+  >
     <div v-if="toast" class="ce-toast">{{ toast }}</div>
 
-    <header v-if="!published && !embedded" class="ce-header">
+    <header v-if="!embedded" class="ce-header">
       <RouterLink to="/" class="ce-logo" aria-label="Go home">
-        <img
-          :src="brandLogoUrl"
-          alt="Rush Hour"
-        />
+        <img :src="brandLogoUrl" alt="Rush Hour" />
       </RouterLink>
       <button
         type="button"
@@ -1815,25 +1691,44 @@ watch(
         <button
           type="button"
           class="ghost-btn"
-          :disabled="isSaving || isPublishing || conflict || editorLoading || Boolean(editorLoadError)"
+          :disabled="
+            isSaving ||
+            isPublishing ||
+            conflict ||
+            editorLoading ||
+            isStepLoading ||
+            Boolean(editorLoadError)
+          "
           @click="saveDraft"
-         :aria-busy="isSaving">
+          :aria-busy="isSaving"
+        >
           {{ isSaving ? 'Saving...' : editorStatus === 'active' ? 'Save changes' : 'Save draft' }}
         </button>
       </div>
     </header>
 
-    <main v-if="!published" class="ce-wrap">
-      <EventEditorConflict v-if="conflict" :record="conflictRecord" :loading="conflictLoading" :error="conflictError" @retry="loadConflictRecord" @reload="reloadConflictedEvent" />
-      <div v-if="editorLoading || editorLoadError" class="api-error-summary" role="status">
-        {{ editorLoading ? 'Getting your event ready...' : editorLoadError }}
+    <main class="ce-wrap">
+      <EventEditorConflict
+        v-if="conflict"
+        :record="conflictRecord"
+        :loading="conflictLoading"
+        :error="conflictError"
+        @retry="loadConflictRecord"
+        @reload="reloadConflictedEvent"
+      />
+      <div v-if="editorLoadError && !isStepLoading" class="api-error-summary" role="alert">
+        {{ editorLoadError }}
         <button v-if="editorLoadError" type="button" @click="loadEventForEditing">Try again</button>
       </div>
       <div v-if="saveError.length || publishErrors.length" class="api-error-summary" role="alert">
-        <strong>{{ publishErrors.length ? 'We could not publish this event.' : 'We could not save this draft.' }}</strong>
+        <strong>{{
+          publishErrors.length
+            ? 'We could not publish this event.'
+            : 'We could not save this draft.'
+        }}</strong>
         <ul>
           <li
-            v-for="error in (publishErrors.length ? publishErrors : saveError)"
+            v-for="error in publishErrors.length ? publishErrors : saveError"
             :key="error.key + error.message"
           >
             {{ error.message }}
@@ -1844,15 +1739,23 @@ watch(
       <div v-if="!embedded" class="preview-toggle">
         <span>See your event as attendees will</span>
         <button type="button" class="preview-btn" :class="{ on: previewOn }" @click="togglePreview">
-          <EyeIcon v-if="previewOn" aria-hidden="true" />
-          <EyeSlashIcon v-else aria-hidden="true" />
           Preview: {{ previewOn ? 'On' : 'Off' }}
         </button>
       </div>
 
-      <div v-if="!editorLoading && !editorLoadError" :inert="isSaving || isPublishing" class="ce-columns" :class="{ 'preview-off': !previewOn }">
-        <CreateEventStepSkeleton v-if="isStepLoading" :step="loadingStep" :preview-on="previewOn" />
-        <section v-if="!isStepLoading" class="ce-form">
+      <div
+        v-if="!editorLoadError || isStepLoading"
+        :inert="isSaving || isPublishing"
+        class="ce-columns"
+        :class="{ 'preview-off': !previewOn }"
+      >
+        <CreateEventStepSkeleton
+          v-if="isStepLoading"
+          :step="loadingStep"
+          :preview-on="!embedded && previewOn"
+          :embedded="embedded"
+        />
+        <section v-show="!isStepLoading" class="ce-form">
           <div v-if="embedded ? editorSection === 'details' : currentStep === 1" class="screen">
             <div v-if="!embedded" class="screen-head">
               <h1>
@@ -1866,9 +1769,10 @@ watch(
               <div class="field" data-error-key="title">
                 <label for="event-name">Event name</label>
                 <input
+                  :style="fieldIconStyle('ticket')"
                   id="event-name"
                   v-model="form.title"
-                  class="field-input field-input-xl"
+                  class="field-input field-input-xl rh-field-icon"
                   :class="{ error: errors.title }"
                   maxlength="100"
                   placeholder="e.g. Lagos Tech Summit 2026"
@@ -1879,218 +1783,355 @@ watch(
 
               <div class="divider"><span>Event type</span></div>
               <div class="pill-row event-type-options" role="group" aria-label="Event type">
-                <button type="button" class="pill" :class="{ selected: form.eventType === 'one_time' }" :aria-pressed="form.eventType === 'one_time'" @click="selectEventType('one_time')">
-                  <CalendarDaysIcon aria-hidden="true" /> One-time
+                <button
+                  type="button"
+                  class="pill"
+                  :class="{ selected: form.eventType === 'one_time' }"
+                  :aria-pressed="form.eventType === 'one_time'"
+                  @click="selectEventType('one_time')"
+                >
+                  One-time
                 </button>
-                <button type="button" class="pill" :class="{ selected: form.eventType === 'recurring' }" :aria-pressed="form.eventType === 'recurring'" @click="selectEventType('recurring')">
-                  <ClockIcon aria-hidden="true" /> Recurring
+                <button
+                  type="button"
+                  class="pill"
+                  :class="{ selected: form.eventType === 'recurring' }"
+                  :aria-pressed="form.eventType === 'recurring'"
+                  @click="selectEventType('recurring')"
+                >
+                  Recurring
                 </button>
               </div>
-              <RecurringEventSection v-if="explicitSchedule" v-model="form.recurrence" :today="toDateInputValue(venueToday)" :error="errors.repeatSchedule" @update:model-value="clearError('repeatSchedule')" />
+              <RecurringEventSection
+                v-if="explicitSchedule"
+                v-model="form.recurrence"
+                :today="toDateInputValue(venueToday)"
+                :error="errors.repeatSchedule"
+                @update:model-value="clearError('repeatSchedule')"
+              />
               <template v-else>
-              <div class="divider"><span>When</span></div>
-              <section v-if="form.eventType === 'recurring'" class="recurrence-step recurrence-frequency" :class="{ 'recurring-range': usesDateRange }" data-error-key="repeatSchedule">
-                <span class="recurrence-label">How often?</span>
-                <div class="repeat-frequency-row" role="group" aria-label="Repeat frequency">
-                  <button
-                    v-for="option in repeatRhythmOptions"
-                    :key="option.value"
-                    type="button"
-                    class="repeat-frequency-pill"
-                    :class="{ selected: form.recurrence.frequency === option.value }"
-                    :aria-pressed="form.recurrence.frequency === option.value"
-                    @click="selectRepeatRhythm(option.value)"
-                  >
-                    {{ option.label }}
-                  </button>
-                </div>
-                <p v-if="!form.recurrence.frequency && errors.repeatSchedule" class="error-text">{{ errors.repeatSchedule }}</p>
-              </section>
-              <section v-if="usesDateRange" class="recurring-range recurring-range-fields" :aria-label="isWeeklySchedule ? 'Weekly event dates and times' : 'Daily event dates and times'">
-                <div class="two-col">
-                  <div class="field" data-error-key="startsAt">
-                    <label for="recurring-start-date">{{ isWeeklySchedule ? 'Overall start date' : 'Start date' }}</label>
-                    <input id="recurring-start-date" v-model="scheduleStartDate" type="date" class="field-input" :min="isEditMode ? undefined : toDateInputValue(venueToday)" :aria-invalid="Boolean(errors.startsAt)" />
-                    <p v-if="errors.startsAt" class="error-text">{{ errors.startsAt }}</p>
+                <div class="divider"><span>When</span></div>
+                <section
+                  v-if="form.eventType === 'recurring'"
+                  class="recurrence-step recurrence-frequency"
+                  :class="{ 'recurring-range': usesDateRange }"
+                  data-error-key="repeatSchedule"
+                >
+                  <span class="recurrence-label">How often?</span>
+                  <div class="repeat-frequency-row" role="group" aria-label="Repeat frequency">
+                    <button
+                      v-for="option in repeatRhythmOptions"
+                      :key="option.value"
+                      type="button"
+                      class="repeat-frequency-pill"
+                      :class="{ selected: form.recurrence.frequency === option.value }"
+                      :aria-pressed="form.recurrence.frequency === option.value"
+                      @click="selectRepeatRhythm(option.value)"
+                    >
+                      {{ option.label }}
+                    </button>
                   </div>
-                  <div class="field">
-                    <label for="recurring-end-date">{{ isWeeklySchedule ? 'Overall end date' : 'End date' }}</label>
-                    <input id="recurring-end-date" v-model="scheduleEndDate" type="date" class="field-input" :min="scheduleStartDate" :aria-invalid="Boolean(errors.repeatSchedule || recurrenceInlineError)" />
-                  </div>
-                </div>
-                <div class="two-col">
-                  <div class="field">
-                    <label for="recurring-start-time">Start time</label>
-                    <input id="recurring-start-time" v-model="scheduleStartTime" type="time" class="field-input" :aria-invalid="Boolean(errors.startsAt)" />
-                  </div>
-                  <div class="field" data-error-key="endsAt">
-                    <label for="recurring-end-time">End time</label>
-                    <input id="recurring-end-time" v-model="scheduleEndTime" type="time" class="field-input" :aria-invalid="Boolean(errors.endsAt)" />
-                    <p v-if="errors.endsAt" class="error-text">{{ errors.endsAt }}</p>
-                  </div>
-                </div>
-                <p v-if="isDailySchedule" class="help">Your event runs every day between these dates, at the same times.</p>
-                <p v-else class="help">Choose the date range, event times, and weekdays.</p>
-                <p v-if="form.startsAt && form.endsAt && toDateInputValue(form.endsAt) > scheduleStartDate" class="help">Each event ends the following day.</p>
-              </section>
-              <template v-if="!usesDateRange && (form.eventType !== 'recurring' || form.recurrence.frequency)">
-                <p v-if="form.eventType === 'recurring'" class="help recurrence-timing-help">Choose when your event starts and ends. These times repeat on your chosen days.</p>
-                <div class="two-col">
-                  <div data-error-key="startsAt">
-                    <DateTimePickerInput
-                      v-model="form.startsAt"
-                      label="Starts"
-                      placeholder="Select start date and time"
-                      modal-title="Select start date and time"
-                      :min-date="isEditMode ? null : venueToday"
-                      :min-date-time="minimumStartDateTime"
-                      invalid-time-message="Choose a start time at least 30 minutes from now."
-                      :error="errors.startsAt"
-                      date-format="YYYY-MM-DD"
-                      time-format="hh:mm A"
-                    />
-                  </div>
-                  <div data-error-key="endsAt">
-                    <DateTimePickerInput
-                      v-model="form.endsAt"
-                      label="Ends"
-                      placeholder="Select end date and time"
-                      modal-title="Select end date and time"
-                      :min-date="form.startsAt || (isEditMode ? null : venueToday)"
-                      :min-date-time="minimumEndDateTime"
-                      invalid-time-message="End time must be after the start time."
-                      :error="errors.endsAt"
-                      date-format="YYYY-MM-DD"
-                      time-format="hh:mm A"
-                    />
-                  </div>
-                </div>
-                <div v-if="isMultiDayEvent" class="multi-day-hint" aria-live="polite">
-                  <CalendarDaysIcon aria-hidden="true" />
-                  <div>
-                    <strong>This is a multi-day event</strong>
-                    <span>Duration: {{ multiDayDurationLabel }}</span>
-                  </div>
-                </div>
-              </template>
-
-              <div v-if="form.eventType === 'recurring' && form.recurrence.frequency" class="sub-panel recurrence-options" :class="{ 'recurring-range': usesDateRange }">
-                <div class="recurrence-steps">
-                  <section
-                    v-if="form.recurrence.frequency === 'weekly'"
-                    class="recurrence-step reveal-step"
-                  >
-                    <span class="recurrence-label">Which days?</span>
-                    <div class="day-row" role="group" aria-label="Repeat on weekdays">
-                      <button
-                        v-for="day in WEEKDAYS"
-                        :key="day.value"
-                        type="button"
-                        class="day-chip"
-                        :class="{ selected: form.recurrence.weeklyDays.includes(day.value) }"
-                        :aria-pressed="form.recurrence.weeklyDays.includes(day.value)"
-                        :title="day.label"
-                        :aria-label="day.label"
-                        :disabled="day.value === firstOccurrenceWeekday"
-                        @click="toggleWeeklyDay(day.value)"
-                      >
-                        {{ day.short }}
-                      </button>
-                    </div>
-                    <p v-if="firstOccurrenceWeekday !== null" class="help">{{ WEEKDAYS.find(day => day.value === firstOccurrenceWeekday)?.label }} is included because your event starts that day. Choose any other days you need.</p>
-                    <WeeklyScheduleCalendar :start-date="scheduleStartDate" :end-date="scheduleEndDate" :weekdays="form.recurrence.weeklyDays" :time-label="formatTimeRange()" />
-                  </section>
-
-                  <section
-                    v-if="form.recurrence.frequency === 'monthly'"
-                    class="recurrence-step reveal-step"
-                  >
-                    <span class="recurrence-label">When each month?</span>
-                    <div class="recurrence-choice-list">
-                      <label class="recurrence-choice" :class="{ selected: form.recurrence.monthlyMode === 'day_of_month' }">
-                        <input
-                          type="radio"
-                          name="monthly-mode"
-                          value="day_of_month"
-                          :checked="form.recurrence.monthlyMode === 'day_of_month'"
-                          @change="setMonthlyMode('day_of_month')"
-                        />
-                        <span>
-                          <strong>Same date</strong>
-                          <small>{{ ordinalNumber(form.recurrence.dayOfMonth) }} of every month</small>
-                        </span>
-                      </label>
-                      <label class="recurrence-choice" :class="{ selected: form.recurrence.monthlyMode === 'nth_weekday' }">
-                        <input
-                          type="radio"
-                          name="monthly-mode"
-                          value="nth_weekday"
-                          :checked="form.recurrence.monthlyMode === 'nth_weekday'"
-                          @change="setMonthlyMode('nth_weekday')"
-                        />
-                        <span>
-                          <strong>Same weekday</strong>
-                          <small>
-                            {{ ordinalWord(form.recurrence.nthWeekday.ordinal) }}
-                            {{ WEEKDAYS.find((day) => day.value === form.recurrence.nthWeekday.weekday)?.label }}
-                            of every month
-                          </small>
-                        </span>
-                      </label>
-                    </div>
-                    <p class="help">Change your start date to choose a different date or weekday.</p>
-                  </section>
-
-                  <section v-if="!usesDateRange" class="recurrence-step reveal-step">
-                    <div class="two-col recurrence-end-fields">
-                      <div class="field">
-                        <label for="repeat-end-rule">Stop repeating</label>
-                        <select id="repeat-end-rule" class="field-input" :value="form.recurrence.seriesEndType" @change="setSeriesEndType($event.target.value)">
-                          <option value="on_date">On a date</option>
-                          <option value="after_occurrences">After a number of events</option>
-                        </select>
-                      </div>
-                      <div v-if="form.recurrence.seriesEndType === 'on_date'" class="field">
-                        <label for="repeat-end-date">Repeat until</label>
-                        <input id="repeat-end-date" v-model="form.recurrence.seriesEndDate" type="date" class="field-input" :min="seriesEndMinDate" @input="clearError('repeatSchedule')" />
-                      </div>
-                      <div v-else class="field">
-                        <label for="repeat-event-count">Number of events</label>
-                        <input id="repeat-event-count" v-model.number="form.recurrence.occurrenceCount" type="number" class="field-input" min="1" step="1" inputmode="numeric" @input="clearError('repeatSchedule')" />
-                        <p class="help">Includes the event on your start date.</p>
-                      </div>
-                    </div>
-                  </section>
-
-                  <p v-if="errors.repeatSchedule || recurrenceInlineError" class="error-text">
-                    {{ errors.repeatSchedule || recurrenceInlineError }}
+                  <p v-if="!form.recurrence.frequency && errors.repeatSchedule" class="error-text">
+                    {{ errors.repeatSchedule }}
                   </p>
-
-                  <section
-                    v-if="form.recurrence.frequency"
-                    class="recurrence-step recurrence-schedule-preview reveal-step"
-                    aria-live="polite"
-                  >
-                    <span class="recurrence-label">Your schedule</span>
-                    <strong>{{ recurrencePatternText }}</strong>
-                    <p>{{ formatTimeRange() }}</p>
-                    <p v-if="usesDateRange && scheduleEndDate">{{ formatReviewDate(form.startsAt) }} to {{ formatReviewDate(scheduleEndDate) }}</p>
-                    <p v-else-if="!usesDateRange">
-                      Starts {{ formatReviewDate(form.startsAt) }}
-                      <span aria-hidden="true">&middot;</span>
-                      {{ seriesEndText }}
-                    </p>
-                    <div v-if="nextOccurrences.length" class="next-occurrences">
-                      <span>Next dates</span>
-                      <ul>
-                        <li v-for="occurrence in nextOccurrences" :key="occurrence.toISOString()">
-                          {{ formatOccurrenceDate(occurrence) }}
-                        </li>
-                      </ul>
+                </section>
+                <section
+                  v-if="usesDateRange"
+                  class="recurring-range recurring-range-fields"
+                  :aria-label="
+                    isWeeklySchedule
+                      ? 'Weekly event dates and times'
+                      : 'Daily event dates and times'
+                  "
+                >
+                  <div class="two-col">
+                    <div class="field" data-error-key="startsAt">
+                      <label for="recurring-start-date">{{
+                        isWeeklySchedule ? 'Overall start date' : 'Start date'
+                      }}</label>
+                      <input
+                        :style="fieldIconStyle('calendar')"
+                        id="recurring-start-date"
+                        v-model="scheduleStartDate"
+                        type="date"
+                        class="field-input rh-field-icon"
+                        :min="isEditMode ? undefined : toDateInputValue(venueToday)"
+                        :aria-invalid="Boolean(errors.startsAt)"
+                      />
+                      <p v-if="errors.startsAt" class="error-text">{{ errors.startsAt }}</p>
                     </div>
-                  </section>
+                    <div class="field">
+                      <label for="recurring-end-date">{{
+                        isWeeklySchedule ? 'Overall end date' : 'End date'
+                      }}</label>
+                      <input
+                        :style="fieldIconStyle('calendar')"
+                        id="recurring-end-date"
+                        v-model="scheduleEndDate"
+                        type="date"
+                        class="field-input rh-field-icon"
+                        :min="scheduleStartDate"
+                        :aria-invalid="Boolean(errors.repeatSchedule || recurrenceInlineError)"
+                      />
+                    </div>
+                  </div>
+                  <div class="two-col">
+                    <div class="field">
+                      <label for="recurring-start-time">Start time</label>
+                      <input
+                        :style="fieldIconStyle('clock')"
+                        id="recurring-start-time"
+                        v-model="scheduleStartTime"
+                        type="time"
+                        class="field-input rh-field-icon"
+                        :aria-invalid="Boolean(errors.startsAt)"
+                      />
+                    </div>
+                    <div class="field" data-error-key="endsAt">
+                      <label for="recurring-end-time">End time</label>
+                      <input
+                        :style="fieldIconStyle('clock')"
+                        id="recurring-end-time"
+                        v-model="scheduleEndTime"
+                        type="time"
+                        class="field-input rh-field-icon"
+                        :aria-invalid="Boolean(errors.endsAt)"
+                      />
+                      <p v-if="errors.endsAt" class="error-text">{{ errors.endsAt }}</p>
+                    </div>
+                  </div>
+                  <p v-if="isDailySchedule" class="help">
+                    Your event runs every day between these dates, at the same times.
+                  </p>
+                  <p v-else class="help">Choose the date range, event times, and weekdays.</p>
+                  <p
+                    v-if="
+                      form.startsAt &&
+                      form.endsAt &&
+                      toDateInputValue(form.endsAt) > scheduleStartDate
+                    "
+                    class="help"
+                  >
+                    Each event ends the following day.
+                  </p>
+                </section>
+                <template
+                  v-if="
+                    !usesDateRange && (form.eventType !== 'recurring' || form.recurrence.frequency)
+                  "
+                >
+                  <p v-if="form.eventType === 'recurring'" class="help recurrence-timing-help">
+                    Choose when your event starts and ends. These times repeat on your chosen days.
+                  </p>
+                  <div class="two-col">
+                    <div data-error-key="startsAt">
+                      <DateTimePickerInput
+                        v-model="form.startsAt"
+                        label="Starts"
+                        placeholder="Select start date and time"
+                        modal-title="Select start date and time"
+                        :min-date="isEditMode ? null : venueToday"
+                        :min-date-time="minimumStartDateTime"
+                        invalid-time-message="Choose a start time at least 30 minutes from now."
+                        :error="errors.startsAt"
+                        date-format="YYYY-MM-DD"
+                        time-format="hh:mm A"
+                      />
+                    </div>
+                    <div data-error-key="endsAt">
+                      <DateTimePickerInput
+                        v-model="form.endsAt"
+                        label="Ends"
+                        placeholder="Select end date and time"
+                        modal-title="Select end date and time"
+                        :min-date="form.startsAt || (isEditMode ? null : venueToday)"
+                        :min-date-time="minimumEndDateTime"
+                        invalid-time-message="End time must be after the start time."
+                        :error="errors.endsAt"
+                        date-format="YYYY-MM-DD"
+                        time-format="hh:mm A"
+                      />
+                    </div>
+                  </div>
+                  <div v-if="isMultiDayEvent" class="multi-day-hint" aria-live="polite">
+                    <CalendarDaysIcon aria-hidden="true" />
+                    <div>
+                      <strong>This is a multi-day event</strong>
+                      <span>Duration: {{ multiDayDurationLabel }}</span>
+                    </div>
+                  </div>
+                </template>
+
+                <div
+                  v-if="form.eventType === 'recurring' && form.recurrence.frequency"
+                  class="sub-panel recurrence-options"
+                  :class="{ 'recurring-range': usesDateRange }"
+                >
+                  <div class="recurrence-steps">
+                    <section
+                      v-if="form.recurrence.frequency === 'weekly'"
+                      class="recurrence-step reveal-step"
+                    >
+                      <span class="recurrence-label">Which days?</span>
+                      <div class="day-row" role="group" aria-label="Repeat on weekdays">
+                        <button
+                          v-for="day in WEEKDAYS"
+                          :key="day.value"
+                          type="button"
+                          class="day-chip"
+                          :class="{ selected: form.recurrence.weeklyDays.includes(day.value) }"
+                          :aria-pressed="form.recurrence.weeklyDays.includes(day.value)"
+                          :title="day.label"
+                          :aria-label="day.label"
+                          :disabled="day.value === firstOccurrenceWeekday"
+                          @click="toggleWeeklyDay(day.value)"
+                        >
+                          {{ day.short }}
+                        </button>
+                      </div>
+                      <p v-if="firstOccurrenceWeekday !== null" class="help">
+                        {{ WEEKDAYS.find((day) => day.value === firstOccurrenceWeekday)?.label }} is
+                        included because your event starts that day. Choose any other days you need.
+                      </p>
+                      <WeeklyScheduleCalendar
+                        :start-date="scheduleStartDate"
+                        :end-date="scheduleEndDate"
+                        :weekdays="form.recurrence.weeklyDays"
+                        :time-label="formatTimeRange()"
+                      />
+                    </section>
+
+                    <section
+                      v-if="form.recurrence.frequency === 'monthly'"
+                      class="recurrence-step reveal-step"
+                    >
+                      <span class="recurrence-label">When each month?</span>
+                      <div class="recurrence-choice-list">
+                        <label
+                          class="recurrence-choice"
+                          :class="{ selected: form.recurrence.monthlyMode === 'day_of_month' }"
+                        >
+                          <input
+                            type="radio"
+                            name="monthly-mode"
+                            value="day_of_month"
+                            :checked="form.recurrence.monthlyMode === 'day_of_month'"
+                            @change="setMonthlyMode('day_of_month')"
+                          />
+                          <span>
+                            <strong>Same date</strong>
+                            <small
+                              >{{ ordinalNumber(form.recurrence.dayOfMonth) }} of every month</small
+                            >
+                          </span>
+                        </label>
+                        <label
+                          class="recurrence-choice"
+                          :class="{ selected: form.recurrence.monthlyMode === 'nth_weekday' }"
+                        >
+                          <input
+                            type="radio"
+                            name="monthly-mode"
+                            value="nth_weekday"
+                            :checked="form.recurrence.monthlyMode === 'nth_weekday'"
+                            @change="setMonthlyMode('nth_weekday')"
+                          />
+                          <span>
+                            <strong>Same weekday</strong>
+                            <small>
+                              {{ ordinalWord(form.recurrence.nthWeekday.ordinal) }}
+                              {{
+                                WEEKDAYS.find(
+                                  (day) => day.value === form.recurrence.nthWeekday.weekday,
+                                )?.label
+                              }}
+                              of every month
+                            </small>
+                          </span>
+                        </label>
+                      </div>
+                      <p class="help">
+                        Change your start date to choose a different date or weekday.
+                      </p>
+                    </section>
+
+                    <section v-if="!usesDateRange" class="recurrence-step reveal-step">
+                      <div class="two-col recurrence-end-fields">
+                        <div class="field">
+                          <label for="repeat-end-rule">Stop repeating</label>
+                          <select
+                            :style="fieldIconStyle('calendar')"
+                            id="repeat-end-rule"
+                            class="field-input rh-field-icon"
+                            :value="form.recurrence.seriesEndType"
+                            @change="setSeriesEndType($event.target.value)"
+                          >
+                            <option value="on_date">On a date</option>
+                            <option value="after_occurrences">After a number of events</option>
+                          </select>
+                        </div>
+                        <div v-if="form.recurrence.seriesEndType === 'on_date'" class="field">
+                          <label for="repeat-end-date">Repeat until</label>
+                          <input
+                            :style="fieldIconStyle('calendar')"
+                            id="repeat-end-date"
+                            v-model="form.recurrence.seriesEndDate"
+                            type="date"
+                            class="field-input rh-field-icon"
+                            :min="seriesEndMinDate"
+                            @input="clearError('repeatSchedule')"
+                          />
+                        </div>
+                        <div v-else class="field">
+                          <label for="repeat-event-count">Number of events</label>
+                          <input
+                            :style="fieldIconStyle('people')"
+                            id="repeat-event-count"
+                            v-model.number="form.recurrence.occurrenceCount"
+                            type="number"
+                            class="field-input rh-field-icon"
+                            min="1"
+                            step="1"
+                            inputmode="numeric"
+                            @input="clearError('repeatSchedule')"
+                          />
+                          <p class="help">Includes the event on your start date.</p>
+                        </div>
+                      </div>
+                    </section>
+
+                    <p v-if="errors.repeatSchedule || recurrenceInlineError" class="error-text">
+                      {{ errors.repeatSchedule || recurrenceInlineError }}
+                    </p>
+
+                    <section
+                      v-if="form.recurrence.frequency"
+                      class="recurrence-step recurrence-schedule-preview reveal-step"
+                      aria-live="polite"
+                    >
+                      <span class="recurrence-label">Your schedule</span>
+                      <strong>{{ recurrencePatternText }}</strong>
+                      <p>{{ formatTimeRange() }}</p>
+                      <p v-if="usesDateRange && scheduleEndDate">
+                        {{ formatReviewDate(form.startsAt) }} to
+                        {{ formatReviewDate(scheduleEndDate) }}
+                      </p>
+                      <p v-else-if="!usesDateRange">
+                        Starts {{ formatReviewDate(form.startsAt) }}
+                        <span aria-hidden="true">&middot;</span>
+                        {{ seriesEndText }}
+                      </p>
+                      <div v-if="nextOccurrences.length" class="next-occurrences">
+                        <span>Next dates</span>
+                        <ul>
+                          <li v-for="occurrence in nextOccurrences" :key="occurrence.toISOString()">
+                            {{ formatOccurrenceDate(occurrence) }}
+                          </li>
+                        </ul>
+                      </div>
+                    </section>
+                  </div>
                 </div>
-              </div>
               </template>
               <div class="divider"><span>Format</span></div>
               <div class="field">
@@ -2143,17 +2184,39 @@ watch(
               </div>
 
               <div class="two-col">
-                <div class="field" data-error-key="city"><label for="event-city">City <span>Optional</span></label><input id="event-city" v-model="form.city" maxlength="255" class="field-input" /><p v-if="errors.city" class="error-text">{{ errors.city }}</p></div>
-                <div class="field" data-error-key="timeZone"><label for="event-timezone">Event time zone</label><input id="event-timezone" v-model.lazy="form.venueTimezone" maxlength="60" class="field-input" placeholder="Africa/Lagos" /><p v-if="errors.timeZone" class="error-text">{{ errors.timeZone }}</p></div>
+                <div class="field" data-error-key="city">
+                  <label for="event-city">City <span>Optional</span></label
+                  ><input
+                    :style="fieldIconStyle('location')"
+                    id="event-city"
+                    v-model="form.city"
+                    maxlength="255"
+                    class="field-input rh-field-icon"
+                  />
+                  <p v-if="errors.city" class="error-text">{{ errors.city }}</p>
+                </div>
+                <div class="field" data-error-key="timeZone">
+                  <label for="event-timezone">Event time zone</label
+                  ><input
+                    :style="fieldIconStyle('globe')"
+                    id="event-timezone"
+                    v-model.lazy="form.venueTimezone"
+                    maxlength="60"
+                    class="field-input rh-field-icon"
+                    placeholder="Africa/Lagos"
+                  />
+                  <p v-if="errors.timeZone" class="error-text">{{ errors.timeZone }}</p>
+                </div>
               </div>
               <div v-if="form.format !== 'in-person'" class="field" data-error-key="meetingLink">
                 <label for="meeting-link">Meeting link</label>
                 <input
+                  :style="fieldIconStyle('link')"
                   id="meeting-link"
                   v-model="form.meetingLink"
                   maxlength="1000"
                   type="url"
-                  class="field-input"
+                  class="field-input rh-field-icon"
                   :class="{ error: errors.meetingLink }"
                   placeholder="https://meet.google.com/... or Zoom link"
                   @input="clearError('meetingLink')"
@@ -2163,7 +2226,10 @@ watch(
               </div>
 
               <div class="divider"><span>Category</span></div>
-              <p v-if="categoryLoadError" role="alert">{{ categoryLoadError }} <button type="button" @click="loadCategories">Try again</button></p>
+              <p v-if="categoryLoadError" role="alert">
+                {{ categoryLoadError }}
+                <button type="button" @click="loadCategories">Try again</button>
+              </p>
               <div class="field" data-error-key="category">
                 <label id="category-label">What type of event?</label>
                 <button
@@ -2176,16 +2242,8 @@ watch(
                   @click="showCategoryMenu = !showCategoryMenu"
                 >
                   <span class="category-trigger-copy">
-                    <component
-                      :is="
-                        categoryOptions.find((category) => category.name === form.category)?.icon ||
-                        TicketIcon
-                      "
-                      aria-hidden="true"
-                    />
                     {{ form.category || 'Choose a category...' }}
                   </span>
-                  <ArrowRightIcon aria-hidden="true" />
                 </button>
                 <div v-if="showCategoryMenu" class="category-menu" role="listbox">
                   <button
@@ -2221,27 +2279,39 @@ watch(
                     <p class="help">Add a cover photo, then up to five gallery images.</p>
                   </div>
                   <button type="button" class="text-btn" @click="showTemplates = !showTemplates">
-                    <SparklesIcon aria-hidden="true" /> Templates
+                    Templates
                   </button>
                 </div>
 
                 <label for="flyer-format">Image format</label>
-                <select id="flyer-format" v-model="flyerFormat" class="field-input"><option v-for="format in flyerFormats" :key="format.value" :value="format.value">{{ format.label }}</option></select>
-                <p class="help">Choose a shape before uploading. Images are cropped to fit. Linked images keep their shape.</p>
+                <select
+                  :style="fieldIconStyle('document')"
+                  id="flyer-format"
+                  v-model="flyerFormat"
+                  class="field-input rh-field-icon"
+                >
+                  <option v-for="format in flyerFormats" :key="format.value" :value="format.value">
+                    {{ format.label }}
+                  </option>
+                </select>
+                <p class="help">
+                  Choose a shape before uploading. Images are cropped to fit. Linked images keep
+                  their shape.
+                </p>
                 <div class="upload-tabs">
                   <button
                     type="button"
                     :class="{ active: activeUploadTab === 'files' }"
                     @click="activeUploadTab = 'files'"
                   >
-                    <PhotoIcon aria-hidden="true" /> Upload files
+                    Upload files
                   </button>
                   <button
                     type="button"
                     :class="{ active: activeUploadTab === 'url' }"
                     @click="activeUploadTab = 'url'"
                   >
-                    <LinkIcon aria-hidden="true" /> Image URL
+                    Image URL
                   </button>
                 </div>
 
@@ -2257,22 +2327,30 @@ watch(
                 >
                   <div class="upload-ring"><PhotoIcon aria-hidden="true" /></div>
                   <strong>Drop cover and gallery images here</strong>
-                  <span>Browse files or drag them in. The first image becomes the cover photo.</span>
+                  <span
+                    >Browse files or drag them in. The first image becomes the cover photo.</span
+                  >
                   <span>JPG, PNG, or WebP Â· best 1600x900px Â· up to 6 images</span>
-                  <input ref="fileInput" type="file" hidden multiple accept="image/jpeg,image/png,image/gif,image/webp" @change="handleFiles($event.target.files)" />
+                  <input
+                    ref="fileInput"
+                    type="file"
+                    hidden
+                    multiple
+                    accept="image/jpeg,image/png,image/gif,image/webp"
+                    @change="handleFiles($event.target.files)"
+                  />
                 </div>
 
                 <div v-else class="url-panel">
                   <input
+                    :style="fieldIconStyle('wallet')"
                     v-model="urlImageValue"
                     type="url"
-                    class="field-input"
+                    class="field-input rh-field-icon"
                     placeholder="https://example.com/photo.jpg"
                     @keyup.enter="addUrlImage"
                   />
-                  <button type="button" class="inline-btn" @click="addUrlImage">
-                    <PlusIcon aria-hidden="true" /> Add image
-                  </button>
+                  <button type="button" class="inline-btn" @click="addUrlImage">Add image</button>
                 </div>
 
                 <div v-if="showTemplates" class="template-grid">
@@ -2293,7 +2371,12 @@ watch(
                     <span class="image-label">Cover photo</span>
                     <div v-if="form.coverImage" class="cover-frame">
                       <img :src="form.coverImage" alt="Cover preview" />
-                      <button type="button" class="cover-remove" @click="removeCover" aria-label="Remove cover">
+                      <button
+                        type="button"
+                        class="cover-remove"
+                        @click="removeCover"
+                        aria-label="Remove cover"
+                      >
                         <XMarkIcon aria-hidden="true" />
                       </button>
                     </div>
@@ -2310,7 +2393,11 @@ watch(
                         <img :src="image" alt="Gallery preview" />
                         <div class="thumb-actions">
                           <button type="button" @click="setCover(image, index)">Set cover</button>
-                          <button type="button" @click="removeSecondaryImage(index)" aria-label="Remove image">
+                          <button
+                            type="button"
+                            @click="removeSecondaryImage(index)"
+                            aria-label="Remove image"
+                          >
                             <TrashIcon aria-hidden="true" />
                           </button>
                         </div>
@@ -2325,10 +2412,11 @@ watch(
                 <p v-if="errors.description" class="error-text">{{ errors.description }}</p>
                 <label for="description">Tell people what to expect <span>Optional</span></label>
                 <textarea
+                  :style="fieldIconStyle('document')"
                   id="description"
                   v-model="form.description"
                   maxlength="20000"
-                  class="field-input"
+                  class="field-input rh-field-icon"
                   rows="4"
                   placeholder="What will people experience? What's the agenda? Who should come?"
                 />
@@ -2339,17 +2427,36 @@ watch(
                 <div class="field" data-error-key="organiser">
                   <p v-if="errors.organiser" class="error-text">{{ errors.organiser }}</p>
                   <label for="organiser">Name or organisation <span>Optional</span></label>
-                  <input id="organiser" v-model="form.organiser" maxlength="100" class="field-input" placeholder="e.g. TechHub Lagos" />
+                  <input
+                    :style="fieldIconStyle('user')"
+                    id="organiser"
+                    v-model="form.organiser"
+                    maxlength="100"
+                    class="field-input rh-field-icon"
+                    placeholder="e.g. TechHub Lagos"
+                  />
                 </div>
                 <div class="field" data-error-key="organiserWebsite">
-                  <p v-if="errors.organiserWebsite" class="error-text">{{ errors.organiserWebsite }}</p>
+                  <p v-if="errors.organiserWebsite" class="error-text">
+                    {{ errors.organiserWebsite }}
+                  </p>
                   <label for="website">Website <span>Optional</span></label>
-                  <input id="website" v-model="form.organiserWebsite" maxlength="500" type="url" class="field-input" placeholder="https://..." />
+                  <input
+                    :style="fieldIconStyle('user')"
+                    id="website"
+                    v-model="form.organiserWebsite"
+                    maxlength="500"
+                    type="url"
+                    class="field-input rh-field-icon"
+                    placeholder="https://..."
+                  />
                 </div>
               </div>
 
               <div class="divider"><span>Extra details</span></div>
-              <div class="detail-hint">ðŸ’¡ <strong>Add details that help attendees plan.</strong></div>
+              <div class="detail-hint">
+                ðŸ’¡ <strong>Add details that help attendees plan.</strong>
+              </div>
               <div class="detail-chip-row">
                 <button
                   v-for="option in detailOptions"
@@ -2364,16 +2471,23 @@ watch(
                 </button>
               </div>
               <div v-if="form.extraDetails.length" class="detail-fields">
-                <div v-for="detail in form.extraDetails" :key="detail.type" class="detail-field-card">
+                <div
+                  v-for="detail in form.extraDetails"
+                  :key="detail.type"
+                  class="detail-field-card"
+                >
                   <button type="button" class="icon-btn danger" @click="removeDetail(detail.type)">
                     <XMarkIcon aria-hidden="true" />
                   </button>
                   <label>{{ detail.label }}</label>
                   <textarea
+                    :style="fieldIconStyle('wallet')"
                     v-model="detail.value"
-                    class="field-input"
+                    class="field-input rh-field-icon"
                     rows="2"
-                    :placeholder="detailOptions.find((item) => item.type === detail.type)?.placeholder"
+                    :placeholder="
+                      detailOptions.find((item) => item.type === detail.type)?.placeholder
+                    "
                   />
                 </div>
               </div>
@@ -2381,7 +2495,13 @@ watch(
               <div class="divider"><span>Tags</span></div>
               <div class="field">
                 <label for="tags">Tags <span>Optional</span></label>
-                <input id="tags" v-model="form.tags" class="field-input" placeholder="networking, AI, Lagos" />
+                <input
+                  :style="fieldIconStyle('discount')"
+                  id="tags"
+                  v-model="form.tags"
+                  class="field-input rh-field-icon"
+                  placeholder="networking, AI, Lagos"
+                />
               </div>
             </div>
           </div>
@@ -2410,7 +2530,6 @@ watch(
                     :class="{ selected: form.ticketMode === 'free' }"
                     @click="selectTicketMode('free')"
                   >
-                    <TicketIcon aria-hidden="true" />
                     <strong>Free admission</strong>
                     <span>Anyone can register at no cost.</span>
                   </button>
@@ -2420,7 +2539,6 @@ watch(
                     :class="{ selected: form.ticketMode === 'paid' }"
                     @click="selectTicketMode('paid')"
                   >
-                    <BanknotesIcon aria-hidden="true" />
                     <strong>Paid tickets</strong>
                     <span>Set ticket types and prices.</span>
                   </button>
@@ -2432,13 +2550,27 @@ watch(
                   <CheckIcon aria-hidden="true" />
                   <div>
                     <strong>Free event</strong>
-                    <p>Set the guest limit. Zero or blank means no spaces. Registration isn’t available yet.</p>
+                    <p>
+                      Set the guest limit. Zero or blank means no spaces. Registration isn’t
+                      available yet.
+                    </p>
                   </div>
                 </div>
                 <div class="field">
                   <label for="free-capacity">Guest limit <span>Optional</span></label>
                   <p v-if="errors.freeCapacity" class="error-text">{{ errors.freeCapacity }}</p>
-                  <input data-error-key="freeCapacity" id="free-capacity" v-model="form.freeCapacity" type="number" min="0" max="1000000" step="1" class="field-input" placeholder="e.g. 200" />
+                  <input
+                    :style="fieldIconStyle('location')"
+                    data-error-key="freeCapacity"
+                    id="free-capacity"
+                    v-model="form.freeCapacity"
+                    type="number"
+                    min="0"
+                    max="1000000"
+                    step="1"
+                    class="field-input rh-field-icon"
+                    placeholder="e.g. 200"
+                  />
                 </div>
               </div>
 
@@ -2462,7 +2594,7 @@ watch(
                     {{ template.name }}
                   </button>
                   <button type="button" class="quick-chip custom" @click="addTicket()">
-                    <PlusIcon aria-hidden="true" /> Add ticket type
+                    Add ticket type
                   </button>
                 </div>
                 <p v-if="errors.tickets" class="error-text">{{ errors.tickets }}</p>
@@ -2475,12 +2607,34 @@ watch(
 
                 <div class="ticket-list">
                   <article v-for="ticket in form.tickets" :key="ticket.id" class="ticket-card">
-                    <p v-for="([key, message]) in Object.entries(errors).filter(([key]) => key.startsWith(`ticket-${ticket.id}-`) && !key.endsWith('-name') && !key.endsWith('-salesEnd'))" :key="key" :data-error-key="key" class="error-text">{{ message }}</p>
+                    <p
+                      v-for="[key, message] in Object.entries(errors).filter(
+                        ([key]) =>
+                          key.startsWith(`ticket-${ticket.id}-`) &&
+                          !key.endsWith('-name') &&
+                          !key.endsWith('-salesEnd'),
+                      )"
+                      :key="key"
+                      :data-error-key="key"
+                      class="error-text"
+                    >
+                      {{ message }}
+                    </p>
                     <div class="ticket-card-head">
                       <span class="color-dot" :style="{ background: ticket.color }"></span>
                       <strong>{{ ticket.name || 'Unnamed ticket' }}</strong>
-                      <span v-if="ticket.inventory">Total: {{ ticket.inventory.configured_capacity_units }} &middot; Sold: {{ ticket.inventory.sold_units }} &middot; Reserved: {{ ticket.inventory.reserved_units }} &middot; Available: {{ ticket.inventory.available_units }} &middot; Admissions: {{ ticket.inventory.admission_capacity }}</span>
-                      <button type="button" class="icon-btn danger" @click="removeTicket(ticket.id)">
+                      <span v-if="ticket.inventory"
+                        >Total: {{ ticket.inventory.configured_capacity_units }} &middot; Sold:
+                        {{ ticket.inventory.sold_units }} &middot; Reserved:
+                        {{ ticket.inventory.reserved_units }} &middot; Available:
+                        {{ ticket.inventory.available_units }} &middot; Admissions:
+                        {{ ticket.inventory.admission_capacity }}</span
+                      >
+                      <button
+                        type="button"
+                        class="icon-btn danger"
+                        @click="removeTicket(ticket.id)"
+                      >
                         <TrashIcon aria-hidden="true" />
                       </button>
                     </div>
@@ -2488,9 +2642,10 @@ watch(
                       <div class="field" :data-error-key="`ticket-${ticket.id}-name`">
                         <label>Ticket name</label>
                         <input
+                          :style="fieldIconStyle('ticket')"
                           v-model="ticket.name"
                           maxlength="50"
-                          class="field-input"
+                          class="field-input rh-field-icon"
                           :class="{ error: errors[`ticket-${ticket.id}-name`] }"
                           placeholder="e.g. General Admission"
                           @input="clearError(`ticket-${ticket.id}-name`)"
@@ -2501,7 +2656,13 @@ watch(
                       </div>
                       <div class="field">
                         <label>Seat type</label>
-                        <select v-model="ticket.unitType" class="field-input" :disabled="hasCommitments(ticket)" @change="ticket.unitType === 'individual' && (ticket.peoplePerUnit = 1)">
+                        <select
+                          :style="fieldIconStyle('ticket')"
+                          v-model="ticket.unitType"
+                          class="field-input rh-field-icon"
+                          :disabled="hasCommitments(ticket)"
+                          @change="ticket.unitType === 'individual' && (ticket.peoplePerUnit = 1)"
+                        >
                           <option value="individual">Individual seat</option>
                           <option value="table">Group / Table</option>
                         </select>
@@ -2509,23 +2670,63 @@ watch(
                     </div>
                     <div class="two-col">
                       <div class="field">
-                        <label>{{ ticket.unitType === 'table' ? 'Number of tables' : 'How many spots?' }}</label>
-                        <input v-model.number="ticket.units" type="number" min="0" class="field-input" max="1000000" step="1" placeholder="0 means none available" />
+                        <label>{{
+                          ticket.unitType === 'table' ? 'Number of tables' : 'How many spots?'
+                        }}</label>
+                        <input
+                          :style="fieldIconStyle('people')"
+                          v-model.number="ticket.units"
+                          type="number"
+                          min="0"
+                          class="field-input rh-field-icon"
+                          max="1000000"
+                          step="1"
+                          placeholder="0 means none available"
+                        />
                       </div>
                       <div v-if="ticket.unitType === 'table'" class="field">
                         <label>People per table</label>
-                        <input v-model.number="ticket.peoplePerUnit" type="number" min="1" max="10000" step="1" :disabled="hasCommitments(ticket)" class="field-input" />
+                        <input
+                          :style="fieldIconStyle('people')"
+                          v-model.number="ticket.peoplePerUnit"
+                          type="number"
+                          min="1"
+                          max="10000"
+                          step="1"
+                          :disabled="hasCommitments(ticket)"
+                          class="field-input rh-field-icon"
+                        />
                       </div>
                     </div>
                     <div class="two-col">
                       <div class="field">
                         <label>Price (NGN)</label>
-                        <input v-model="ticket.price" type="number" min="0" max="999999.99" step="0.01" class="field-input" placeholder="Enter a paid ticket price" />
-                        <p v-if="Number(ticket.price) <= 0" class="help">Set a price above zero to publish. Draft tickets can have a zero price.</p>
+                        <input
+                          :style="fieldIconStyle('wallet')"
+                          v-model="ticket.price"
+                          type="number"
+                          min="0"
+                          max="999999.99"
+                          step="0.01"
+                          class="field-input rh-field-icon"
+                          placeholder="Enter a paid ticket price"
+                        />
+                        <p v-if="Number(ticket.price) <= 0" class="help">
+                          Set a price above zero to publish. Draft tickets can have a zero price.
+                        </p>
                       </div>
                       <div class="field">
                         <label>Each person can buy <span>Optional</span></label>
-                        <input v-model.number="ticket.maxPerPerson" type="number" min="1" max="1000000" step="1" class="field-input" placeholder="e.g. 2 tickets per person" />
+                        <input
+                          :style="fieldIconStyle('people')"
+                          v-model.number="ticket.maxPerPerson"
+                          type="number"
+                          min="1"
+                          max="1000000"
+                          step="1"
+                          class="field-input rh-field-icon"
+                          placeholder="e.g. 2 tickets per person"
+                        />
                       </div>
                     </div>
                     <div v-if="ticket.unitType === 'table' && ticket.units" class="calc-card">
@@ -2624,7 +2825,22 @@ watch(
 
           <div v-if="embedded" class="nav-actions">
             <span v-if="lastSavedAt" role="status">{{ lastSavedLabel }}</span>
-            <button type="button" class="primary-btn" :disabled="isSaving || isPublishing || conflict || editorLoading || Boolean(editorLoadError)" @click="saveEventChanges" :aria-busy="isSaving">{{ isSaving ? 'Saving...' : 'Save changes' }}</button>
+            <button
+              type="button"
+              class="primary-btn"
+              :disabled="
+                isSaving ||
+                isPublishing ||
+                conflict ||
+                editorLoading ||
+                isStepLoading ||
+                Boolean(editorLoadError)
+              "
+              @click="saveEventChanges"
+              :aria-busy="isSaving"
+            >
+              {{ isSaving ? 'Saving...' : 'Save changes' }}
+            </button>
           </div>
           <div v-else class="nav-actions">
             <button v-if="currentStep > 1" type="button" class="back-btn" @click="goBack">
@@ -2638,7 +2854,7 @@ watch(
               :disabled="!canContinue"
               @click="goNext"
             >
-              Continue <ArrowRightIcon aria-hidden="true" />
+              Continue
             </button>
             <button
               v-else
@@ -2647,13 +2863,20 @@ watch(
               :class="{ disabled: !canContinue || isSaving || isPublishing }"
               :disabled="!canContinue || isSaving || isPublishing || conflict"
               @click="publishEvent"
-             :aria-busy="isSaving">
-              {{ isPublishing ? 'Publishing...' : editorStatus === 'active' ? 'Save changes' : 'Publish event' }} <ArrowRightIcon aria-hidden="true" />
+              :aria-busy="isSaving"
+            >
+              {{
+                isPublishing
+                  ? 'Publishing...'
+                  : editorStatus === 'active'
+                    ? 'Save changes'
+                    : 'Publish event'
+              }}
             </button>
           </div>
         </section>
 
-        <aside v-if="!embedded && previewOn && !isStepLoading" class="preview-col">
+        <aside v-if="!embedded && previewOn" v-show="!isStepLoading" class="preview-col">
           <span class="side-label">Live preview</span>
           <EventCard :event="previewEvent" :show-details="false" />
           <div class="tip-card">
@@ -2664,23 +2887,23 @@ watch(
       </div>
     </main>
 
-    <section v-else class="success-screen">
-      <div class="success-ring"><CheckIcon aria-hidden="true" /></div>
-      <h1>Your event<br />is live!</h1>
-      <p>{{ publishedMessage }}</p>
-      <p v-if="publishedEvent.id || publishedEvent.status" class="published-meta">
-        <span v-if="publishedEvent.id">Event #{{ publishedEvent.id }}</span>
-        <span v-if="publishedEvent.status">{{ publishedEvent.status }}</span>
-      </p>
-      <div class="share-box">
-        <span>{{ publishedUrl }}</span>
-        <button type="button" @click="copyPublishedLink">Copy link</button>
-      </div>
-      <button type="button" class="primary-btn" @click="router.push(publicEventRoute)">View event</button>
-      <button type="button" class="primary-btn" @click="router.push({ name: 'dashboard' })">Go to dashboard</button>
-      <button type="button" class="primary-btn" @click="router.push({ name: 'home' })">Back to home</button>
-    </section>
-
+    <EventPublishedDialog
+      v-if="published"
+      :title="form.title"
+      :image="form.coverImage"
+      :url="publishedUrl"
+      @view="router.push(publicEventRoute)"
+      @promote="
+        router.push({
+          name: 'dashboard-event',
+          params: { eventId: publishedEvent.id || draftId },
+          query: { view: 'share' },
+        })
+      "
+      @close="
+        router.push({ name: 'dashboard-event', params: { eventId: publishedEvent.id || draftId } })
+      "
+    />
   </div>
 </template>
 
@@ -2721,7 +2944,7 @@ watch(
   --ce-p4: var(--color-border);
   --ce-greenbg: rgba(26, 122, 74, 0.18);
   --ce-acc-soft: rgba(236, 72, 153, 0.14);
-  --ce-acc-border: rgba(236,72,153,0.209);
+  --ce-acc-border: rgba(236, 72, 153, 0.209);
   --ce-pinkbg: rgba(236, 72, 153, 0.12);
   --ce-pinkbdr: rgba(236, 72, 153, 0.34);
 }
@@ -2864,7 +3087,7 @@ watch(
   gap: 4px;
   color: var(--ce-green);
   background: var(--ce-greenbg);
-  border: 1px solid rgba(26,122,74,0.110);
+  border: 1px solid rgba(26, 122, 74, 0.11);
   padding: 4px 10px;
   border-radius: 100px;
   font-size: var(--ds-size-small);
@@ -3731,7 +3954,7 @@ label span {
 
 .info-card.green {
   background: var(--ce-greenbg);
-  border-color: rgba(26,122,74,0.110);
+  border-color: rgba(26, 122, 74, 0.11);
 }
 
 .day-chip {
@@ -4160,7 +4383,7 @@ label span {
   border-radius: 999px;
   border: 0;
   background: rgba(0, 0, 0, 0.62);
-  color:var(--color-on-image);
+  color: var(--color-on-image);
   padding: 0;
   min-height: 0;
 }
@@ -4525,8 +4748,7 @@ label span {
 
 .primary-btn:hover {
   background:
-    linear-gradient(135deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015)),
-    var(--ce-ink);
+    linear-gradient(135deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015)), var(--ce-ink);
   transform: translateY(-1px);
   box-shadow: var(--shadow-subtle);
 }
@@ -4559,8 +4781,7 @@ label span {
 
 .primary-btn.publish:hover {
   background:
-    linear-gradient(135deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02)),
-    var(--ce-acc);
+    linear-gradient(135deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02)), var(--ce-acc);
 }
 
 .preview-col {
@@ -4609,90 +4830,6 @@ label span {
   font-size: var(--ds-size-body);
   font-weight: 500;
   z-index: 500;
-}
-
-.success-screen {
-  min-height: 100vh;
-  max-width: 540px;
-  margin: 0 auto;
-  padding: 4rem 2rem 6rem;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 1.5rem;
-}
-
-.success-ring {
-  width: 80px;
-  height: 80px;
-  border-radius: 50%;
-  background: var(--ce-greenbg);
-  color: var(--ce-green);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.success-ring svg {
-  width: 34px;
-}
-
-.success-screen h1 {
-  font-family: var(--ds-font-heading);
-  font-size: 2.2rem;
-  font-weight: 400;
-  line-height: 1.1;
-}
-
-.success-screen p {
-  color: var(--ce-ink3);
-  font-size: var(--ds-size-body);
-  line-height: 1.65;
-}
-
-.success-screen .published-meta {
-  display: flex;
-  gap: 8px;
-  margin: -0.75rem 0 0;
-  text-transform: capitalize;
-}
-
-.success-screen .published-meta span + span::before {
-  content: 'Â·';
-  margin-right: 8px;
-}
-
-.share-box {
-  width: 100%;
-  background: var(--ce-p3);
-  border: 1px solid var(--ce-p4);
-  border-radius: var(--ds-radius-control);
-  padding: 12px 14px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.share-box span {
-  flex: 1;
-  font-size: var(--ds-size-body);
-  color: var(--ce-ink3);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.share-box button {
-  background: var(--ce-ink);
-  color: var(--ce-paper);
-  border: 0;
-  border-radius: 6px;
-  padding: 7px 14px;
-  font-size: var(--ds-size-small);
-  text-transform: none;
-  letter-spacing: 0;
-  min-height: 0;
 }
 
 .datetime-picker-modal-overlay {
@@ -4820,100 +4957,301 @@ label span {
     white-space: normal;
   }
 
-  .nav-actions .primary-btn { min-width: 0; width: 100%; }
+  .nav-actions .primary-btn {
+    min-width: 0;
+    width: 100%;
+  }
 }
 /* Shared product roles across Basics, Details, Tickets and Attendees. */
-.create-event-page { font-size: var(--ds-size-body); line-height: 1.6; }
-.create-event-page :deep(svg) { stroke-width: 1.5; flex-shrink: 0; }
-.create-event-page :is(button, input, select, textarea) { font-family: var(--ds-font-body); }
+.create-event-page {
+  font-size: var(--ds-size-body);
+  line-height: 1.6;
+}
+.create-event-page :deep(svg) {
+  stroke-width: 1.5;
+  flex-shrink: 0;
+}
+.create-event-page :is(button, input, select, textarea) {
+  font-family: var(--ds-font-body);
+}
 .create-event-page :is(button, input, select, textarea):focus-visible {
   outline: 1px solid var(--ce-acc);
   outline-offset: 2px;
 }
-.field-input, :deep(.datetime-input) { border-color: var(--ce-ink5); border-radius: var(--ds-radius-control); }
-.field-input-xl { font: 400 var(--ds-size-body)/1.6 var(--ds-font-body); }
-label, .field-top label, :deep(.input-label) { font-size: var(--ds-size-label); font-weight: 600; }
-.screen-head h1 em { font-style: normal; }
-.ce-columns > *, .two-col > * { min-width: 0; }
-.ce-header { height: auto; min-height: 76px; padding-inline: 7.5%; }
-.ce-logo img { height: 48px; }
-.ce-step { min-height: 36px; }
-.ce-step-number { width: 20px; height: 20px; }
-.ce-step.future { opacity: 1; }
-.primary-btn { background: var(--ce-acc); color: var(--ds-color-on-brand); border-radius: var(--ds-radius-control); }
-.primary-btn:hover:not(:disabled) { background: var(--ds-color-brand-hover); }
+.field-input,
+:deep(.datetime-input) {
+  border-color: var(--ce-ink5);
+  border-radius: var(--ds-radius-control);
+}
+.field-input-xl {
+  font: 400 var(--ds-size-body) / 1.6 var(--ds-font-body);
+}
+label,
+.field-top label,
+:deep(.input-label) {
+  font-size: var(--ds-size-label);
+  font-weight: 600;
+}
+.screen-head h1 em {
+  font-style: normal;
+}
+.ce-columns > *,
+.two-col > * {
+  min-width: 0;
+}
+.ce-header {
+  height: auto;
+  min-height: 76px;
+  padding-inline: 7.5%;
+}
+.ce-logo img {
+  height: 48px;
+}
+.ce-step {
+  min-height: 36px;
+}
+.ce-step-number {
+  width: 20px;
+  height: 20px;
+}
+.ce-step.future {
+  opacity: 1;
+}
+.primary-btn {
+  background: var(--ce-acc);
+  color: var(--ds-color-on-brand);
+  border-radius: var(--ds-radius-control);
+}
+.primary-btn:hover:not(:disabled) {
+  background: var(--ds-color-brand-hover);
+}
 @media (max-width: 1024px) {
-  .ce-wrap { width: 80%; }
-  .ce-header { padding: var(--ds-space-12) 10%; grid-template-columns: auto auto 1fr; gap: var(--ds-space-12); overflow: visible; }
-  .ce-progress { grid-row: 2; grid-column: 1 / -1; width: 100%; justify-content: space-between; }
-  .ce-header-actions { grid-column: 3; grid-row: 1; }
+  .ce-wrap {
+    width: 80%;
+  }
+  .ce-header {
+    padding: var(--ds-space-12) 10%;
+    grid-template-columns: auto auto 1fr;
+    gap: var(--ds-space-12);
+    overflow: visible;
+  }
+  .ce-progress {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    width: 100%;
+    justify-content: space-between;
+  }
+  .ce-header-actions {
+    grid-column: 3;
+    grid-row: 1;
+  }
 }
 @media (max-width: 640px) {
-  .ce-card, .info-card, .tip-card { padding: var(--ds-rhythm-card-padding-mobile); }
-  .ce-card.compact { padding: var(--ds-space-20); }
-  .ce-header { column-gap: var(--ds-space-8); }
-  .ce-logo img { width: 80px; height: auto; }
-  .ce-header-back, .theme-btn { width: 32px; height: 32px; }
-  .ce-header-actions { flex-wrap: wrap; }
-  .ghost-btn { padding-inline: var(--ds-space-8); }
+  .ce-card,
+  .info-card,
+  .tip-card {
+    padding: var(--ds-rhythm-card-padding-mobile);
+  }
+  .ce-card.compact {
+    padding: var(--ds-space-20);
+  }
+  .ce-header {
+    column-gap: var(--ds-space-8);
+  }
+  .ce-logo img {
+    width: 80px;
+    height: auto;
+  }
+  .ce-header-back,
+  .theme-btn {
+    width: 32px;
+    height: 32px;
+  }
+  .ce-header-actions {
+    flex-wrap: wrap;
+  }
+  .ghost-btn {
+    padding-inline: var(--ds-space-8);
+  }
 }
 </style>
 
-
-
 <style scoped>
-.create-event-page.ce-embedded { min-height: 0; background: transparent; }
-.create-event-page.ce-embedded .ce-wrap { width: 100%; max-width: none; margin: 0; padding: 0; }
-.ce-embedded .ce-columns { display: block; }
-.ce-embedded .ce-form { width: 100%; min-width: 0; }
-.ce-embedded .screen + .screen { margin-top: 24px; }
-.ce-embedded .nav-actions { justify-content: flex-end; gap: 16px; }
-.ce-embedded .ce-card { max-width: 100%; }
-.ce-embedded .ticket-card { display: flex; flex-direction: column; gap: 20px; }
-.ce-embedded .ticket-card .two-col > .field { margin-bottom: 0; }
-.ce-embedded .ticket-card-head { flex-wrap: wrap; row-gap: 8px; margin-bottom: 0; }
-.ce-embedded .ticket-card-head > span:not(.color-dot) { flex: 1 1 100%; order: 1; color: var(--ce-ink3); font-size: var(--ds-size-small); }
-.ce-embedded .ticket-card-head .icon-btn { margin-left: auto; }
-.ce-embedded .quick-chip.custom { white-space: nowrap; }
-.ce-embedded .ticket-mode-card > svg { height: 20px; }
-.ce-embedded label > span { margin-left: 4px; }
-
+.create-event-page.ce-embedded {
+  min-height: 0;
+  background: transparent;
+}
+.create-event-page.ce-embedded .ce-wrap {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+.ce-embedded .ce-columns {
+  display: block;
+}
+.ce-embedded .ce-form {
+  width: 100%;
+  min-width: 0;
+}
+.ce-embedded .screen + .screen {
+  margin-top: 24px;
+}
+.ce-embedded .nav-actions {
+  justify-content: flex-end;
+  gap: 16px;
+}
+.ce-embedded .ce-card {
+  max-width: 100%;
+}
+.ce-embedded .ticket-card {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.ce-embedded .ticket-card .two-col > .field {
+  margin-bottom: 0;
+}
+.ce-embedded .ticket-card-head {
+  flex-wrap: wrap;
+  row-gap: 8px;
+  margin-bottom: 0;
+}
+.ce-embedded .ticket-card-head > span:not(.color-dot) {
+  flex: 1 1 100%;
+  order: 1;
+  color: var(--ce-ink3);
+  font-size: var(--ds-size-small);
+}
+.ce-embedded .ticket-card-head .icon-btn {
+  margin-left: auto;
+}
+.ce-embedded .quick-chip.custom {
+  white-space: nowrap;
+}
+.ce-embedded .ticket-mode-card > svg {
+  height: 20px;
+}
+.ce-embedded label > span {
+  margin-left: 4px;
+}
 </style>
 
 <style scoped>
-.recurrence-frequency { margin-bottom: 20px; }
-.recurrence-timing-help { margin-bottom: 16px; }
-.recurrence-options .recurrence-choice-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.recurrence-options .recurrence-end-fields > .field { margin-bottom: 0; }
-.recurrence-options .recurrence-choice { align-items: flex-start; justify-content: flex-start; }
-.recurrence-options .day-chip:disabled { cursor: default; }
+.recurrence-frequency {
+  margin-bottom: 20px;
+}
+.recurrence-timing-help {
+  margin-bottom: 16px;
+}
+.recurrence-options .recurrence-choice-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.recurrence-options .recurrence-end-fields > .field {
+  margin-bottom: 0;
+}
+.recurrence-options .recurrence-choice {
+  align-items: flex-start;
+  justify-content: flex-start;
+}
+.recurrence-options .day-chip:disabled {
+  cursor: default;
+}
 @media (max-width: 600px) {
-  .recurrence-options .recurrence-choice-list { grid-template-columns: 1fr; }
+  .recurrence-options .recurrence-choice-list {
+    grid-template-columns: 1fr;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .recurrence-options .reveal-step { animation: none; }
+  .recurrence-options .reveal-step {
+    animation: none;
+  }
 }
 </style>
 
 <style scoped>
-.recurring-range-fields { display: grid; gap: var(--ds-space-16); }
-.recurring-range-fields .field { margin-bottom: 0; }
-.recurring-range .repeat-frequency-pill { border: 1px solid var(--ds-color-border-control); border-radius: var(--ds-radius-control); background: var(--ds-color-surface); color: var(--ds-color-text); }
-.recurring-range .repeat-frequency-pill.selected { border-color: var(--ds-color-selection-border); background: var(--ds-color-selection-soft); color: var(--ds-color-text); }
-.recurring-range .repeat-frequency-pill:hover { border-color: var(--ds-color-selection-border); background: var(--ds-color-surface-subtle); color: var(--ds-color-text); }
-.recurring-range.recurrence-options { border: 0; padding: 0; box-shadow: none; }
-.recurring-range .recurrence-schedule-preview { border: 1px solid var(--ds-color-border-card); border-radius: var(--ds-radius-card); background: var(--ds-color-surface-subtle); padding: var(--ds-space-16); }
-.recurring-range .next-occurrences li { border-color: var(--ds-color-border-control); border-radius: var(--ds-radius-control); background: var(--ds-color-surface); }
+.recurring-range-fields {
+  display: grid;
+  gap: var(--ds-space-16);
+}
+.recurring-range-fields .field {
+  margin-bottom: 0;
+}
+.recurring-range .repeat-frequency-pill {
+  border: 1px solid var(--ds-color-border-control);
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-color-surface);
+  color: var(--ds-color-text);
+}
+.recurring-range .repeat-frequency-pill.selected {
+  border-color: var(--ds-color-selection-border);
+  background: var(--ds-color-selection-soft);
+  color: var(--ds-color-text);
+}
+.recurring-range .repeat-frequency-pill:hover {
+  border-color: var(--ds-color-selection-border);
+  background: var(--ds-color-surface-subtle);
+  color: var(--ds-color-text);
+}
+.recurring-range.recurrence-options {
+  border: 0;
+  padding: 0;
+  box-shadow: none;
+}
+.recurring-range .recurrence-schedule-preview {
+  border: 1px solid var(--ds-color-border-card);
+  border-radius: var(--ds-radius-card);
+  background: var(--ds-color-surface-subtle);
+  padding: var(--ds-space-16);
+}
+.recurring-range .next-occurrences li {
+  border-color: var(--ds-color-border-control);
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-color-surface);
+}
 </style>
 
 <style scoped>
-.recurring-range .day-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(52px, 1fr)); gap: var(--ds-space-8); width: 100%; }
-.recurring-range .day-chip { min-width: 0; min-height: 44px; border: 1px solid var(--ds-color-border-control); border-radius: var(--ds-radius-control); background: var(--ds-color-surface); color: var(--ds-color-text); padding: 8px; font: inherit; }
-.recurring-range .day-chip.selected { border-color: var(--ds-color-selection-border); background: var(--ds-color-selection-soft); color: var(--ds-color-text); box-shadow: none; }
-.recurring-range .day-chip:disabled { opacity: 1; color: var(--ds-color-text); cursor: default; }
-.recurring-range .day-chip:hover { border-color: var(--ds-color-selection-border); background: var(--ds-color-surface-subtle); color: var(--ds-color-text); transform: none; box-shadow: none; }
+.recurring-range .day-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(52px, 1fr));
+  gap: var(--ds-space-8);
+  width: 100%;
+}
+.recurring-range .day-chip {
+  min-width: 0;
+  min-height: 44px;
+  border: 1px solid var(--ds-color-border-control);
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-color-surface);
+  color: var(--ds-color-text);
+  padding: 8px;
+  font: inherit;
+}
+.recurring-range .day-chip.selected {
+  border-color: var(--ds-color-selection-border);
+  background: var(--ds-color-selection-soft);
+  color: var(--ds-color-text);
+  box-shadow: none;
+}
+.recurring-range .day-chip:disabled {
+  opacity: 1;
+  color: var(--ds-color-text);
+  cursor: default;
+}
+.recurring-range .day-chip:hover {
+  border-color: var(--ds-color-selection-border);
+  background: var(--ds-color-surface-subtle);
+  color: var(--ds-color-text);
+  transform: none;
+  box-shadow: none;
+}
 </style>
 
 <style scoped>
-.event-type-options { margin-bottom: var(--ds-space-32); }
+.event-type-options {
+  margin-bottom: var(--ds-space-32);
+}
 </style>

@@ -1,7 +1,6 @@
 <script setup>
-import { pngIconUrl } from '@/constants/pngIcons'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { MinusIcon, PlusIcon, ArrowLeftIcon } from '@/components/icons/pngIcons'
+import { MinusIcon, PlusIcon } from '@/components/icons/pngIcons'
 import EventPublicControls from '@/components/EventPublicControls.vue'
 import { profileDate } from '@/utils/eventProfile'
 const props = defineProps({
@@ -108,9 +107,7 @@ function editSelection() {
   >
     <div class="ep-picker-shell rh26-picker-shell">
       <header ref="header" class="ep-picker-top rh27-simple-top">
-        <button type="button" class="rh27-back" @click="emit('close')">
-          <ArrowLeftIcon /> Back to event
-        </button>
+        <button type="button" class="rh27-back" @click="emit('close')">Back to event</button>
         <div class="rh28-ticket-identity">
           <strong>{{ profile.title }}</strong
           ><span
@@ -225,7 +222,7 @@ function editSelection() {
             :disabled="!count || !profile.canBuy"
             @click="review"
           >
-            Continue <span aria-hidden="true"><svg width="1em" height="1em" viewBox="0 0 24 24" aria-hidden="true" focusable="false" style="vertical-align: middle"><image :href="pngIconUrl('next')" width="24" height="24" /></svg></span>
+            Continue <span aria-hidden="true"></span>
           </button>
         </aside>
       </div>

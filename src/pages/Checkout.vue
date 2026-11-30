@@ -2,11 +2,9 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import EventPublicControls from '@/components/EventPublicControls.vue'
-import { ArrowLeftIcon } from '@/components/icons/pngIcons'
+
 import { useAuthStore } from '@/stores/auth'
 import { useSlug } from '@/composables/useSlug'
-import { getStaticEvent, quoteStaticTickets } from '@/services/staticEventCatalog'
-import { isStaticPreview } from '@/services/staticPreviewMode'
 import { useCartStore } from '@/stores/cart'
 import { getVisitorId } from '@/services/eventViewService'
 import {
@@ -47,12 +45,6 @@ const checkoutItems = computed(() =>
     ticket_type_id: Number(item.ticketId),
     quantity: Number(item.quantity),
   })),
-)
-const staticCheckout = computed(
-  () =>
-    isStaticPreview() ||
-    (selectedItems.value.length > 0 &&
-      selectedItems.value.some((item) => item.demo === true || Boolean(getStaticEvent(item.eventId)))),
 )
 const freeEvent = ref(null),
   registrationQuantity = ref(1),
@@ -217,16 +209,7 @@ const loadQuote = async () => {
   error.value = ''
   quote.value = null
   try {
-    if (staticCheckout.value) {
-      if (isStaticPreview()) {
-        const ids = [...new Set(selectedItems.value.map((item) => Number(item.eventId)))]
-        const events = await Promise.all(ids.map((id) => eventService.getEventById(id)))
-        const byId = new Map(events.map((response) => [response.data.id, response.data]))
-        quote.value = quoteStaticTickets(selectedItems.value, (id) => byId.get(Number(id)))
-      } else quote.value = quoteStaticTickets(selectedItems.value)
-    } else {
-      quote.value = await quoteCheckout(checkoutItems.value)
-    }
+    quote.value = await quoteCheckout(checkoutItems.value)
   } catch (err) {
     error.value =
       err?.response?.data?.message ||
@@ -349,10 +332,6 @@ const checkPayment = async () => {
   }
 }
 const pay = async () => {
-  if (isStaticPreview()) {
-    error.value = 'You can explore checkout here. Payments and registrations need a connected account.'
-    return
-  }
   if (
     submitting.value ||
     confirming.value ||
@@ -413,10 +392,6 @@ const pay = async () => {
     } finally {
       submitting.value = false
     }
-    return
-  }
-  if (staticCheckout.value) {
-    error.value = 'Online payment isn’t available for this event yet. Please contact the organiser.'
     return
   }
   submitting.value = true
@@ -540,7 +515,7 @@ onMounted(async () => {
     return
   }
   loadQuote()
-  if (!staticCheckout.value && !freeRegistration.value) loadPaystack().catch(() => {})
+  if (!freeRegistration.value) loadPaystack().catch(() => {})
 })
 onBeforeUnmount(() => {
   disposed = true
@@ -552,7 +527,7 @@ onBeforeUnmount(() => {
     <header class="ep-checkout-header">
       <div class="ep-container ep-checkout-header-inner">
         <button type="button" class="ep-checkout-back" @click="backToTickets">
-          <ArrowLeftIcon /> Back to tickets
+          Back to tickets
         </button>
         <div v-if="selectedEvent" class="ep-checkout-identity">
           <strong>{{ selectedEvent.eventTitle }}</strong
@@ -651,9 +626,6 @@ onBeforeUnmount(() => {
                       : 'Pay securely'
             }}
           </button>
-          <p v-if="staticCheckout" class="ep-payment-availability">
-            Online payment isn’t available for this event yet.
-          </p>
           <p v-if="confirming" aria-live="polite">
             Checking payment… This page will update when it’s confirmed.
           </p>
@@ -661,7 +633,8 @@ onBeforeUnmount(() => {
             v-if="orderId && !submitting"
             class="ep-secondary"
             type="button"
-            :disabled="verifying" :aria-busy="verifying"
+            :disabled="verifying"
+            :aria-busy="verifying"
             @click="checkPayment"
           >
             Check payment

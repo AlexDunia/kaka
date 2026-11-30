@@ -1,7 +1,21 @@
 <script setup>
 import FeedbackToast from '@/components/FeedbackToast.vue'
-import { HeartIcon, ShareIcon, ChevronLeftIcon, EyeIcon, Squares2X2Icon, PencilSquareIcon, CalendarDaysIcon, MapPinIcon, GlobeAltIcon, ChevronRightIcon, XMarkIcon, SparklesIcon, TicketIcon, CheckIcon, InformationCircleIcon } from '@heroicons/vue/24/outline'
-import { pngIconUrl } from '@/constants/pngIcons'
+import {
+  HeartIcon,
+  ShareIcon,
+  ChevronLeftIcon,
+  Squares2X2Icon,
+  CalendarDaysIcon,
+  MapPinIcon,
+  GlobeAltIcon,
+  ChevronRightIcon,
+  XMarkIcon,
+  SparklesIcon,
+  TicketIcon,
+  CheckIcon,
+  InformationCircleIcon,
+} from '@/components/icons/pngIcons'
+
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRoute, useRouter } from 'vue-router'
@@ -14,10 +28,8 @@ import EventCover from '@/components/EventCover.vue'
 import EventSharing from '@/components/EventSharing.vue'
 import EventPublicControls from '@/components/EventPublicControls.vue'
 import { eventProfileNavigation } from '@/utils/eventProfileNavigation'
-import { staticEvents, getStaticEvent } from '@/services/staticEventCatalog'
 import { trackEventView } from '@/services/eventViewService'
 import eventService from '@/services/eventService'
-import { isStaticPreview } from '@/services/staticPreviewMode'
 import { initials, normalizeEventProfile, profileDate, safePublicUrl } from '@/utils/eventProfile'
 
 const route = useRoute(),
@@ -48,23 +60,35 @@ const selectedRelated = ref(null),
   relatedDialog = ref(null)
 const relatedEvents = ref([]),
   following = ref([])
-const preview = computed(() => isStaticPreview() || Boolean(getStaticEvent(route.params.id)))
 const ticketPickerOpen = computed(
   () => route.query.tickets === '1' || typeof route.query.ticket === 'string',
 )
-const mobileLayoutQuery = window.matchMedia('(max-width: 768px), (max-width: 1000px) and (hover: none) and (pointer: coarse)')
+const mobileLayoutQuery = window.matchMedia(
+  '(max-width: 768px), (max-width: 1000px) and (hover: none) and (pointer: coarse)',
+)
 const mobileLayout = ref(mobileLayoutQuery.matches)
-function syncMobileLayout() { mobileLayout.value = mobileLayoutQuery.matches }
+function syncMobileLayout() {
+  mobileLayout.value = mobileLayoutQuery.matches
+}
 const attendeeView = ref(false)
 const canEdit = computed(
   () =>
-    authStore.isAuthenticated && authStore.user?.id != null && currentEvent.value?.created_by != null &&
+    authStore.isAuthenticated &&
+    authStore.user?.id != null &&
+    currentEvent.value?.created_by != null &&
     Number(currentEvent.value.created_by) === Number(authStore.user.id),
 )
 const showOwnerActions = computed(() => canEdit.value && !attendeeView.value)
-watch(() => [route.params.id, authStore.user?.id], () => { attendeeView.value = false })
+watch(
+  () => [route.params.id, authStore.user?.id],
+  () => {
+    attendeeView.value = false
+  },
+)
 const sections = computed(() => [
-  ...(paragraphs.value.length || profile.value.highlights.length ? [{ id: 'about', label: 'About' }] : []),
+  ...(paragraphs.value.length || profile.value.highlights.length
+    ? [{ id: 'about', label: 'About' }]
+    : []),
   { id: 'details', label: 'Details' },
   ...(profile.value.guests.length ? [{ id: 'guests', label: 'Guests' }] : []),
   ...(profile.value.schedule.length ? [{ id: 'schedule', label: 'Schedule' }] : []),
@@ -104,9 +128,14 @@ const purchaseLabel = computed(() =>
         ? 'View all tickets available'
         : 'Tickets unavailable',
 )
-const hasHeroSignal = computed(() => Boolean(
-  profile.value.salesEnded || profile.value.captionTitle || profile.value.captionDescription || profile.value.summary,
-))
+const hasHeroSignal = computed(() =>
+  Boolean(
+    profile.value.salesEnded ||
+      profile.value.captionTitle ||
+      profile.value.captionDescription ||
+      profile.value.summary,
+  ),
+)
 const galleryImage = computed(() => profile.value.images[galleryIndex.value])
 const shareUrl = computed(
   () =>
@@ -155,7 +184,7 @@ function openTickets() {
 }
 function updateScroll() {
   scrollFrame = 0
-  if (mobileLayout.value) {
+  if (mobileLayout.value && canEdit.value) {
     headerCollapsed.value = false
     document.body.classList.remove('rh30-scrolled')
     return
@@ -214,14 +243,13 @@ function goToSection(id) {
 }
 async function toggleSaved() {
   if (saving.value) return
-  if (!authStore.isAuthenticated && !preview.value) {
+  if (!authStore.isAuthenticated) {
     notify('Log in to save this event.')
     return
   }
   saving.value = true
   try {
-    if (preview.value) saved.value = !saved.value
-    else {
+    {
       const result = await eventStore.toggleLike(profile.value.id)
       saved.value = Boolean(result.liked ?? result.is_liked)
     }
@@ -244,24 +272,8 @@ async function openGuest(guest) {
 function followKey(name) {
   return `${profile.value.id}:${name}`
 }
-function toggleFollow(name) {
-  if (!preview.value) {
-    notify('Following guests is not available yet.')
-    return
-  }
-  const key = followKey(name),
-    exists = following.value.includes(key)
-  following.value = exists
-    ? following.value.filter((item) => item !== key)
-    : [...following.value, key]
-  try {
-    localStorage.setItem('rushhour-profile-follows', JSON.stringify(following.value))
-  } catch {
-    /* Browser storage may be disabled. */
-  }
-  notify(
-    exists ? 'Removed from your follows on this device.' : 'Added to your follows on this device.',
-  )
+function toggleFollow() {
+  notify('Following guests is not available yet.')
 }
 async function openRelated(event) {
   selectedRelated.value = event
@@ -321,27 +333,20 @@ async function loadEvent() {
       price: profile.value.price,
       url: shareUrl.value,
     })
-    if (!route.params.slug && !preview.value)
+    if (!route.params.slug)
       await router.replace({
         name: 'event-details',
         params: { id: data.id, slug: data.slug || generateSlug(data.title) },
         query: route.query,
       })
-    if (!preview.value && lastTrackedId !== data.id) {
+    if (lastTrackedId !== data.id) {
       lastTrackedId = data.id
       void trackEventView(data.id, {
         sourceCode: typeof route.query.src === 'string' ? route.query.src : null,
       }).catch(() => {})
     }
-    relatedEvents.value = [
-      ...profile.value.related,
-      ...(preview.value ? staticEvents : []).filter(
-        (event) =>
-          Number(event.id) !== Number(data.id) &&
-          !profile.value.related.some((item) => Number(item.id) === Number(event.id)),
-      ),
-    ]
-    if (authStore.isAuthenticated && !preview.value)
+    relatedEvents.value = profile.value.related
+    if (authStore.isAuthenticated)
       void eventStore
         .checkLiked(data.id)
         .then((result) => {
@@ -360,21 +365,13 @@ async function loadEvent() {
     }
   }
 }
-watch(() => [route.params.id, preview.value], loadEvent)
+watch(() => route.params.id, loadEvent)
 watch(ticketPickerOpen, (open) => {
   if (open && !loading.value) openTickets()
   if (!open) nextTick(updateScroll)
   if (currentEvent.value) updatePageTitle(currentEvent.value.title)
 })
 onMounted(() => {
-  try {
-    const stored = preview.value
-      ? JSON.parse(localStorage.getItem('rushhour-profile-follows') || '[]')
-      : []
-    following.value = Array.isArray(stored) ? stored : []
-  } catch {
-    following.value = []
-  }
   mobileLayoutQuery.addEventListener('change', syncMobileLayout)
   window.addEventListener('scroll', scheduleScroll, { passive: true })
   window.addEventListener('resize', scheduleScroll)
@@ -400,7 +397,7 @@ onBeforeUnmount(() => {
   <div
     data-route="event-page"
     class="event-profile rh24-event"
-    :class="{ 'is-header-collapsed': headerCollapsed }"
+    :class="{ 'is-header-collapsed': headerCollapsed, 'ep-owner-mobile-view': canEdit }"
   >
     <div v-if="loading" class="ep-container ep-loading"><PageSkeleton variant="detail" /></div>
     <section v-else-if="error" class="ep-container ep-error" role="alert">
@@ -417,11 +414,21 @@ onBeforeUnmount(() => {
           <div class="ep-system-hero-cover">
             <EventCover :src="profile.cover" :alt="profile.title" />
             <div class="ep-mobile-hero-actions" role="group" aria-label="Event actions">
-              <button type="button" class="ep-cover-control" aria-label="Back to events" @click="backToEvents">
+              <button
+                type="button"
+                class="ep-cover-control"
+                aria-label="Back to events"
+                @click="backToEvents"
+              >
                 <ChevronLeftIcon aria-hidden="true" />
               </button>
               <div class="ep-mobile-hero-actions-end">
-                <button type="button" class="ep-cover-control" aria-label="Share event" @click="sharing?.openShare()">
+                <button
+                  type="button"
+                  class="ep-cover-control"
+                  aria-label="Share event"
+                  @click="sharing?.openShare()"
+                >
                   <ShareIcon aria-hidden="true" />
                 </button>
                 <button
@@ -438,7 +445,11 @@ onBeforeUnmount(() => {
                 </button>
               </div>
             </div>
-            <div id="ep-mobile-owner-tools" class="ep-mobile-owner-tools" :class="{ 'ep-mobile-owner-tools--owner': canEdit }"></div>
+            <div
+              id="ep-mobile-owner-tools"
+              class="ep-mobile-owner-tools"
+              :class="{ 'ep-mobile-owner-tools--owner': canEdit }"
+            ></div>
           </div>
           <div class="ep-system-hero-copy">
             <span class="ep-eyebrow">{{ profile.category }}</span>
@@ -467,66 +478,78 @@ onBeforeUnmount(() => {
             </div>
           </div>
         </section>
-        <Teleport defer to="#ep-mobile-owner-tools" :disabled="!mobileLayout">
-        <div class="ep-action-strip rh24-action-strip" :class="{ 'ep-action-strip--empty-mobile': !hasHeroSignal && !canEdit }">
-          <div v-if="hasHeroSignal" class="ep-signal rh24-signal">
-            <span class="ep-signal-icon rh24-signal-icon"><SparklesIcon /></span>
-            <div>
-              <strong v-if="profile.salesEnded || profile.captionTitle">{{
-                profile.salesEnded
-                  ? 'Ticket sales have ended'
-                  : profile.captionTitle
-              }}</strong
-              ><span v-if="profile.captionDescription || profile.summary">{{ profile.captionDescription || profile.summary }}</span>
+        <Teleport defer to="#ep-mobile-owner-tools" :disabled="!mobileLayout || !canEdit">
+          <div
+            class="ep-action-strip rh24-action-strip"
+            :class="{ 'ep-action-strip--empty-mobile': !hasHeroSignal && !canEdit }"
+          >
+            <div v-if="hasHeroSignal" class="ep-signal rh24-signal">
+              <span class="ep-signal-icon rh24-signal-icon"><SparklesIcon /></span>
+              <div>
+                <strong v-if="profile.salesEnded || profile.captionTitle">{{
+                  profile.salesEnded ? 'Ticket sales have ended' : profile.captionTitle
+                }}</strong
+                ><span v-if="profile.captionDescription || profile.summary">{{
+                  profile.captionDescription || profile.summary
+                }}</span>
+              </div>
+            </div>
+            <div class="ep-inline-actions rh24-inline-actions">
+              <button
+                v-if="canEdit"
+                type="button"
+                class="ep-secondary"
+                :aria-pressed="attendeeView"
+                @click="attendeeView = !attendeeView"
+              >
+                {{ attendeeView ? 'Return to organiser view' : 'Preview attendee view' }}
+              </button>
+              <RouterLink
+                v-if="showOwnerActions"
+                class="ep-secondary"
+                :to="{ name: 'dashboard-event', params: { eventId: profile.id } }"
+                ><Squares2X2Icon aria-hidden="true" />Visit dashboard</RouterLink
+              >
+              <button
+                v-if="showOwnerActions"
+                type="button"
+                class="ep-secondary"
+                @click="
+                  router.push({
+                    name: 'EditEvent',
+                    params: { id: profile.id },
+                    query: { returnTo: 'event' },
+                  })
+                "
+              >
+                Edit event</button
+              ><button
+                type="button"
+                class="ep-secondary rh24-quiet-button ep-desktop-hero-action"
+                :aria-pressed="saved"
+                :disabled="saving"
+                :aria-busy="saving"
+                @click="toggleSaved"
+              >
+                <span v-if="saving" class="rh-spinner" aria-hidden="true" />
+                {{ saved ? 'Saved' : 'Save event' }}</button
+              ><button
+                type="button"
+                class="ep-secondary rh24-quiet-button ep-desktop-hero-action"
+                @click="sharing.openShare()"
+              >
+                Share
+              </button>
+              <EventSharing
+                ref="sharing"
+                :event-id="profile.id"
+                :title="profile.title"
+                :cover="profile.cover"
+                :url="shareUrl"
+                :owner="showOwnerActions"
+              />
             </div>
           </div>
-          <div class="ep-inline-actions rh24-inline-actions">
-            <button v-if="canEdit" type="button" class="ep-secondary" :aria-pressed="attendeeView" @click="attendeeView = !attendeeView">
-              <EyeIcon aria-hidden="true" />{{ attendeeView ? 'Return to organiser view' : 'Preview attendee view' }}
-            </button>
-            <RouterLink v-if="showOwnerActions" class="ep-secondary" :to="{ name: 'dashboard-event', params: { eventId: profile.id } }"><Squares2X2Icon aria-hidden="true" />Visit dashboard</RouterLink>
-            <button
-              v-if="showOwnerActions"
-              type="button"
-              class="ep-secondary"
-              @click="
-                router.push({
-                  name: 'EditEvent',
-                  params: { id: profile.id },
-                  query: { returnTo: 'event' },
-                })
-              "
-            >
-              <PencilSquareIcon aria-hidden="true" />Edit event</button
-            ><button
-              type="button"
-              class="ep-secondary rh24-quiet-button ep-desktop-hero-action"
-              :aria-pressed="saved"
-              :disabled="saving"
-                  :aria-busy="saving"
-              @click="toggleSaved"
-            >
-              <span v-if="saving" class="rh-spinner" aria-hidden="true" />
-                  <HeartIcon v-else :class="{ 'ep-heart-saved': saved }" />{{
-                saved ? 'Saved' : 'Save event'
-              }}</button
-            ><button
-              type="button"
-              class="ep-secondary rh24-quiet-button ep-desktop-hero-action"
-              @click="sharing.openShare()"
-            >
-              <ShareIcon />Share
-            </button>
-            <EventSharing
-              ref="sharing"
-              :event-id="profile.id"
-              :title="profile.title"
-              :cover="profile.cover"
-              :url="shareUrl"
-              :owner="showOwnerActions"
-            />
-          </div>
-        </div>
         </Teleport>
       </div>
       <div ref="navAnchor" class="ep-nav-anchor"></div>
@@ -565,7 +588,11 @@ onBeforeUnmount(() => {
       </div>
       <div class="ep-container ep-layout rh24-layout">
         <div class="ep-main rh24-primary">
-          <section v-if="paragraphs.length || profile.highlights.length" id="ep-about" class="ep-chapter rh24-chapter rh24-about">
+          <section
+            v-if="paragraphs.length || profile.highlights.length"
+            id="ep-about"
+            class="ep-chapter rh24-chapter rh24-about"
+          >
             <h2>About this event</h2>
             <div v-if="paragraphs.length" class="ep-description rh25-description">
               <p v-for="(paragraph, index) in paragraphs" :key="index">{{ paragraph }}</p>
@@ -614,7 +641,8 @@ onBeforeUnmount(() => {
             </div>
             <div v-if="profile.extras.length" class="ep-extra-details rh25-extras">
               <div v-for="detail in profile.extras" :key="detail.label">
-                <InformationCircleIcon class="ep-extra-icon" aria-hidden="true" /><h3>{{ detail.label }}</h3>
+                <InformationCircleIcon class="ep-extra-icon" aria-hidden="true" />
+                <h3>{{ detail.label }}</h3>
                 <p>{{ detail.value }}</p>
               </div>
             </div>
@@ -643,8 +671,8 @@ onBeforeUnmount(() => {
                 ><span class="ep-person-meta rh24-person-meta"
                   ><small v-if="guest.role" class="rh24-role">{{ guest.role }}</small
                   ><strong>{{ guest.name }}</strong
-                  ><span>View profile</span
-                ></span>
+                  ><span>View profile</span></span
+                >
               </button>
             </div>
           </section>
@@ -703,7 +731,15 @@ onBeforeUnmount(() => {
             class="ep-organiser rh24-organizer"
             aria-labelledby="ep-organiser-title"
           >
-            <span class="ep-organiser-avatar rh24-organizer-badge"><span>{{ initials(profile.organiser.name) }}</span><img v-if="profile.organiser.image" :src="profile.organiser.image" :alt="profile.organiser.name" loading="lazy" @error="$event.target.hidden = true" /></span>
+            <span class="ep-organiser-avatar rh24-organizer-badge"
+              ><span>{{ initials(profile.organiser.name) }}</span
+              ><img
+                v-if="profile.organiser.image"
+                :src="profile.organiser.image"
+                :alt="profile.organiser.name"
+                loading="lazy"
+                @error="$event.target.hidden = true"
+            /></span>
             <div>
               <span class="ep-small">Presented by</span>
               <h2 id="ep-organiser-title">{{ profile.organiser.name }}</h2>
@@ -772,7 +808,7 @@ onBeforeUnmount(() => {
               :disabled="!profile.canBuy && !profile.canRegister"
               @click="openTickets"
             >
-              {{ purchaseLabel }} <span v-if="profile.canBuy" aria-hidden="true"><svg width="1em" height="1em" viewBox="0 0 24 24" aria-hidden="true" focusable="false" style="vertical-align: middle"><image :href="pngIconUrl('next')" width="24" height="24" /></svg></span>
+              {{ purchaseLabel }} <span v-if="profile.canBuy" aria-hidden="true"></span>
             </button>
           </div>
           <p class="ep-ticket-help">
@@ -780,7 +816,11 @@ onBeforeUnmount(() => {
           </p>
         </aside>
       </div>
-      <section v-if="relatedEvents.length" class="ep-container ep-related rh24-related" aria-labelledby="ep-more-events">
+      <section
+        v-if="relatedEvents.length"
+        class="ep-container ep-related rh24-related"
+        aria-labelledby="ep-more-events"
+      >
         <div class="ep-section-heading rh24-section-heading">
           <h2 id="ep-more-events">More events</h2>
           <p>Find more events from this community.</p>
@@ -799,7 +839,7 @@ onBeforeUnmount(() => {
               :alt="related.title"
               loading="lazy"
             />
-            <div class="ep-card-art" v-else><TicketIcon /></div>
+            <div class="ep-card-art" v-else></div>
             <div class="ep-card-copy rh24-card-details">
               <small>{{
                 profileDate(
@@ -820,7 +860,6 @@ onBeforeUnmount(() => {
             </div>
           </button>
         </div>
-
       </section>
       <div class="ep-mobile-buy rh24-mobile-buy">
         <div>
@@ -890,9 +929,11 @@ onBeforeUnmount(() => {
                 @click="openRelated(guestEvent)"
                 class="ep-guest-event"
               >
-                {{ guestEvent.title || guestEvent.name }}<ChevronRightIcon /></button
-            ></template></div
-        ></template>
+                {{ guestEvent.title || guestEvent.name }}
+              </button></template
+            >
+          </div></template
+        >
       </dialog>
       <dialog
         ref="relatedDialog"

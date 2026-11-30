@@ -1,6 +1,6 @@
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
-import { ChevronDownIcon } from '@/components/icons/pngIcons'
+
 import { formatSessionTime } from '@/utils/explicitSchedule'
 const props = defineProps({ modelValue: String, label: String, open: Boolean, anchor: String })
 const emit = defineEmits(['update:modelValue', 'toggle'])
@@ -80,25 +80,27 @@ function keys(event, index) {
       <span
         ><small>{{ label }}</small
         ><strong>{{ formatSessionTime(modelValue) }}</strong></span
-      ><ChevronDownIcon aria-hidden="true" />
+      >
     </button>
-    <Transition name="rh-popup" appear><div v-if="open" class="schedule-time-picker">
-      <div ref="list" class="schedule-time-options" role="group" :aria-label="label">
-        <button
-          v-for="(value, index) in options"
-          :key="value"
-          type="button"
-          :aria-pressed="value === modelValue"
-          :tabindex="value === modelValue ? 0 : -1"
-          @click="select(value)"
-          @keydown="keys($event, index)"
-        >
-          {{ formatSessionTime(value) }}
+    <Transition name="rh-popup" appear
+      ><div v-if="open" class="schedule-time-picker">
+        <div ref="list" class="schedule-time-options" role="group" :aria-label="label">
+          <button
+            v-for="(value, index) in options"
+            :key="value"
+            type="button"
+            :aria-pressed="value === modelValue"
+            :tabindex="value === modelValue ? 0 : -1"
+            @click="select(value)"
+            @keydown="keys($event, index)"
+          >
+            {{ formatSessionTime(value) }}
+          </button>
+        </div>
+        <button type="button" class="schedule-link" @click="togglePrecision">
+          {{ precise ? 'Show fewer times' : 'Show every minute' }}
         </button>
-      </div>
-      <button type="button" class="schedule-link" @click="togglePrecision">
-        {{ precise ? 'Show fewer times' : 'Show every minute' }}
-      </button>
-    </div></Transition>
+      </div></Transition
+    >
   </div>
 </template>

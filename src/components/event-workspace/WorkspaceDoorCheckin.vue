@@ -1,4 +1,9 @@
 <script setup>
+import SkeletonTableRows from '@/components/SkeletonTableRows.vue'
+import AuthenticatedPageSkeleton from '@/components/AuthenticatedPageSkeleton.vue'
+import { usePageLoading } from '@/composables/usePageLoading'
+import { useMinimumLoading } from '@/composables/useMinimumLoading'
+import { workspaceSkeletonVariant } from './workspaceSkeleton'
 import { pngIconUrl } from '@/constants/pngIcons'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -10,7 +15,7 @@ import {
   revokeEventStaff,
 } from '@/services/eventOperationsService'
 import QrcodeVue from 'qrcode.vue'
-import { DASHBOARD_PREVIEW as preview } from '@/services/dashboardPreview'
+
 import { useWorkspaceAttendees, visitDate } from './attendeesModel'
 import WorkspaceAttendees from './WorkspaceAttendees.vue'
 import WorkspaceSupport from './WorkspaceSupport.vue'
@@ -22,43 +27,9 @@ const event = computed(() => props.overview.event || {})
 const model = useWorkspaceAttendees(props.eventId, event.value.ticket_mode)
 const { guests, movements, mode } = model
 const free = computed(() => mode.value === 'free')
-const namespace = `rushhour:event-workspace:${props.eventId}:`
-function read(key, fallback) {
-  if (!preview) return fallback
-  try {
-    return JSON.parse(localStorage.getItem(namespace + key)) ?? fallback
-  } catch {
-    return fallback
-  }
-}
-function save(key, value) {
-  if (!preview) {
-    notify('Live door check-in isn’t connected yet. Your changes haven’t been saved.')
-    return false
-  }
-  try {
-    localStorage.setItem(namespace + key, JSON.stringify(value))
-    return true
-  } catch {
-    notify('We couldn’t save that. Check your browser storage and try again.')
-    return false
-  }
-}
 const notify = (text) => emit('notify', text)
-const active = ref(read('door-active', false))
-const entrances = preview
-  ? ref(
-      read('entrances', [
-        { id: 1, name: 'Main entrance', contacts: [] },
-        { id: 2, name: 'VIP entrance', contacts: [] },
-      ]).map((door, i) => ({
-        ...door,
-        id: door.id || i + 1,
-        contacts: door.contacts || [],
-        aliases: door.aliases || [],
-      })),
-    )
-  : model.entrances
+const active = ref(false)
+const entrances = model.entrances
 const tab = computed(() => (route.query.tab === 'entrances' ? 'entrances' : 'checkin'))
 const managing = computed(() => Boolean(route.query.entrance))
 const managed = computed(() =>
@@ -69,16 +40,15 @@ const selectedGuest = computed(() => guests.value.find((g) => g.id === route.que
 const guestPage = computed(() => Boolean(route.query.doorGuest || route.query.history))
 const detailPage = computed(() => (route.query.history ? 'checkin' : 'purchase'))
 const currentEntrance = ref(entrances.value[0]?.id)
-if (!preview)
-  watch(
-    entrances,
-    (rows) => {
-      active.value = rows.some((door) => door.active)
-      if (!rows.some((door) => door.id === currentEntrance.value))
-        currentEntrance.value = rows.find((door) => door.active)?.id
-    },
-    { deep: true, immediate: true },
-  )
+watch(
+  entrances,
+  (rows) => {
+    active.value = rows.some((door) => door.active)
+    if (!rows.some((door) => door.id === currentEntrance.value))
+      currentEntrance.value = rows.find((door) => door.active)?.id
+  },
+  { deep: true, immediate: true },
+)
 watch(
   () => [route.query.entrance, route.query.returnEntrance],
   () => {
@@ -101,10 +71,7 @@ const entriesAt = (door) =>
     .filter((v) => v.kind === 'in' && belongsTo(v, door))
     .slice()
     .reverse()
-const entranceCount = (door) =>
-  preview
-    ? new Set(entriesAt(door).map((v) => v.id)).size
-    : entriesAt(door).reduce((total, row) => total + row.count, 0)
+const entranceCount = (door) => entriesAt(door).reduce((total, row) => total + row.count, 0)
 const checkedIn = computed(() => guests.value.filter((g) => model.everArrived(g.id)).length)
 const insideNow = computed(() => guests.value.filter((g) => model.inside(g.id)).length)
 const latest = computed(() => [...movements.value].reverse().find((v) => v.kind === 'in'))
@@ -135,10 +102,6 @@ const filteredGuests = computed(() =>
 function clearMovementFilters() {
   day.value = ''
   time.value = ''
-}
-function trySample() {
-  scanCode.value = 'RH-4101'
-  findTicket()
 }
 function dateParts(at) {
   const date = new Date(at)
@@ -178,9 +141,7 @@ function guestQuery(guest) {
   return {
     doorGuest: guest.id,
     guest: guest.id,
-    ...(preview
-      ? {}
-      : { attendeePage: model.attendeePage.value.current_page, ticket: guest.ticketPublicId }),
+    ...{ attendeePage: model.attendeePage.value.current_page, ticket: guest.ticketPublicId },
     order: model.orderFor(guest.id)?.id,
     ...(managed.value ? { returnEntrance: String(managed.value.id) } : {}),
   }
@@ -189,7 +150,7 @@ function viewGuest(guest) {
   go(guestQuery(guest))
 }
 async function activate() {
-  if (!preview) {
+  {
     try {
       await model.persistEntrance(entrances.value[0]?.id, {
         name: entrances.value[0]?.name || 'Main entrance',
@@ -202,7 +163,6 @@ async function activate() {
     }
     return
   }
-  if (save('door-active', true)) active.value = true
 }
 function changeTab(name) {
   go(name === 'entrances' ? { tab: 'entrances' } : {})
@@ -222,7 +182,7 @@ function tabKeys(e) {
   nextTick(() => tabButtons.value[next]?.focus())
 }
 async function record(guest, kind, entranceId = currentEntrance.value) {
-  if (!preview) {
+  {
     if (!guest?.ticket_public_id) {
       openScan(entranceId)
       return false
@@ -234,32 +194,23 @@ async function record(guest, kind, entranceId = currentEntrance.value) {
     notify(result.message)
     return result.ok
   }
-  if (!active.value) {
-    notify('Start door check-in before recording an arrival.')
-    return false
-  }
-  const door = entrances.value.find((d) => String(d.id) === String(entranceId))
-  if (!door) {
-    notify('Choose an entrance before recording an arrival.')
-    return false
-  }
-  const result = model.recordMovement(guest.id, kind, door.name)
-  notify(result.message)
-  return result.ok
 }
 
 const entranceSaving = ref(false)
 const staff = ref(null),
   staffBusy = ref(false)
+const staffReading = ref(false)
 async function loadStaff(page = 1) {
-  if (preview || !model.canManage.value) return
+  if (!model.canManage.value) return
   staffBusy.value = true
+  staffReading.value = true
   try {
     staff.value = await getEventStaff(props.eventId, page)
   } catch (err) {
     notify(operationsError(err))
   } finally {
     staffBusy.value = false
+    staffReading.value = false
   }
 }
 async function revokeStaff(id, invitation = false) {
@@ -316,7 +267,7 @@ watch(
   { immediate: true },
 )
 async function saveEntrance() {
-  if (!preview) {
+  {
     if (entranceSaving.value) return
     entranceSaving.value = true
     formError.value = ''
@@ -354,59 +305,10 @@ async function saveEntrance() {
     }
     return
   }
-  const name = entranceForm.name.trim(),
-    contacts = entranceForm.contacts.map((c) => ({
-      name: c.name.trim(),
-      email: c.email.trim(),
-      phone: String(c.phone || '').trim(),
-    }))
-  if (!name) {
-    formError.value = 'Enter your entrance name.'
-    return
-  }
-  if (
-    entrances.value.some(
-      (d) => d.id !== managed.value?.id && d.name.toLowerCase() === name.toLowerCase(),
-    )
-  ) {
-    formError.value = 'You already have an entrance with this name.'
-    return
-  }
-  if (
-    contacts.some((c) => !c.name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email)) ||
-    new Set(contacts.map((c) => c.email.toLowerCase())).size !== contacts.length
-  ) {
-    formError.value = 'Enter each staff member’s name and a different valid email address.'
-    return
-  }
-  const existing = managed.value
-  const door = {
-    id: existing?.id || Math.max(0, ...entrances.value.map((d) => Number(d.id))) + 1,
-    name,
-    contacts,
-    aliases: [
-      ...new Set([
-        ...(existing?.aliases || []),
-        ...(existing && existing.name !== name ? [existing.name] : []),
-      ]),
-    ],
-  }
-  const next = existing
-    ? entrances.value.map((d) => (d.id === existing.id ? door : d))
-    : [...entrances.value, door]
-  if (!save('entrances', next)) return
-  entrances.value = next
-  if (existing)
-    formFeedback.value = 'Entrance details saved in this browser. No staff invitations were sent.'
-  else {
-    go({ entrance: String(door.id) })
-    notify('Your entrance is ready. You can now print its QR code.')
-  }
-  formError.value = ''
 }
 const deleteDialog = ref(null)
 async function removeEntrance() {
-  if (!preview) {
+  {
     const door = managed.value
     if (!door) return
     try {
@@ -424,21 +326,6 @@ async function removeEntrance() {
     }
     return
   }
-  const door = managed.value
-  if (!door || entrances.value.length < 2 || movements.value.some((v) => belongsTo(v, door))) {
-    formError.value =
-      'Keep at least one entrance. Entrances with recorded activity can’t be removed.'
-    deleteDialog.value?.close()
-    return
-  }
-  const next = entrances.value.filter((d) => d.id !== door.id)
-  if (!save('entrances', next)) return
-  entrances.value = next
-  if (currentEntrance.value === door.id) currentEntrance.value = next[0].id
-  if (entranceFilter.value === String(door.id)) entranceFilter.value = 'all'
-  deleteDialog.value.close()
-  go({ tab: 'entrances' })
-  notify('Entrance removed.')
 }
 const scanDialog = ref(null),
   scanCode = ref(''),
@@ -463,7 +350,7 @@ function openScan(doorId) {
   nextTick(() => scanInput.value?.focus())
 }
 async function findTicket(value = scanCode.value) {
-  if (!preview) {
+  {
     const version = ++lookupVersion,
       code = String(value).trim(),
       entrance = currentEntrance.value
@@ -497,11 +384,6 @@ async function findTicket(value = scanCode.value) {
     }
     return
   }
-  scanGuest.value =
-    guests.value.find((g) => g.id.toUpperCase() === String(value).trim().toUpperCase()) || null
-  scanError.value = scanGuest.value
-    ? ''
-    : 'We couldn’t find that ticket for this event. Check the code and try again.'
 }
 function openCamera() {
   scanDialog.value.close()
@@ -513,11 +395,6 @@ async function cameraFound(id) {
   scanDialog.value.showModal()
   await findTicket(id)
 }
-function scanDetails() {
-  const guest = scanGuest.value
-  scanDialog.value.close()
-  viewGuest(guest)
-}
 const printDoor = ref(null)
 const qrValue = (door) => new URL(href({ entrance: String(door.id) }), location.origin).href
 async function printEntrance(door) {
@@ -525,7 +402,7 @@ async function printEntrance(door) {
   await nextTick()
   window.print()
 }
-if (!preview) {
+{
   watch([() => model.canManage.value, tab], () => {
     if (tab.value === 'entrances') void loadStaff()
   })
@@ -574,16 +451,38 @@ onBeforeUnmount(() => {
   scanDialog.value?.close()
   deleteDialog.value?.close()
 })
+const pageSkeleton = usePageLoading({
+  pending: model.loading,
+  key: () =>
+    [
+      active.value,
+      route.query.tab,
+      route.query.entrance,
+      route.query.history,
+      route.query.doorGuest,
+    ].join(':'),
+})
+const staffSkeleton = useMinimumLoading(staffReading)
+const guestsSkeleton = useMinimumLoading(model.attendeesLoading)
+const scanSkeleton = useMinimumLoading(lookupBusy)
+const movementSkeleton = useMinimumLoading(model.historyLoading)
 </script>
 
 <template>
-  <div class="workspace-door-checkin" @click.stop @submit.stop @keydown.stop>
-    <p v-if="!preview && model.error.value" class="rh-note" role="alert">
+  <AuthenticatedPageSkeleton
+    v-if="pageSkeleton && (!active || managing || guestPage)"
+    :variant="workspaceSkeletonVariant('checkin', route.query)"
+  />
+  <div
+    v-show="!pageSkeleton || (active && !managing && !guestPage)"
+    class="workspace-door-checkin"
+    @click.stop
+    @submit.stop
+    @keydown.stop
+  >
+    <p v-if="model.error.value" class="rh-note" role="alert">
       {{ model.error.value }}
       <button class="rh-row-button" @click="model.retry">Try again</button>
-    </p>
-    <p v-if="!preview && model.loading.value" class="rh-note" role="status">
-      Getting your door records ready...
     </p>
     <template v-if="guestPage">
       <div
@@ -600,7 +499,7 @@ onBeforeUnmount(() => {
               v-for="door in entrances"
               :key="door.id"
               :value="door.id"
-              :disabled="!preview && !door.active"
+              :disabled="!door.active"
             >
               {{ door.name }}
             </option>
@@ -632,14 +531,21 @@ onBeforeUnmount(() => {
       <div v-if="!active" id="rh-dc-start" class="rh-dc-start">
         <div class="rh-dc-start-content">
           <div class="rh-dc-start-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><image :href="pngIconUrl('qr')" width="24" height="24" preserveAspectRatio="xMidYMid meet" /></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+              <image
+                :href="pngIconUrl('qr')"
+                width="24"
+                height="24"
+                preserveAspectRatio="xMidYMid meet"
+              />
+            </svg>
           </div>
           <h1>Start door check-in</h1>
           <p>Start check-in to record guest arrivals.</p>
           <button
             class="rh-button rh-button-dark rh-dc-activate-btn"
             type="button"
-            :disabled="!preview && !model.canManage.value"
+            :disabled="!model.canManage.value"
             @click="activate"
           >
             Start door check-in
@@ -665,11 +571,15 @@ onBeforeUnmount(() => {
             @click="changeTab(name)"
             @keydown="tabKeys"
           >
-            <img class="rh-tab-icon" :src="pngIconUrl(name === 'checkin' ? 'qr' : 'door')" alt="" aria-hidden="true" width="20" height="20" />
             {{ name === 'checkin' ? 'Check-in' : 'Entrances' }}
           </button>
         </div>
+        <AuthenticatedPageSkeleton
+          v-if="pageSkeleton"
+          :variant="tab === 'entrances' ? 'entrances' : 'checkin'"
+        />
         <div
+          v-show="!pageSkeleton"
           v-if="tab === 'checkin'"
           id="rh-dc-checkin-panel"
           role="tabpanel"
@@ -699,23 +609,14 @@ onBeforeUnmount(() => {
                 type="button"
                 @click="openScan()"
               >
-                <svg
-                  viewBox="0 0 24 24"
-                  width="18"
-                  height="18"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.7"
-                  aria-hidden="true"
-                ><image :href="pngIconUrl('qr')" width="24" height="24" preserveAspectRatio="xMidYMid meet" /></svg
-                >Scan tickets
+                Scan tickets
               </button>
             </div>
           </div>
-          <p v-if="!preview" class="rh-note">
+          <p class="rh-note">
             Guest counts cover this page only. Scanned tickets show confirmed admission totals.
           </p>
-          <label v-if="!preview && model.canManage.value" class="rh-field"
+          <label v-if="model.canManage.value" class="rh-field"
             ><span>Allow re-entry after an exit</span
             ><input
               type="checkbox"
@@ -755,12 +656,10 @@ onBeforeUnmount(() => {
                   v-model="search"
                   type="search"
                   maxlength="100"
-                  :placeholder="
-                    preview ? 'Search name, email or ticket code' : 'Start of guest name or email'
-                  " /></label
+                  :placeholder="'Start of guest name or email'" /></label
               ><label class="rh-field rh-compact-select"
                 ><span class="rh-sr">Filter by status</span
-                ><select v-model="status" :disabled="!preview">
+                ><select v-model="status" disabled>
                   <option value="all">All guests</option>
                   <option value="inside">Inside now</option>
                   <option value="left">Has left</option>
@@ -768,7 +667,7 @@ onBeforeUnmount(() => {
                 </select></label
               ><label class="rh-field rh-compact-select"
                 ><span class="rh-sr">Filter by entrance</span
-                ><select v-model="entranceFilter" :disabled="!preview">
+                ><select v-model="entranceFilter" disabled>
                   <option value="all">
                     {{ entrances.length === 1 ? entrances[0].name : 'All entrances' }}
                   </option>
@@ -791,7 +690,8 @@ onBeforeUnmount(() => {
                     <th class="rh-th-action">Details</th>
                   </tr>
                 </thead>
-                <tbody>
+                <SkeletonTableRows v-if="guestsSkeleton" :columns="5" />
+                <tbody v-show="!guestsSkeleton">
                   <tr v-for="guest in filteredGuests" :key="guest.id">
                     <td>
                       <strong>{{ guest.name }}</strong
@@ -828,18 +728,14 @@ onBeforeUnmount(() => {
                   </tr>
                   <tr v-if="!filteredGuests.length">
                     <td colspan="5" class="rh-dc-empty-records">
-                      {{
-                        preview
-                          ? 'No guests match your search or filters.'
-                          : 'No guest records are shown on this page.'
-                      }}
+                      No guest records are shown on this page.
                     </td>
                   </tr>
                 </tbody>
               </table>
             </div>
             <nav
-              v-if="!preview && model.context.value?.role !== 'door'"
+              v-if="model.context.value?.role !== 'door'"
               class="rh-form-actions"
               aria-label="Door guest pages"
             >
@@ -877,9 +773,7 @@ onBeforeUnmount(() => {
             <summary>Entries and exits <span>View history</span></summary>
             <section class="rh-module rh-v22-movements">
               <div class="rh-module-title"><h2>Entries and exits</h2></div>
-              <p v-if="!preview" class="rh-note">
-                Day and time filters apply to this history page.
-              </p>
+              <p class="rh-note">Day and time filters apply to this history page.</p>
               <div class="rh-v22-movement-filters">
                 <label class="rh-field"><span>Day</span><input v-model="day" type="date" /></label
                 ><label class="rh-field"
@@ -888,7 +782,8 @@ onBeforeUnmount(() => {
                   Clear
                 </button>
               </div>
-              <div class="rh-v22-movement-list">
+              <AuthenticatedPageSkeleton v-if="movementSkeleton" variant="guest-history" compact />
+              <div v-show="!movementSkeleton" class="rh-v22-movement-list">
                 <div
                   v-for="(visit, index) in filteredMovements"
                   :key="visit.at + visit.id + index"
@@ -904,7 +799,7 @@ onBeforeUnmount(() => {
                   No entries or exits match these filters.
                 </p>
               </div>
-              <nav v-if="!preview" class="rh-form-actions" aria-label="Movement pages">
+              <nav class="rh-form-actions" aria-label="Movement pages">
                 <button
                   class="rh-button rh-button-outline"
                   :disabled="model.historyPage.value.current_page <= 1"
@@ -929,6 +824,7 @@ onBeforeUnmount(() => {
         </div>
         <div
           v-else
+          v-show="!pageSkeleton"
           id="rh-dc-entrances-panel"
           role="tabpanel"
           aria-labelledby="rh-dc-tab-entrances"
@@ -942,17 +838,22 @@ onBeforeUnmount(() => {
               <button
                 class="rh-button rh-button-dark"
                 type="button"
-                :disabled="!preview && !model.canManage.value"
+                :disabled="!model.canManage.value"
                 @click="go({ entrance: 'new' })"
               >
                 Add entrance
               </button>
             </div>
-            <section v-if="!preview && model.canManage.value" class="rh-module">
+            <section v-if="model.canManage.value" class="rh-module">
               <h3>Staff access</h3>
-              <p v-if="staffBusy" role="status">Getting staff access ready...</p>
+              <AuthenticatedPageSkeleton v-if="staffSkeleton" variant="staff" compact />
               <template v-if="staff"
-                ><div v-for="member in staff.data" :key="member.id" class="rh-form-actions">
+                ><div
+                  v-show="!staffSkeleton"
+                  v-for="member in staff.data"
+                  :key="member.id"
+                  class="rh-form-actions"
+                >
                   <span
                     >Staff account {{ member.user_id }} - {{ member.role }} -
                     {{ member.active ? 'Active' : 'Revoked' }}</span
@@ -961,7 +862,8 @@ onBeforeUnmount(() => {
                     class="rh-row-button"
                     :disabled="staffBusy"
                     @click="revokeStaff(member.id)"
-                   :aria-busy="staffBusy">
+                    :aria-busy="staffBusy"
+                  >
                     Revoke access
                   </button>
                 </div>
@@ -970,7 +872,8 @@ onBeforeUnmount(() => {
                     class="rh-row-button"
                     :disabled="staffBusy || staff.meta.current_page <= 1"
                     @click="loadStaff(staff.meta.current_page - 1)"
-                   :aria-busy="staffBusy">
+                    :aria-busy="staffBusy"
+                  >
                     Previous</button
                   ><span>Page {{ staff.meta.current_page }} of {{ staff.meta.last_page }}</span
                   ><button
@@ -982,6 +885,7 @@ onBeforeUnmount(() => {
                   </button>
                 </nav>
                 <div
+                  v-show="!staffSkeleton"
                   v-for="invitation in staff.invitations"
                   :key="`invite-${invitation.id}`"
                   class="rh-form-actions"
@@ -1000,7 +904,8 @@ onBeforeUnmount(() => {
                     class="rh-row-button"
                     :disabled="staffBusy"
                     @click="revokeStaff(invitation.id, true)"
-                   :aria-busy="staffBusy">
+                    :aria-busy="staffBusy"
+                  >
                     Revoke invitation
                   </button>
                 </div></template
@@ -1017,27 +922,32 @@ onBeforeUnmount(() => {
                       fill="none"
                       stroke="currentColor"
                       stroke-width="1.6"
-                    ><image :href="pngIconUrl('door')" width="24" height="24" preserveAspectRatio="xMidYMid meet" /></svg
+                    >
+                      <image
+                        :href="pngIconUrl('door')"
+                        width="24"
+                        height="24"
+                        preserveAspectRatio="xMidYMid meet"
+                      /></svg
                   ></span>
                   <div class="rh-dc-entrance-info">
                     <h3>{{ door.name }}</h3>
                     <span
                       >{{ entranceCount(door) }}
                       {{
-                        preview
+                        false
                           ? entranceCount(door) === 1
                             ? 'guest'
                             : 'guests'
                           : 'admissions on this history page'
                       }}
-                      {{ preview ? 'checked in' : '' }}</span
-                    >
+                    </span>
                   </div>
                 </div>
                 <div class="rh-dc-door-contact">
                   <span>Check-in staff</span
                   ><strong>{{
-                    !preview
+                    true
                       ? 'Manage staff invitations below'
                       : door.contacts.length
                         ? door.contacts[0].name +
@@ -1073,7 +983,7 @@ onBeforeUnmount(() => {
       >
         <div class="rh-dc-manage-nav">
           <a :href="href({ tab: 'entrances' })" @click.prevent="go({ tab: 'entrances' })"
-            >← All entrances</a
+            >All entrances</a
           >
         </div>
         <template v-if="managed || adding"
@@ -1106,11 +1016,11 @@ onBeforeUnmount(() => {
                   ><input
                     v-model="entranceForm.name"
                     maxlength="100"
-                    :disabled="!preview && !model.canManage.value"
+                    :disabled="!model.canManage.value"
                     required
                     placeholder="e.g. Main entrance"
                 /></label>
-                <template v-if="!preview"
+                <template
                   ><label class="rh-field"
                     ><span>Entrance active</span
                     ><input
@@ -1126,11 +1036,8 @@ onBeforeUnmount(() => {
                 ></template>
                 <h2>Who will be at this entrance?</h2>
                 <p>
-                  {{
-                    preview
-                      ? 'Add the people working at this entrance.'
-                      : 'Invite staff by email. Names and phone numbers are not saved by the invitation service.'
-                  }}
+                  Invite staff by email. Names and phone numbers are not saved by the invitation
+                  service.
                 </p>
                 <fieldset
                   v-for="(staff, i) in entranceForm.contacts"
@@ -1150,7 +1057,7 @@ onBeforeUnmount(() => {
                       v-model="staff.name"
                       autocomplete="name"
                       maxlength="80"
-                      :required="preview" /></label
+                      :required="false" /></label
                   ><label
                     >Email address<input
                       v-model="staff.email"
@@ -1249,12 +1156,12 @@ onBeforeUnmount(() => {
             </div>
           </section>
           <button
-            v-if="managed && (preview ? entrances.length > 1 : model.canManage.value)"
+            v-if="managed && model.canManage.value"
             class="rh-dc-manage-remove"
             type="button"
             @click="deleteDialog.showModal()"
           >
-            {{ preview ? 'Remove entrance' : 'Deactivate entrance' }}
+            Deactivate entrance
           </button></template
         >
         <div v-else class="rh-module rh-module rh-dc-manage-module">
@@ -1276,7 +1183,18 @@ onBeforeUnmount(() => {
           type="button"
           aria-label="Close scanner"
           @click="scanDialog.close()"
-        ><svg width="1em" height="1em" viewBox="0 0 24 24" aria-hidden="true" focusable="false" style="vertical-align: middle"><image :href="pngIconUrl('close')" width="24" height="24" /></svg></button>
+        >
+          <svg
+            width="1em"
+            height="1em"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            focusable="false"
+            style="vertical-align: middle"
+          >
+            <image :href="pngIconUrl('close')" width="24" height="24" />
+          </svg>
+        </button>
       </div>
       <p class="rh-dc-camera-note">
         Point your camera at a ticket QR code, or enter the ticket code below.
@@ -1285,7 +1203,7 @@ onBeforeUnmount(() => {
         Use camera
       </button>
       <form @submit.prevent="findTicket()">
-        <label v-if="!preview" class="rh-field"
+        <label class="rh-field"
           ><span>Admission direction</span
           ><select v-model="scanDirection">
             <option value="in">Entry</option>
@@ -1299,9 +1217,7 @@ onBeforeUnmount(() => {
             v-model="scanCode"
             autocomplete="off"
             required
-            :placeholder="
-              preview ? 'e.g. RH-4101' : 'Paste the admission code from the ticket'
-            " /></label
+            :placeholder="'Paste the admission code from the ticket'" /></label
         ><label class="rh-field"
           ><span>Entrance</span
           ><select v-model="currentEntrance">
@@ -1309,7 +1225,7 @@ onBeforeUnmount(() => {
               v-for="door in entrances"
               :key="door.id"
               :value="door.id"
-              :disabled="!preview && !door.active"
+              :disabled="!door.active"
             >
               {{ door.name }}
             </option>
@@ -1318,9 +1234,10 @@ onBeforeUnmount(() => {
         <div class="rh-v22-dialog-buttons">
           <button
             class="rh-button rh-button-dark"
-            :disabled="lookupBusy || (!preview && model.busy.value)"
+            :disabled="lookupBusy || model.busy.value"
             type="submit"
-           :aria-busy="lookupBusy || model.busy.value">
+            :aria-busy="lookupBusy || model.busy.value"
+          >
             Find ticket</button
           ><button class="rh-button rh-button-outline" type="button" @click="scanDialog.close()">
             Cancel
@@ -1328,7 +1245,8 @@ onBeforeUnmount(() => {
         </div>
       </form>
       <p v-if="scanError" class="rh-dc-scan-feedback" role="alert">{{ scanError }}</p>
-      <div v-if="scanGuest" class="rh-dc-ticket-preview">
+      <AuthenticatedPageSkeleton v-if="scanSkeleton" variant="guest" compact />
+      <div v-if="scanGuest" v-show="!scanSkeleton" class="rh-dc-ticket-preview">
         <div class="rh-dc-ticket-ident">
           <span class="rh-dc-ticket-label">{{ free ? 'Registration found' : 'Ticket found' }}</span
           ><strong>{{ scanGuest.name }}</strong
@@ -1337,60 +1255,50 @@ onBeforeUnmount(() => {
         <div class="rh-dc-ticket-sub">
           <span>{{ scanGuest.type }} · {{ scanGuest.id }}</span
           ><strong>{{
-            preview
+            false
               ? model.guestState(scanGuest.id)
               : `${scanGuest.inside_count} of ${scanGuest.admit_count} inside`
           }}</strong>
         </div>
-        <p v-if="preview && model.inside(scanGuest.id)" class="rh-dc-already">
-          This guest is already inside.
-        </p>
-        <label v-if="!preview" class="rh-field"
+
+        <label class="rh-field"
           ><span>Number of admissions</span
           ><input v-model.number="scanCount" type="number" min="1" :max="scanGuest.admit_count"
         /></label>
-        <p v-if="!preview">
-          {{ scanGuest.remaining_first_entries }} guests can still enter for the first time. Each entry and exit is checked before it is saved.
+        <p>
+          {{ scanGuest.remaining_first_entries }} guests can still enter for the first time. Each
+          entry and exit is checked before it is saved.
         </p>
         <div class="rh-dc-ticket-actions">
           <button
-            v-if="preview ? !model.inside(scanGuest.id) : scanDirection === 'in'"
+            v-if="scanDirection === 'in'"
             class="rh-button rh-button-dark"
             type="button"
-            :disabled="!preview && model.busy.value"
+            :disabled="model.busy.value"
             @click="record(scanGuest, 'in')"
-           :aria-busy="model.busy.value">
+            :aria-busy="model.busy.value"
+          >
             Check in guest</button
           ><button
-            v-if="!preview"
             class="rh-button rh-button-outline"
             :disabled="model.busy.value"
             type="button"
             @click="record(scanGuest, 'out')"
-           :aria-busy="model.busy.value">
-            Record exit</button
-          ><button
-            v-if="preview"
-            class="rh-button rh-button-outline"
-            type="button"
-            @click="scanDetails"
+            :aria-busy="model.busy.value"
           >
-            View guest details
+            Record exit
           </button>
         </div>
       </div>
-      <button v-if="preview" class="rh-dc-try-example" type="button" @click="trySample">
-        Try sample ticket RH-4101
-      </button>
     </dialog>
     <dialog ref="deleteDialog" class="workspace-dialog" aria-labelledby="door-remove-title">
-      <h2 id="door-remove-title">{{ preview ? 'Remove' : 'Deactivate' }} {{ managed?.name }}?</h2>
+      <h2 id="door-remove-title">Deactivate {{ managed?.name }}?</h2>
       <p>Entrances with recorded activity are kept in your event history.</p>
       <div class="rh-form-actions">
         <button class="rh-button rh-button-outline" type="button" @click="deleteDialog.close()">
           Cancel</button
         ><button class="rh-button rh-button-dark" type="button" @click="removeEntrance">
-          {{ preview ? 'Remove entrance' : 'Deactivate entrance' }}
+          Deactivate entrance
         </button>
       </div>
     </dialog>
@@ -1398,7 +1306,7 @@ onBeforeUnmount(() => {
       ref="camera"
       :event="event"
       :guests="guests"
-      :preview="preview"
+      :false="false"
       @scan="cameraFound"
     />
     <Teleport v-if="printDoor" to=".event-workspace"

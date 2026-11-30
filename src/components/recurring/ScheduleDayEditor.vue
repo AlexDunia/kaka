@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue'
-import { PlusIcon, XMarkIcon } from '@/components/icons/pngIcons'
+import { XMarkIcon } from '@/components/icons/pngIcons'
 import ScheduleTimeDropdown from './ScheduleTimeDropdown.vue'
 import { formatScheduleDate, formatSessionTime } from '@/utils/explicitSchedule'
 const props = defineProps({ editor: Object })
@@ -90,7 +90,7 @@ const weekday = computed(() => formatScheduleDate(props.editor.selected, { weekd
           :disabled="editor.slots.length >= editor.maxSessions"
           @click="editor.addTime"
         >
-          <PlusIcon />Add another time
+          Add another time
         </button>
         <label v-if="editor.targets.length > 1" class="schedule-check"
           ><input

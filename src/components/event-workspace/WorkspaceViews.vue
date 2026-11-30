@@ -1,5 +1,4 @@
 <script setup>
-import { pngIconUrl } from '@/constants/pngIcons'
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import EventEditorConflict from '@/components/EventEditorConflict.vue'
@@ -7,9 +6,16 @@ import { editorErrorMessages } from '@/utils/eventEditor'
 import { patchEvent, getEventForEditing } from '@/services/createEventService'
 import WorkspaceDoorCheckin from './WorkspaceDoorCheckin.vue'
 import WorkspaceEventLifecycle from './WorkspaceEventLifecycle.vue'
-import { DASHBOARD_PREVIEW as preview } from '@/services/dashboardPreview'
+
 import WorkspacePromote from './WorkspacePromote.vue'
+import WorkspacePromotionSkeleton from './WorkspacePromotionSkeleton.vue'
+import { useMinimumLoading } from '@/composables/useMinimumLoading'
 import WorkspaceDiscountCodes from './WorkspaceDiscountCodes.vue'
+import WorkspaceDiscountForm from './WorkspaceDiscountForm.vue'
+import WorkspacePromotionTabs from './WorkspacePromotionTabs.vue'
+import { discountDestination } from './discountRoutes'
+import { getDiscounts, operationsError } from '@/services/eventOperationsService'
+import { discountFromApi } from './discountFormat'
 import { formatMoneyMinor, formatNumber as number } from '@/utils/dashboardFormat'
 import WorkspaceAttendees from './WorkspaceAttendees.vue'
 import { useWorkspacePrivacy } from '@/composables/useWorkspacePrivacy'
@@ -22,25 +28,10 @@ const props = defineProps({
 const emit = defineEmits(['navigate', 'notify', 'edit', 'public', 'refresh'])
 const router = useRouter()
 const route = useRoute()
+function navigateDiscount(destination) {
+  emit('navigate', discountDestination(destination, route.query.view === 'share'))
+}
 const event = computed(() => props.overview.event || {})
-const namespace = () => `rushhour:event-workspace:${props.eventId}:`
-function read(key, fallback) {
-  if (!preview) return fallback
-  try {
-    return JSON.parse(localStorage.getItem(namespace() + key)) ?? fallback
-  } catch {
-    return fallback
-  }
-}
-function save(key, value) {
-  try {
-    localStorage.setItem(namespace() + key, JSON.stringify(value))
-    return true
-  } catch {
-    notify('We couldn’t save this in your browser. Check your storage settings and try again.')
-    return false
-  }
-}
 const notify = (text) => emit('notify', text)
 const { amountsHidden } = useWorkspacePrivacy()
 const money = (value) =>
@@ -82,69 +73,47 @@ const message = ref({
   subject: `Your ${event.value.title} event details`,
   body: `Hi there!\n\nWe’re looking forward to seeing you at ${event.value.title}${messageDate ? ` on ${messageDate}` : ''}.\n\nVenue: ${event.value.venue || 'We’ll confirm the venue soon'}.\n\nPlease keep your ticket ready for check-in.\n\nSee you there!\nRush Hour Tickets`,
 })
-const drafts = ref(read('drafts', []))
-const codes = ref(
-  read(
-    'codes',
-    preview
-      ? [
-          {
-            name: 'Campus Store',
-            code: 'SUNSET10',
-            type: 'percent',
-            value: 10,
-            limit: 100,
-            used: 38,
-            active: true,
-            eligible: ['all'],
-          },
-          {
-            name: 'Friends offer',
-            code: 'FRIENDS20',
-            type: 'percent',
-            value: 20,
-            limit: 50,
-            used: 16,
-            active: false,
-            eligible: ['all'],
-          },
-          {
-            name: 'VIP offer',
-            code: 'VIPNIGHT',
-            type: 'fixed',
-            value: 2000,
-            limit: 20,
-            used: 8,
-            active: true,
-            eligible: ['VIP'],
-          },
-        ]
-      : [],
-  ),
+const drafts = ref([])
+const codes = ref([])
+const discountsError = ref('')
+const discountsLoading = ref(false)
+const discountsSkeleton = useMinimumLoading(discountsLoading)
+const discountsPage = ref(1)
+const discountsLastPage = ref(1)
+let discountsRequest = 0
+async function loadDiscounts(page = 1) {
+  const request = ++discountsRequest
+  discountsLoading.value = true
+  discountsError.value = ''
+  try {
+    const result = await getDiscounts(props.eventId, { page, per_page: 30 })
+    if (request !== discountsRequest) return
+    codes.value = result.data.map(discountFromApi)
+    discountsPage.value = result.current_page
+    discountsLastPage.value = result.last_page
+  } catch (error) {
+    if (request === discountsRequest) discountsError.value = operationsError(error)
+  } finally {
+    if (request === discountsRequest) discountsLoading.value = false
+  }
+}
+watch(
+  () => [props.eventId, props.page, route.query.discountPage],
+  () => {
+    if (['discounts', 'discount-detail', 'discount-form'].includes(props.page)) {
+      const page = Number(route.query.discountPage || 1)
+      loadDiscounts(Number.isSafeInteger(page) && page > 0 ? page : 1)
+    }
+  },
+  { immediate: true },
 )
 function codeStatus(c) {
-  const now = new Date(),
-    zone = event.value.timezone || 'Africa/Lagos'
-  const today = new Intl.DateTimeFormat('en-CA', {
-    timeZone: zone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(now)
+  const now = Date.now()
   if (!c.active) return 'paused'
-  if (c.start && c.start > today) return 'scheduled'
-  if (c.end && c.end < today) return 'expired'
+  if (c.starts_at && Date.parse(c.starts_at) > now) return 'scheduled'
+  if (c.ends_at && Date.parse(c.ends_at) < now) return 'expired'
   if (c.used >= c.limit) return 'used-up'
   return 'available'
-}
-function persistCodes(next) {
-  if (!preview) {
-    unavailable()
-    return false
-  }
-  if (!save('codes', next)) return false
-  codes.value = next
-  return true
 }
 function unavailable() {
   notify('This action isn’t connected yet. Your changes haven’t been sent.')
@@ -152,20 +121,14 @@ function unavailable() {
 const settingsTab = ref('details'),
   bankDialog = ref(null)
 const editableForm = ref(null)
-const ticketOverrides = ref(read('ticket-settings', {}))
 const settingsTickets = computed(() =>
-  preview
-    ? (props.overview.ticket_types || []).map((ticket) => ({
-        ...ticket,
-        ...ticketOverrides.value[ticket.id],
-      }))
-    : (editableForm.value?.tickets || []).map((ticket) => ({
-        ...ticket,
-        price_minor: Math.round(Number(ticket.price) * 100),
-        configured_capacity_units: ticket.inventory.configured_capacity_units,
-        effective_capacity_units: ticket.inventory.configured_capacity_units,
-        ...ticket.inventory,
-      })),
+  (editableForm.value?.tickets || []).map((ticket) => ({
+    ...ticket,
+    price_minor: Math.round(Number(ticket.price) * 100),
+    configured_capacity_units: ticket.inventory.configured_capacity_units,
+    effective_capacity_units: ticket.inventory.configured_capacity_units,
+    ...ticket.inventory,
+  })),
 )
 const conflict = ref(false),
   conflictRecord = ref(null),
@@ -239,10 +202,7 @@ async function saveTicket() {
   }
   ticketSaving.value = true
   try {
-    const next = { ...ticketOverrides.value, [ticket.id]: patch }
-    if (preview) {
-      if (!save('ticket-settings', next)) return
-    } else {
+    {
       const source = editableForm.value
       if (!source?.tickets?.some((item) => String(item.id) === String(ticket.id))) {
         ticketFeedback.value =
@@ -266,11 +226,9 @@ async function saveTicket() {
       editableForm.value = { ...result.data.form, version: result.data.version }
       emit('refresh')
     }
-    if (preview) ticketOverrides.value = next
+
     editingTicket.value = null
-    ticketFeedback.value = preview
-      ? 'Ticket saved for this preview. Existing purchases keep their original price.'
-      : 'Ticket saved. Existing purchases keep their original price.'
+    ticketFeedback.value = 'Ticket saved. Existing purchases keep their original price.'
   } catch (error) {
     ticketFeedback.value = editorErrorMessages(error)
     await handleConflict(error)
@@ -278,21 +236,17 @@ async function saveTicket() {
     ticketSaving.value = false
   }
 }
-const checkout = reactive(
-  read('rhs-checkout-form', {
-    limit: 10,
-    collect: 'buyer',
-    phone: 'optional',
-    message: '',
-  }),
-)
-const access = reactive(
-  read('rhs-access-form', {
-    visibility: 'public',
-    refund: 'review',
-    transfer: 'yes',
-  }),
-)
+const checkout = reactive({
+  limit: 10,
+  collect: 'buyer',
+  phone: 'optional',
+  message: '',
+})
+const access = reactive({
+  visibility: 'public',
+  refund: 'review',
+  transfer: 'yes',
+})
 watch(
   () => [props.page, route.query.tab],
   () => {
@@ -307,11 +261,7 @@ watch(
 )
 const details = reactive({
   name: event.value.title || '',
-  description:
-    event.value.description ||
-    (preview
-      ? 'Experience an evening of music and good company in Lagos. Choose the ticket that works for you, then come ready for a memorable night.'
-      : ''),
+  description: event.value.description || '',
   date: event.value.starts_at?.slice(0, 10) || '',
   time: event.value.starts_at?.slice(11, 16) || '',
   venue: event.value.venue || '',
@@ -319,7 +269,7 @@ const details = reactive({
   phone: '',
 })
 const detailsSaving = ref(false),
-  detailsReady = ref(preview)
+  detailsReady = ref(false)
 function applyEditorRecord(record) {
   const source = { ...record.form, version: record.version }
   editableForm.value = source
@@ -332,13 +282,12 @@ function applyEditorRecord(record) {
   })
   detailsReady.value = true
 }
-if (preview) Object.assign(details, read('details', {}))
-if (!preview)
-  getEventForEditing(props.eventId)
-    .then((result) => applyEditorRecord(result.data))
-    .catch((error) => {
-      notify(editorErrorMessages(error))
-    })
+
+getEventForEditing(props.eventId)
+  .then((result) => applyEditorRecord(result.data))
+  .catch((error) => {
+    notify(editorErrorMessages(error))
+  })
 async function saveDetails() {
   if (detailsSaving.value || conflict.value) return
   if (!detailsReady.value) {
@@ -347,12 +296,7 @@ async function saveDetails() {
   }
   detailsSaving.value = true
   try {
-    if (preview) {
-      if (save('details', details)) {
-        notify('Event details saved for this preview.')
-        emit('refresh')
-      }
-    } else {
+    {
       const source = editableForm.value
       const startsAtLocal = `${details.date}T${details.time}:00`
       const changes = {
@@ -421,14 +365,8 @@ function handleClick(e) {
 function handleSubmit(e) {
   const form = e.target
   if (!(form instanceof HTMLFormElement) || !form.reportValidity()) return
-  const data = Object.fromEntries(new FormData(form))
   if (form.id === 'rh-message-form') {
-    if (!preview) return unavailable()
-    if (save('drafts', [{ ...message.value }, ...drafts.value])) {
-      drafts.value.unshift({ ...message.value })
-      notify('Draft saved in this browser. You can return to it here.')
-    }
-    return
+    return unavailable()
   }
   if (form.id === 'rh-settings-form') {
     saveDetails()
@@ -439,10 +377,7 @@ function handleSubmit(e) {
     return
   }
   if (form.id?.startsWith('rhs-')) {
-    if (!preview) return unavailable()
-    save(form.id, data)
-    notify('Your settings are saved for this preview.')
-    return
+    return unavailable()
   }
 }
 </script>
@@ -453,6 +388,11 @@ function handleSubmit(e) {
     @submit.prevent="handleSubmit"
     @keydown="tabKeys"
   >
+    <WorkspacePromotionTabs
+      v-if="['promote', 'discounts'].includes(page) && route.query.view === 'share'"
+      :selected="page === 'discounts' ? 'discounts' : 'promotion'"
+      @navigate="$emit('navigate', $event)"
+    />
     <WorkspaceAttendees
       v-if="['attendees', 'purchase'].includes(page)"
       :page="page"
@@ -463,24 +403,68 @@ function handleSubmit(e) {
     />
     <WorkspacePromote
       v-if="page === 'promote'"
-      :page="page"
       :event-id="eventId"
       :overview="overview"
-      :codes="codes"
-      :code-status="codeStatus"
-      :persist-codes="persistCodes"
       @navigate="$emit('navigate', $event)"
       @notify="$emit('notify', $event)"
     />
-    <WorkspaceDiscountCodes
-      v-if="['discounts', 'discount-detail'].includes(page)"
-      :overview="overview"
-      :codes="codes"
-      :code-status="codeStatus"
-      :persist-codes="persistCodes"
-      @navigate="$emit('navigate', $event)"
-      @notify="$emit('notify', $event)"
+    <WorkspacePromotionSkeleton
+      v-if="['discounts', 'discount-detail', 'discount-form'].includes(page) && discountsSkeleton"
+      :variant="page"
     />
+    <div
+      v-if="['discounts', 'discount-detail', 'discount-form'].includes(page)"
+      v-show="!discountsSkeleton"
+      style="display: contents"
+    >
+      <WorkspaceDiscountForm
+        v-if="page === 'discount-form'"
+        :event-id="eventId"
+        :overview="overview"
+        :codes="codes"
+        :loading="discountsLoading"
+        :load-error="discountsError"
+        @navigate="navigateDiscount"
+        @notify="$emit('notify', $event)"
+      />
+      <p
+        v-if="['discounts', 'discount-detail'].includes(page) && discountsError"
+        role="alert"
+        class="rh-note"
+      >
+        {{ discountsError }}
+        <button type="button" @click="loadDiscounts(discountsPage)">Try again</button>
+      </p>
+      <WorkspaceDiscountCodes
+        v-if="['discounts', 'discount-detail'].includes(page)"
+        :overview="overview"
+        :codes="codes"
+        :code-status="codeStatus"
+        @navigate="navigateDiscount"
+        @notify="$emit('notify', $event)"
+      />
+      <nav
+        v-if="page === 'discounts' && discountsLastPage > 1"
+        aria-label="Discount code pages"
+        class="rh-module-foot"
+      >
+        <button
+          class="rh-button rh-button-outline"
+          :disabled="discountsLoading || discountsPage <= 1"
+          @click="navigateDiscount({ view: 'promo', discountPage: discountsPage - 1 })"
+        >
+          Previous
+        </button>
+        <span>Page {{ discountsPage }} of {{ discountsLastPage }}</span>
+        <button
+          class="rh-button rh-button-outline"
+          :disabled="discountsLoading || discountsPage >= discountsLastPage"
+          @click="navigateDiscount({ view: 'promo', discountPage: discountsPage + 1 })"
+        >
+          Next
+        </button>
+      </nav>
+    </div>
     <section
       aria-labelledby="rh-messages-title"
       class="rh-screen"
@@ -491,9 +475,7 @@ function handleSubmit(e) {
         <div>
           <span class="rh-eyebrow">GROW SALES / MESSAGE ATTENDEES</span>
           <h1 id="rh-messages-title">Message attendees</h1>
-          <p>
-            Send ticket holders a reminder or event update.
-          </p>
+          <p>Send ticket holders a reminder or event update.</p>
         </div>
       </div>
       <div class="rh-two-col rh-message-columns">
@@ -609,7 +591,6 @@ function handleSubmit(e) {
           @click="settingsTab = &#x27;details&#x27;"
           :aria-selected="settingsTab === &#x27;details&#x27;"
         >
-          <img class="rh-tab-icon" :src="pngIconUrl('document')" alt="" aria-hidden="true" width="20" height="20" />
           Event details</button
         ><button
           class="rh-tab"
@@ -619,7 +600,6 @@ function handleSubmit(e) {
           @click="settingsTab = &#x27;tickets&#x27;"
           :aria-selected="settingsTab === &#x27;tickets&#x27;"
         >
-          <img class="rh-tab-icon" :src="pngIconUrl('ticket')" alt="" aria-hidden="true" width="20" height="20" />
           Ticket types</button
         ><button
           class="rh-tab"
@@ -629,7 +609,6 @@ function handleSubmit(e) {
           @click="settingsTab = &#x27;checkout&#x27;"
           :aria-selected="settingsTab === &#x27;checkout&#x27;"
         >
-          <img class="rh-tab-icon" :src="pngIconUrl('cart')" alt="" aria-hidden="true" width="20" height="20" />
           Checkout</button
         ><button
           class="rh-tab"
@@ -639,7 +618,6 @@ function handleSubmit(e) {
           @click="settingsTab = &#x27;access&#x27;"
           :aria-selected="settingsTab === &#x27;access&#x27;"
         >
-          <img class="rh-tab-icon" :src="pngIconUrl('security')" alt="" aria-hidden="true" width="20" height="20" />
           Event access</button
         ><button
           class="rh-tab"
@@ -649,7 +627,6 @@ function handleSubmit(e) {
           @click="settingsTab = &#x27;payments&#x27;"
           :aria-selected="settingsTab === &#x27;payments&#x27;"
         >
-          <img class="rh-tab-icon" :src="pngIconUrl('wallet')" alt="" aria-hidden="true" width="20" height="20" />
           Payouts
         </button>
       </div>
@@ -659,7 +636,6 @@ function handleSubmit(e) {
         v-show="settingsTab === &#x27;details&#x27;"
       >
         <WorkspaceEventLifecycle
-          v-if="!preview"
           :event-id="eventId"
           :timezone="editableForm?.timeZone || event.timezone"
           @changed="emit('refresh')"
@@ -707,7 +683,7 @@ function handleSubmit(e) {
           <div class="rh-module-title">
             <div>
               <h2>How can guests reach you?</h2>
-              <p v-if="!preview">Contact details are not available for editing yet.</p>
+              <p>Contact details are not available for editing yet.</p>
               <p>Add a contact for questions about your event.</p>
             </div>
           </div>
@@ -719,7 +695,7 @@ function handleSubmit(e) {
                 placeholder="you@example.com"
                 type="email"
                 v-model="details.email"
-                :disabled="!preview" /></label
+                disabled /></label
             ><label class="rh-field"
               ><span>Phone number (optional)</span
               ><input
@@ -728,7 +704,7 @@ function handleSubmit(e) {
                 placeholder="0800 000 0000"
                 type="tel"
                 v-model="details.phone"
-                :disabled="!preview"
+                disabled
             /></label>
           </div>
           <div class="rh-form-actions">
@@ -736,7 +712,8 @@ function handleSubmit(e) {
               class="rh-button rh-button-dark"
               type="submit"
               :disabled="detailsSaving || !detailsReady || conflict"
-             :aria-busy="detailsSaving">
+              :aria-busy="detailsSaving"
+            >
               Save changes</button
             ><span class="rhs-feedback" id="rhs-details-feedback" role="status"></span>
           </div>
@@ -802,7 +779,8 @@ function handleSubmit(e) {
                       type="button"
                       :disabled="conflict || ticketSaving"
                       @click="editTicket(ticket)"
-                     :aria-busy="ticketSaving">
+                      :aria-busy="ticketSaving"
+                    >
                       Edit
                     </button>
                   </td>
@@ -877,7 +855,8 @@ function handleSubmit(e) {
               class="rh-button rh-button-dark"
               type="submit"
               :disabled="ticketSaving || conflict"
-             :aria-busy="ticketSaving">
+              :aria-busy="ticketSaving"
+            >
               {{ ticketSaving ? 'Saving ticket…' : 'Save ticket' }}</button
             ><button class="rh-button rh-button-outline" id="rhs-ticket-cancel" type="button">
               Cancel
@@ -984,7 +963,8 @@ function handleSubmit(e) {
             ><span class="rhs-feedback" id="rhs-access-feedback" role="status"></span>
           </div>
           <p class="rhs-local-note">
-            Saved for this preview. Event access, refunds, and transfers aren’t connected yet. Refund rules still apply.
+            Saved for this preview. Event access, refunds, and transfers aren’t connected yet.
+            Refund rules still apply.
           </p>
         </form>
       </div>
@@ -1014,7 +994,8 @@ function handleSubmit(e) {
     <dialog ref="bankDialog" class="workspace-dialog" aria-labelledby="workspace-bank-title">
       <h2 id="workspace-bank-title">Payout account setup</h2>
       <p>
-        Bank checks and payouts aren’t available yet. Your payout details will appear here when ready.
+        Bank checks and payouts aren’t available yet. Your payout details will appear here when
+        ready.
       </p>
       <button class="rh-button rh-button-outline" @click="bankDialog.close()">Close</button>
     </dialog>

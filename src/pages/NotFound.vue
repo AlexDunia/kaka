@@ -1,5 +1,4 @@
 <script setup>
-import { pngIconUrl } from '@/constants/pngIcons'
 import { useRouter } from 'vue-router'
 
 const router = useRouter()
@@ -19,40 +18,12 @@ const goBack = () => {
       <div class="not-found-content">
         <div class="not-found-code">404</div>
         <h1 class="not-found-title">Page not found</h1>
-        <p class="not-found-message">
-          This page may have moved or is no longer available.
-        </p>
+        <p class="not-found-message">This page may have moved or is no longer available.</p>
 
         <div class="not-found-actions">
-          <button class="not-found-btn" @click="goBack">
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            ><image :href="pngIconUrl('back')" width="24" height="24" preserveAspectRatio="xMidYMid meet" /></svg>
-            Go back
-          </button>
+          <button class="not-found-btn" @click="goBack">Go back</button>
 
-          <button class="not-found-btn not-found-btn--primary" @click="goHome">
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            ><image :href="pngIconUrl('home')" width="24" height="24" preserveAspectRatio="xMidYMid meet" /></svg>
-            Go home
-          </button>
+          <button class="not-found-btn not-found-btn--primary" @click="goHome">Go home</button>
         </div>
       </div>
     </div>
@@ -93,7 +64,7 @@ const goBack = () => {
 }
 
 .not-found-message {
-  color:var(--color-muted);
+  color: var(--color-muted);
   margin-bottom: 2rem;
   line-height: 1.6;
 }

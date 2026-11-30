@@ -271,70 +271,70 @@
 #app .event-profile[data-route='event-page'] { --ep-brand: var(--ds-color-brand-accent); }
 
 @media (max-width: 768px), (max-width: 1000px) and (hover: none) and (pointer: coarse) {
-  body[data-rh-page='event-page'] #app .event-profile .ep-section-bar,
-  body[data-rh-page='event-page'] #app .event-profile .ep-nav-anchor,
-  body[data-rh-page='event-page'] #app .event-profile .ep-signal,
-  body[data-rh-page='event-page'] #app .event-profile .ep-hero-summary,
-  body[data-rh-page='event-page'] #app .event-profile .ep-system-hero-tags,
-  body[data-rh-page='event-page'] #app .event-profile .ep-desktop-schedule-caption { display: none; }
-  body[data-rh-page='event-page'] #app .event-profile .ep-cover-control { color: #17191d; }
-  body[data-rh-page='event-page'] #app .event-profile .ep-cover-control::before {
+  body[data-rh-page='event-page'] #app .event-profile.ep-owner-mobile-view .ep-section-bar,
+  body[data-rh-page='event-page'] #app .event-profile.ep-owner-mobile-view .ep-nav-anchor,
+  body[data-rh-page='event-page'] #app .event-profile.ep-owner-mobile-view .ep-signal,
+  body[data-rh-page='event-page'] #app .event-profile.ep-owner-mobile-view .ep-hero-summary,
+  body[data-rh-page='event-page'] #app .event-profile.ep-owner-mobile-view .ep-system-hero-tags,
+  body[data-rh-page='event-page'] #app .event-profile.ep-owner-mobile-view .ep-desktop-schedule-caption { display: none; }
+  body[data-rh-page='event-page'] #app .event-profile.ep-owner-mobile-view .ep-cover-control { color: #17191d; }
+  body[data-rh-page='event-page'] #app .event-profile.ep-owner-mobile-view .ep-cover-control::before {
     background: rgba(255,255,255,.9); border-color: rgba(0,0,0,.08);
   }
-  body[data-rh-page='event-page'] #app .event-profile .ep-mobile-owner-tools {
+  body[data-rh-page='event-page'] #app .event-profile.ep-owner-mobile-view .ep-mobile-owner-tools {
     display: block; position: absolute; inset: auto 0 0; z-index: 1;
     padding: 0 10%;
     background: transparent;
   }
-  body[data-rh-page='event-page'] #app .event-profile .ep-mobile-owner-tools--owner {
+  body[data-rh-page='event-page'] #app .event-profile.ep-owner-mobile-view .ep-mobile-owner-tools--owner {
     padding: 36px 10% 20px;
     background: linear-gradient(transparent, rgba(0,0,0,.65));
   }
-  body[data-rh-page='event-page'] #app .event-profile .ep-mobile-owner-tools:empty { display: none; }
-  body[data-rh-page='event-page'] #app .event-profile .ep-mobile-owner-tools .ep-action-strip {
+  body[data-rh-page='event-page'] #app .event-profile.ep-owner-mobile-view .ep-mobile-owner-tools:empty { display: none; }
+  body[data-rh-page='event-page'] #app .event-profile.ep-owner-mobile-view .ep-mobile-owner-tools .ep-action-strip {
     width: 100%; padding: 0; margin: 0; border: 0;
   }
-  body[data-rh-page='event-page'] #app .event-profile .ep-mobile-owner-tools .ep-inline-actions {
+  body[data-rh-page='event-page'] #app .event-profile.ep-owner-mobile-view .ep-mobile-owner-tools .ep-inline-actions {
     display: flex; flex-wrap: wrap; gap: 8px;
   }
-  body[data-rh-page='event-page'] #app .event-profile .ep-mobile-owner-tools .ep-inline-actions > .ep-secondary {
+  body[data-rh-page='event-page'] #app .event-profile.ep-owner-mobile-view .ep-mobile-owner-tools .ep-inline-actions > .ep-secondary {
     width: auto; min-height: 44px; padding: 8px 10px;
     background: rgba(255,255,255,.88) !important;
     color: #17191d !important; border: 1px solid rgba(255,255,255,.35) !important;
     box-shadow: none; font-size: var(--ds-size-small);
   }
-  body[data-rh-page='event-page'] #app .event-profile .ep-inline-actions > .ep-secondary svg {
+  body[data-rh-page='event-page'] #app .event-profile.ep-owner-mobile-view .ep-inline-actions > .ep-secondary svg {
     width: 16px; height: 16px; flex: none; color: currentColor;
   }
-  body[data-rh-page='event-page'] #app .event-profile .ep-main { display: flex; flex-direction: column; }
-  body[data-rh-page='event-page'] #app .event-profile .ep-main > * { order: 5; }
-  body[data-rh-page='event-page'] #app .event-profile #ep-details { order: 0; }
-  body[data-rh-page='event-page'] #app .event-profile #ep-about { order: 1; }
-  body[data-rh-page='event-page'] #app .event-profile .ep-organiser { order: 2; }
-  body[data-rh-page='event-page'] #app .event-profile #ep-guests { order: 3; }
-  body[data-rh-page='event-page'] #app .event-profile #ep-schedule { order: 4; }
-  body[data-rh-page='event-page'] #app .event-profile .ep-detail-grid { grid-template-columns: minmax(0,1fr); gap: 24px; }
-  body[data-rh-page='event-page'] #app .event-profile .ep-detail-grid > div,
-  body[data-rh-page='event-page'] #app .event-profile .ep-extra-details > div {
+  body[data-rh-page='event-page'] #app .event-profile.ep-owner-mobile-view .ep-main { display: flex; flex-direction: column; }
+  body[data-rh-page='event-page'] #app .event-profile.ep-owner-mobile-view .ep-main > * { order: 5; }
+  body[data-rh-page='event-page'] #app .event-profile.ep-owner-mobile-view #ep-details { order: 0; }
+  body[data-rh-page='event-page'] #app .event-profile.ep-owner-mobile-view #ep-about { order: 1; }
+  body[data-rh-page='event-page'] #app .event-profile.ep-owner-mobile-view .ep-organiser { order: 2; }
+  body[data-rh-page='event-page'] #app .event-profile.ep-owner-mobile-view #ep-guests { order: 3; }
+  body[data-rh-page='event-page'] #app .event-profile.ep-owner-mobile-view #ep-schedule { order: 4; }
+  body[data-rh-page='event-page'] #app .event-profile.ep-owner-mobile-view .ep-detail-grid { grid-template-columns: minmax(0,1fr); gap: 24px; }
+  body[data-rh-page='event-page'] #app .event-profile.ep-owner-mobile-view .ep-detail-grid > div,
+  body[data-rh-page='event-page'] #app .event-profile.ep-owner-mobile-view .ep-extra-details > div {
     display: grid; grid-template-columns: 28px minmax(0,1fr); column-gap: 16px; row-gap: 4px;
     min-height: 0; padding: 0; border: 0; border-radius: 0; background: transparent;
   }
-  body[data-rh-page='event-page'] #app .event-profile .ep-detail-grid > div > :not(svg),
-  body[data-rh-page='event-page'] #app .event-profile .ep-extra-details > div > :not(svg) { grid-column: 2; margin: 0; }
-  body[data-rh-page='event-page'] #app .event-profile .ep-detail-grid > div > svg,
-  body[data-rh-page='event-page'] #app .event-profile .ep-extra-icon {
+  body[data-rh-page='event-page'] #app .event-profile.ep-owner-mobile-view .ep-detail-grid > div > :not(svg),
+  body[data-rh-page='event-page'] #app .event-profile.ep-owner-mobile-view .ep-extra-details > div > :not(svg) { grid-column: 2; margin: 0; }
+  body[data-rh-page='event-page'] #app .event-profile.ep-owner-mobile-view .ep-detail-grid > div > svg,
+  body[data-rh-page='event-page'] #app .event-profile.ep-owner-mobile-view .ep-extra-icon {
     display: block; grid-column: 1; grid-row: 1 / span 4; width: 24px; height: 24px;
     margin: 2px 0 0; color: var(--ds-color-text); stroke-width: 1.5;
   }
-  body[data-rh-page='event-page'] #app .event-profile .ep-detail-grid small { text-transform: none; letter-spacing: normal; }
-  body[data-rh-page='event-page'] #app .event-profile .ep-organiser {
+  body[data-rh-page='event-page'] #app .event-profile.ep-owner-mobile-view .ep-detail-grid small { text-transform: none; letter-spacing: normal; }
+  body[data-rh-page='event-page'] #app .event-profile.ep-owner-mobile-view .ep-organiser {
     display: grid; grid-template-columns: 64px minmax(0,1fr); gap: 16px;
     padding: 24px 0; background: transparent; border-radius: 0;
     border-block: 1px solid var(--ds-color-border);
   }
-  body[data-rh-page='event-page'] #app .event-profile .ep-organiser-avatar { width: 64px; height: 64px; border-radius: 50%; }
-  body[data-rh-page='event-page'] #app .event-profile .ep-organiser > button { grid-column: 2; justify-self: start; }
-  body[data-rh-page='event-page'] #app .event-profile #ep-schedule .ep-section-heading { margin-bottom: 0; padding-bottom: 0; }
-  body[data-rh-page='event-page'] #app .event-profile #ep-schedule h2 { margin-bottom: 0; padding-bottom: 0; }
-  body[data-rh-page='event-page'] #app .event-profile #ep-schedule .ep-schedule { margin-top: 12px; }
+  body[data-rh-page='event-page'] #app .event-profile.ep-owner-mobile-view .ep-organiser-avatar { width: 64px; height: 64px; border-radius: 50%; }
+  body[data-rh-page='event-page'] #app .event-profile.ep-owner-mobile-view .ep-organiser > button { grid-column: 2; justify-self: start; }
+  body[data-rh-page='event-page'] #app .event-profile.ep-owner-mobile-view #ep-schedule .ep-section-heading { margin-bottom: 0; padding-bottom: 0; }
+  body[data-rh-page='event-page'] #app .event-profile.ep-owner-mobile-view #ep-schedule h2 { margin-bottom: 0; padding-bottom: 0; }
+  body[data-rh-page='event-page'] #app .event-profile.ep-owner-mobile-view #ep-schedule .ep-schedule { margin-top: 12px; }
 }

@@ -1,4 +1,7 @@
 <script setup>
+import AuthenticatedPageSkeleton from '@/components/AuthenticatedPageSkeleton.vue'
+import { usePageLoading } from '@/composables/usePageLoading'
+
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import WorkspaceDoorCheckin from '@/components/event-workspace/WorkspaceDoorCheckin.vue'
@@ -19,6 +22,18 @@ const page = computed(() =>
     ? route.query.view
     : 'checkin',
 )
+const pageSkeleton = usePageLoading({
+  pending: loading,
+  key: () =>
+    [
+      route.params.eventId,
+      page.value,
+      route.query.entrance,
+      route.query.history,
+      route.query.doorGuest,
+      route.query.order,
+    ].join(':'),
+})
 async function load() {
   const request = ++version
   context.value = null
@@ -44,7 +59,11 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <div class="event-workspace">
-    <main class="main-inner content">
+    <main
+      class="main-inner content"
+      :aria-busy="pageSkeleton"
+      :data-page-loading="pageSkeleton || undefined"
+    >
       <header class="rh-page-heading">
         <div>
           <span class="rh-eyebrow">Event day</span>
@@ -62,11 +81,14 @@ onBeforeUnmount(() => {
           </button>
         </nav>
       </header>
-      <p v-if="loading" role="status">Getting your event access ready...</p>
-      <p v-else-if="error" role="alert">
+      <AuthenticatedPageSkeleton
+        v-if="pageSkeleton"
+        :variant="page === 'attendees' ? 'attendees' : page === 'purchase' ? 'purchase' : 'checkin'"
+      />
+      <p v-if="error && !pageSkeleton" role="alert">
         {{ error }} <button class="rh-row-button" @click="load">Try again</button>
       </p>
-      <template v-else-if="context"
+      <template v-if="context"
         ><p v-if="message" role="status">{{ message }}</p>
         <WorkspaceDoorCheckin
           v-if="page === 'checkin'"
@@ -92,3 +114,9 @@ onBeforeUnmount(() => {
 <style src="@/assets/event-workspace/brand.css"></style>
 <style src="@/assets/event-workspace/attendees.css"></style>
 <style src="@/assets/event-workspace/checkin.css"></style>
+
+<style scoped>
+main[data-page-loading] > :not(header, .auth-skeleton) {
+  display: none !important;
+}
+</style>

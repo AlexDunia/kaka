@@ -60,11 +60,7 @@ const navigateToPost = (slug) => {
 <template>
   <div class="blog-list">
     <div class="blog-header">
-      <img
-        :src="brandLogoUrl"
-        alt="Rush Hour"
-        class="kaka-logo"
-      />
+      <img :src="brandLogoUrl" alt="Rush Hour" class="kaka-logo" />
       <span class="blog-text">Blog</span>
     </div>
 
@@ -91,7 +87,7 @@ const navigateToPost = (slug) => {
         <!-- Content Section -->
         <div class="post-content">
           <h2 class="post-title" @click="navigateToPost(post.slug)">{{ post.title }}</h2>
-          <div class="read-more" @click="navigateToPost(post.slug)">Read more →</div>
+          <div class="read-more" @click="navigateToPost(post.slug)">Read more</div>
         </div>
       </article>
     </div>
@@ -133,7 +129,7 @@ const navigateToPost = (slug) => {
 
 .blog-text {
   font-size: 2rem;
-  color:var(--color-text);
+  color: var(--color-text);
   font-weight: 700;
   background: linear-gradient(120deg, var(--color-surface), #4fc3f7);
   -webkit-background-clip: text;
@@ -179,7 +175,7 @@ const navigateToPost = (slug) => {
 .post-card:hover {
   transform: translateY(-5px);
   box-shadow: var(--shadow-subtle);
-  border-color: rgba(79,195,247,0.110);
+  border-color: rgba(79, 195, 247, 0.11);
 }
 
 .post-image-container {
@@ -231,7 +227,7 @@ const navigateToPost = (slug) => {
 .post-title {
   font-size: 1.35rem;
   margin: 0 0 1.2rem;
-  color:var(--color-text);
+  color: var(--color-text);
   cursor: pointer;
   transition: all 0.3s ease;
   line-height: 1.3;
@@ -294,7 +290,12 @@ const navigateToPost = (slug) => {
   content: '';
   display: block;
   height: 220px;
-  background: linear-gradient(90deg, var(--color-surface) 0%, var(--color-surface) 50%, var(--color-surface) 100%);
+  background: linear-gradient(
+    90deg,
+    var(--color-surface) 0%,
+    var(--color-surface) 50%,
+    var(--color-surface) 100%
+  );
   background-size: 200% 100%;
   animation: shimmer 1.5s infinite;
 }
@@ -315,7 +316,12 @@ const navigateToPost = (slug) => {
 .skeleton-title,
 .skeleton-meta,
 .skeleton-content-line {
-  background: linear-gradient(90deg, var(--color-surface) 0%, var(--color-surface) 50%, var(--color-surface) 100%);
+  background: linear-gradient(
+    90deg,
+    var(--color-surface) 0%,
+    var(--color-surface) 50%,
+    var(--color-surface) 100%
+  );
   background-size: 200% 100%;
   animation: shimmer 1.5s infinite;
   border-radius: 4px;
@@ -345,7 +351,7 @@ const navigateToPost = (slug) => {
   font-size: 1.1rem;
   background: rgba(255, 82, 82, 0.1);
   border-radius: 8px;
-  border: 1px solid rgba(255,82,82,0.110);
+  border: 1px solid rgba(255, 82, 82, 0.11);
   backdrop-filter: blur(10px);
   animation: fadeIn 0.6s ease-out;
 }

@@ -7,8 +7,7 @@ import {
   formatTrend,
 } from '@/utils/dashboardFormat'
 import { useWorkspacePrivacy } from '@/composables/useWorkspacePrivacy'
-import { DASHBOARD_PREVIEW } from '@/services/dashboardPreview'
-import { usePreviewWorkspaceAttendees } from './previewAttendeesModel'
+
 import {
   clampPercent,
   daysUntilEvent,
@@ -24,16 +23,7 @@ const chartScroll = ref(null)
 const selectedWeek = ref('')
 const privacyStatus = ref('')
 const event = computed(() => props.overview.event || {})
-// A guest page is not an event-wide aggregate. Preview data never supplies live metrics.
-const registrations = computed(() =>
-  DASHBOARD_PREVIEW ? usePreviewWorkspaceAttendees(event.value.id, event.value.ticket_mode) : null,
-)
-const registeredGuests = computed(() => registrations.value?.guests.value || [])
-const arrivedGuests = computed(() =>
-  registrations.value
-    ? registeredGuests.value.filter((guest) => registrations.value.everArrived(guest.id)).length
-    : (props.overview.metrics?.actual_attendance ?? null),
-)
+const arrivedGuests = computed(() => props.overview.metrics?.actual_attendance ?? null)
 const metricGroups = computed(() => props.overview.metrics?.by_currency || [])
 const registrationGuestTotal = computed(() =>
   metricGroups.value.length
@@ -153,14 +143,14 @@ function chartDate(value) {
             :href="destination('event-page')"
             @click.prevent="navigate('event-page')"
           >
-            <svg class="icon" aria-hidden="true"><use href="#ico-external" /></svg>View event
+            View event
           </a>
           <a
             class="btn btn-quiet"
             :href="destination('edit', { tab: 'details' })"
             @click.prevent="navigate('edit', { tab: 'details' })"
           >
-            <svg class="icon" aria-hidden="true"><use href="#ico-edit" /></svg>Edit event
+            Edit event
           </a>
         </div>
         <div
@@ -187,13 +177,7 @@ function chartDate(value) {
     <div class="section-title">
       <div>
         <h2 id="rh-free-overview-title">Your registrations</h2>
-        <p>
-          {{
-            DASHBOARD_PREVIEW
-              ? 'See how many guests have registered and who has arrived.'
-              : 'Totals include confirmed registrations and arrivals.'
-          }}
-        </p>
+        <p>Totals include confirmed registrations and arrivals.</p>
       </div>
     </div>
     <div class="rh-summary-grid rh-v19-summary">
@@ -238,9 +222,7 @@ function chartDate(value) {
             hidden ? 'Show monetary amounts on this page' : 'Hide monetary amounts on this page'
           "
         >
-          <svg class="icon" aria-hidden="true">
-            <use :href="hidden ? '#ico-eye-off' : '#ico-eye'" /></svg
-          ><span>{{ hidden ? 'Show amounts' : 'Hide amounts' }}</span>
+          <span>{{ hidden ? 'Show amounts' : 'Hide amounts' }}</span>
         </button>
       </div>
     </div>
@@ -474,7 +456,7 @@ function chartDate(value) {
             :href="destination('attendees')"
             @click.prevent="$emit('navigate', 'attendees')"
           >
-            View ticket holders →
+            View ticket holders
           </a>
         </div>
       </article>
