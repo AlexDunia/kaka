@@ -3695,3 +3695,53 @@ The chart is a STATIC illustration; replace its points from your sales data.
 @media(max-width:700px){.event-workspace .rh-story-dialog{max-height:calc(100dvh - 20px);width:calc(100vw - 22px);overflow-y:auto}.event-workspace .rh-story-shell{display:block}.event-workspace .rh-story-photo{min-height:220px;height:220px}.event-workspace .rh-story-content{padding:25px 24px 24px}.event-workspace .rh-story-content h2{font-size:22px}.event-workspace .rh-story-count{margin-bottom:16px}.event-workspace .rh-story-dots{padding-top:24px}.event-workspace .rh-story-tag{bottom:12px;left:12px}}
 @media(max-width:420px){.event-workspace [data-route="promote"] .rh-story-actions{align-items:stretch;flex-direction:column-reverse}.event-workspace [data-route="promote"] .rh-story-actions .rh33-action{width:100%}.event-workspace .rh-story-content{padding:24px 20px}.event-workspace .rh-story-photo{height:190px;min-height:190px}}
 @media(prefers-reduced-motion:reduce){.event-workspace [data-route="purchase"] .rh-v25-info-card,.event-workspace [data-route="purchase"] .rh-v24-guest-name{transition:none}}
+
+/* Keep purchases within the workspace without clipping their contents. */
+.event-workspace [data-route="attendees"] .rh-v19-table {
+  width:100%;
+  min-width:0;
+  table-layout:fixed;
+}
+.event-workspace [data-route="attendees"] .rh-v19-table td,
+.event-workspace [data-route="attendees"] .rh-v19-table .rh-v19-buyer-cell {
+  min-width:0;
+  overflow-wrap:anywhere;
+  white-space:normal;
+}
+.event-workspace [data-route="attendees"] .rh-v19-progress,
+.event-workspace [data-route="attendees"] .rh-purchase-column-label {
+  white-space:normal;
+}
+.event-workspace [data-route="attendees"] .rh-table-person,
+.event-workspace [data-route="attendees"] .rh-table-entity {
+  min-width:0;
+}
+.event-workspace [data-route="attendees"] .rh-table-entity strong,
+.event-workspace [data-route="attendees"] .rh-table-entity small {
+  white-space:normal;
+  overflow:visible;
+  overflow-wrap:anywhere;
+}
+.event-workspace [data-route="attendees"] .rh-purchase-search {
+  flex-wrap:wrap;
+}
+.event-workspace [data-route="attendees"] .rh-v22-view-btn {
+  box-sizing:border-box;
+  min-width:0;
+  max-width:100%;
+  white-space:normal;
+  text-align:center;
+}
+@media(min-width:761px) {
+  .event-workspace [data-route="attendees"] .rh-v19-table thead th {
+    padding-inline:12px!important;
+  }
+  .event-workspace [data-route="attendees"] .rh-v19-table tbody td {
+    padding-inline:12px;
+  }
+  .event-workspace [data-route="attendees"] .rh-v19-table thead .rh-purchase-buyer-head {width:30%}
+  .event-workspace [data-route="attendees"] .rh-v19-table thead .rh-purchase-ticket-head {width:17%}
+  .event-workspace [data-route="attendees"] .rh-v19-table thead .rh-purchase-arrival-head {width:23%}
+  .event-workspace [data-route="attendees"] .rh-v19-table thead .rh-purchase-date-head {width:16%}
+  .event-workspace [data-route="attendees"] .rh-v19-table thead .rh-purchase-details-head {width:14%}
+}

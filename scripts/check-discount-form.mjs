@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
 import { createServer } from 'vite'
-import { createRenderer, nextTick, ssrContextKey } from 'vue'
+import { createRenderer, createSSRApp, nextTick, ssrContextKey } from 'vue'
+import { renderToString } from '@vue/server-renderer'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import axios from 'axios'
 
 const server = await createServer({ server: { middlewareMode: true } })
+globalThis.document = { activeElement: null, body: { style: { overflow: '' } } }
 try {
   const { isDiscountWorkspace, discountDestination } = await server.ssrLoadModule(
     '/src/components/event-workspace/discountRoutes.js',
@@ -25,7 +27,14 @@ try {
     view: 'share',
     tab: 'discounts',
   })
-  assert.deepEqual(discountDestination({ view: 'promo' }, false), { view: 'promo' })
+  assert.deepEqual(discountDestination({ view: 'promo' }, false), {
+    view: 'share',
+    tab: 'discounts',
+  })
+  assert.deepEqual(
+    discountDestination({ view: 'purchase', order: 'BOOK1', returnDiscount: 'SAVE15' }),
+    { view: 'purchase', order: 'BOOK1', returnDiscount: 'SAVE15' },
+  )
   const { discountToApi, discountFromApi } = await server.ssrLoadModule(
     '/src/components/event-workspace/discountFormat.js',
   )
@@ -56,6 +65,18 @@ try {
   const { default: Form } = await server.ssrLoadModule(
     '/src/components/event-workspace/WorkspaceDiscountForm.vue',
   )
+  const previewRouter = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }],
+  })
+  await previewRouter.push('/dashboard/events/30?view=promo&screen=create-discount')
+  const preview = createSSRApp(Form, { eventId: 30, overview: { ticket_types: [] }, codes: [] })
+  preview.use(previewRouter)
+  const markup = await renderToString(preview)
+  assert.match(markup, /^<dialog[^>]*aria-labelledby="rh-discount-form-title"/)
+  assert.match(markup, /Code details/)
+  assert.match(markup, /Tickets and uses/)
+  assert.match(markup, /Close discount code form/)
   // Exercise the component's real setup and save handlers without a browser DOM.
   Form.render = () => null
   const renderer = createRenderer({
@@ -64,7 +85,7 @@ try {
     remove() {},
     parentNode() {},
     nextSibling() {},
-    createElement: () => ({}),
+    createElement: () => ({ showModal() {} }),
     createText: () => ({}),
     setText() {},
     setElementText() {},
@@ -87,6 +108,7 @@ try {
   app.use(router)
   app.provide(ssrContextKey, {})
   app.mount({})
+  assert.equal(document.body.style.overflow, 'hidden')
   const state = app._instance.setupState
   await nextTick()
   state.chooseTickets('17', true)
@@ -152,6 +174,7 @@ try {
     assert.equal(state.saving, false, 'failed saves must allow retry')
   }
   app.unmount()
+  assert.equal(document.body.style.overflow, '')
   console.log(
     'PASS: money and date contracts, invalid input, successful save, duplicate submission, permission/validation/server failures, and retry recovery.',
   )

@@ -1,0 +1,138 @@
+/* One owner for workspace card-header rhythm. Important resets are intentional:
+   legacy page CSS and the global typography layer also use important margins. */
+#app .event-workspace .content .rh-card-heading {
+  --rh-card-heading-after: 0px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-16);
+  min-width: 0;
+  box-sizing: border-box;
+  padding-block: var(--ds-space-24) !important;
+  margin-bottom: var(--rh-card-heading-after) !important;
+  background: color-mix(in srgb, var(--ds-color-surface-subtle) 40%, var(--ds-color-surface));
+  border-bottom: 1px solid color-mix(in srgb, var(--ds-color-border) 50%, transparent);
+}
+#app .event-workspace .content .rh-card-heading > div {
+  min-width: 0;
+}
+#app .event-workspace .content .rh-card-heading :is(h2, h3, h4) {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-8);
+  min-width: 0;
+  max-width: 100%;
+  margin: 0 !important;
+  padding: 0 !important;
+  font-size: var(--ds-size-h3) !important;
+  font-weight: var(--ds-weight-semibold) !important;
+  line-height: 1.25 !important;
+  overflow-wrap: anywhere;
+}
+#app .event-workspace .content .rh-card-heading :is(h2, h3, h4) > :is(img, svg) {
+  flex: none;
+  width: var(--rh-auth-artwork-size, 20px);
+  height: var(--rh-auth-artwork-size, 20px);
+  margin: 0 !important;
+}
+#app .event-workspace .content .rh-card-heading p {
+  margin: 0 !important;
+  padding: 0 !important;
+  font-size: var(--ds-size-small) !important;
+  line-height: 1.5 !important;
+  color: var(--ds-color-text-secondary);
+}
+#app .event-workspace .content .rh-card-heading :is(h2, h3, h4) + p {
+  margin-top: var(--ds-space-8) !important;
+}
+#app .event-workspace .content .rh-card-heading--stacked {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+}
+/* Padded cards keep their body insets. Only the heading occupies the full top edge. */
+#app .event-workspace .content :has(> .rh-card-heading--inset) {
+  padding-top: 0 !important;
+}
+#app .event-workspace .content .rh-card-heading--inset {
+  --rh-card-heading-after: var(--ds-space-24);
+  margin-top: 0 !important;
+  margin-inline: calc(-1 * var(--rh-card-heading-inset, 28px)) !important;
+  padding-inline: var(--rh-card-heading-inset, 28px) !important;
+  border-radius: var(--ds-radius-card) var(--ds-radius-card) 0 0;
+}
+#app .event-workspace .content .rh-card-heading--plain {
+  --rh-card-heading-after: var(--ds-space-24);
+  padding: 0 !important;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+#app .event-workspace .content .rh-module-title.rh-card-heading {
+  --rh-card-heading-after: var(--ds-space-24);
+}
+#app .event-workspace .content .rh-d13-list-head.rh-card-heading {
+  --rh-card-heading-after: 0px;
+}
+#app .event-workspace .content :is(.rhe-get-paid, .rh-dc-qr-card) > .rh-card-heading {
+  --rh-card-heading-after: 0px;
+}
+#app .event-workspace .content .rh-card-heading--subsection {
+  margin-top: var(--ds-space-32) !important;
+}
+#app .event-workspace .content .rh-booking-items > .rh-card-heading {
+  padding-inline: var(--ds-space-24);
+}
+#app .event-workspace .content .rh-overview-section .panel-pad {
+  --rh-card-heading-inset: var(--ds-rhythm-card-padding);
+}
+#app .event-workspace .content .overview-card-heading-flush {
+  padding-inline: var(--ds-rhythm-card-padding);
+}
+#app .event-workspace .content .rh35-detail-panel {
+  --rh-card-heading-inset: 30px;
+}
+#app .event-workspace .content .rhe-card {
+  --rh-card-heading-inset: 28px;
+}
+#app .event-workspace .content .rh33-card-pad {
+  --rh-card-heading-inset: 36px;
+}
+#app .event-workspace .content :is(.rh-dc-manage-module, .rh-dc-staff-access) {
+  --rh-card-heading-inset: 32px;
+}
+#app .event-workspace .content :is(.rh-v26-visit-card, .rh-v26-activity-card) {
+  --rh-card-heading-inset: 28px;
+}
+@media (max-width: 1050px) {
+  #app .event-workspace .content .rhe-card {
+    --rh-card-heading-inset: 24px;
+  }
+}
+@media (max-width: 760px) {
+  #app .event-workspace .content .rhe-card {
+    --rh-card-heading-inset: 20px;
+  }
+  #app .event-workspace .content .rh-dc-manage-module {
+    --rh-card-heading-inset: 20px;
+  }
+  #app .event-workspace .content .rh-dc-staff-access {
+    --rh-card-heading-inset: 24px;
+  }
+  #app .event-workspace .content :is(.rh-v26-visit-card, .rh-v26-activity-card) {
+    --rh-card-heading-inset: 16px;
+  }
+  #app .event-workspace .content .rh-card-heading {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 650px) {
+  #app .event-workspace .content .rh35-detail-panel {
+    --rh-card-heading-inset: 19px;
+  }
+}
+@media (max-width: 600px) {
+  #app .event-workspace .content .rh33-card-pad {
+    --rh-card-heading-inset: 19px;
+  }
+}

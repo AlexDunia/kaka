@@ -1,4 +1,5 @@
 <script setup>
+import AuthenticatedEmoji from '@/components/AuthenticatedEmoji.vue'
 import AuthenticatedPageSkeleton from '@/components/AuthenticatedPageSkeleton.vue'
 import { usePageLoading } from '@/composables/usePageLoading'
 
@@ -110,9 +111,9 @@ onBeforeUnmount(() => {
 <template>
   <AuthenticatedPageSkeleton v-if="pageSkeleton" variant="access" />
   <section v-show="!pageSkeleton" class="rh-module rh-form-panel rhs-form">
-    <div class="rh-module-title">
+    <div class="rh-module-title rh-card-heading">
       <div>
-        <h2>Event sales and status</h2>
+        <h2><AuthenticatedEmoji name="security" />Event sales and status</h2>
         <p>
           Closing sales keeps valid reservations. Cancelling stops entry and starts refunds.
           Archiving keeps your records and waits until payments and refunds are settled.
@@ -121,7 +122,7 @@ onBeforeUnmount(() => {
     </div>
     <p v-if="state">Current status: {{ state.replaceAll('_', ' ') }}</p>
     <p v-if="version">
-      Saved booking deadline: {{ savedCutoff || 'No extra deadline'
+      Saved ticket deadline: {{ savedCutoff || 'No extra deadline'
       }}<span v-if="timezone"> · Event timezone: {{ timezone }}</span>
     </p>
     <form @submit.prevent="submit">
@@ -131,7 +132,7 @@ onBeforeUnmount(() => {
           ><select v-model="action" :disabled="busy">
             <option value="close_sales">Close sales</option>
             <option value="open_sales">Reopen sales</option>
-            <option value="set_cutoff">Set booking deadline</option>
+            <option value="set_cutoff">Set ticket deadline</option>
             <option value="complete">Complete ended event</option>
             <option value="cancel">Cancel event and start refunds</option>
             <option value="archive">Archive event</option>
@@ -142,7 +143,7 @@ onBeforeUnmount(() => {
           ><textarea v-model="reason" minlength="3" maxlength="300" required :disabled="busy" />
         </label>
         <label v-if="action === 'set_cutoff'" class="rh-field"
-          ><span>Booking deadline with time zone offset (leave empty to clear)</span
+          ><span>Ticket deadline with time zone offset (leave empty to clear)</span
           ><input v-model="cutoff" placeholder="2030-06-21T17:00:00+01:00" :disabled="busy"
         /></label>
       </div>

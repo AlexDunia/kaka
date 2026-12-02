@@ -1,4 +1,5 @@
 <script setup>
+import AuthenticatedEmoji from '@/components/AuthenticatedEmoji.vue'
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import QrcodeVue from 'qrcode.vue'
 import { formatMoneyMinor } from '@/utils/dashboardFormat'
@@ -137,7 +138,7 @@ defineExpose({ open })
     @close="stopCamera"
   >
     <template v-if="mode === 'scan'"
-      ><h2>Scan a ticket</h2>
+      ><h2><AuthenticatedEmoji name="qr" />Scan a ticket</h2>
       <p>Point your camera at the QR code on the guest’s ticket.</p>
       <video v-if="cameraRunning" ref="video" playsinline muted class="workspace-camera" />
       <p v-if="error" role="alert">{{ error }}</p>
@@ -160,7 +161,7 @@ defineExpose({ open })
           ><span class="rh-wordmark-tickets">Tickets</span></span
         >
         <p class="rh-note">Purchase receipt</p>
-        <h2>{{ event?.title }}</h2>
+        <h2><AuthenticatedEmoji name="ticket" />{{ event?.title }}</h2>
         <div class="rh-detail-list">
           <div>
             <span>Order</span><strong>{{ order.id }}</strong>
@@ -207,7 +208,7 @@ defineExpose({ open })
       </div></template
     >
     <template v-else-if="mode === 'entrance' && entrance"
-      ><h2>{{ entrance.name }}</h2>
+      ><h2><AuthenticatedEmoji name="ticket" />{{ entrance.name }}</h2>
       <p>{{ entrance.contact || 'No entrance contact added yet.' }}</p>
       <QrcodeVue :value="entranceUrl" :size="192" level="M" class="workspace-entrance-qr" />
       <p class="rh-note">

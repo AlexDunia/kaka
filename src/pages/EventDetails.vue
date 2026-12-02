@@ -343,7 +343,9 @@ async function loadEvent() {
       lastTrackedId = data.id
       void trackEventView(data.id, {
         sourceCode: typeof route.query.src === 'string' ? route.query.src : null,
-      }).catch(() => {})
+      }).catch(() => {
+        if (lastTrackedId === data.id) lastTrackedId = undefined
+      })
     }
     relatedEvents.value = profile.value.related
     if (authStore.isAuthenticated)
@@ -455,8 +457,8 @@ onBeforeUnmount(() => {
             <span class="ep-eyebrow">{{ profile.category }}</span>
             <h1 id="ep-event-title">{{ profile.title }}</h1>
             <p v-if="profile.lifecycleState === 'cancelled'" role="status">
-              This event has been cancelled. Bookings are closed. Refund updates will be sent to
-              buyers.
+              This event has been cancelled. You can no longer get tickets. Refund updates will be
+              sent to buyers.
             </p>
             <p v-if="profile.summary" class="ep-hero-summary">{{ profile.summary }}</p>
             <div v-if="profile.tags.length" class="ep-system-hero-tags">
@@ -812,7 +814,7 @@ onBeforeUnmount(() => {
             </button>
           </div>
           <p class="ep-ticket-help">
-            Need a hand with your booking? <RouterLink to="/contact">Get in touch</RouterLink>
+            Need help with your tickets? <RouterLink to="/contact">Get in touch</RouterLink>
           </p>
         </aside>
       </div>

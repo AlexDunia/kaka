@@ -1,4 +1,5 @@
 <script setup>
+import AuthenticatedEmoji from '@/components/AuthenticatedEmoji.vue'
 import { computed, reactive, ref } from 'vue'
 
 import { formatMoneyMinor } from '@/utils/dashboardFormat'
@@ -33,7 +34,7 @@ function change(t, delta) {
     <div class="rh-page-heading">
       <div>
         <span class="rh-eyebrow">Public event page / Preview</span>
-        <h1 id="rh-public-heading">Your event page preview</h1>
+        <h1 id="rh-public-heading"><AuthenticatedEmoji name="eye" />Your event page preview</h1>
         <p>See your event page as buyers will. Checkout isn’t available yet.</p>
       </div>
       <button class="rh-button rh-button-outline" @click="$emit('navigate', 'overview')">
@@ -60,16 +61,16 @@ function change(t, delta) {
                 ? 'Live now'
                 : 'Upcoming'
         }}</span>
-        <h2 id="rh-public-title">{{ event.title }}</h2>
+        <h2 id="rh-public-title"><AuthenticatedEmoji name="eye" />{{ event.title }}</h2>
         <p>{{ overviewEventDate(event) }}</p>
         <p>{{ event.venue || 'Venue to be confirmed' }}</p>
       </div>
     </div>
     <div class="rh-two-col rh-public-columns">
       <div class="rh-module">
-        <div class="rh-module-title">
+        <div class="rh-module-title rh-card-heading">
           <div>
-            <h2>About this event</h2>
+            <h2><AuthenticatedEmoji name="info" />About this event</h2>
             <p>See what your event has in store.</p>
           </div>
         </div>
@@ -102,9 +103,9 @@ function change(t, delta) {
         </div>
       </div>
       <div class="rh-module">
-        <div class="rh-module-title">
+        <div class="rh-module-title rh-card-heading">
           <div>
-            <h2>Choose your tickets</h2>
+            <h2><AuthenticatedEmoji name="ticket" />Choose your tickets</h2>
             <p>Select a ticket type and how many tickets you’d like.</p>
           </div>
         </div>

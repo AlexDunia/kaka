@@ -1,4 +1,5 @@
 <script setup>
+import AuthenticatedEmoji from '@/components/AuthenticatedEmoji.vue'
 import SkeletonTableRows from '@/components/SkeletonTableRows.vue'
 import AuthenticatedPageSkeleton from '@/components/AuthenticatedPageSkeleton.vue'
 import { usePageLoading } from '@/composables/usePageLoading'
@@ -10,7 +11,6 @@ import { useRoute } from 'vue-router'
 import {
   inviteDoorStaff,
   operationsError,
-  setAdmissionPolicy,
   getEventStaff,
   revokeEventStaff,
 } from '@/services/eventOperationsService'
@@ -21,7 +21,7 @@ import WorkspaceAttendees from './WorkspaceAttendees.vue'
 import WorkspaceSupport from './WorkspaceSupport.vue'
 
 const props = defineProps({ eventId: [String, Number], overview: Object })
-const emit = defineEmits(['navigate', 'notify'])
+const emit = defineEmits(['navigate', 'notify', 'refresh'])
 const route = useRoute()
 const event = computed(() => props.overview.event || {})
 const model = useWorkspaceAttendees(props.eventId, event.value.ticket_mode)
@@ -36,7 +36,6 @@ const managed = computed(() =>
   entrances.value.find((d) => String(d.id) === String(route.query.entrance)),
 )
 const adding = computed(() => route.query.entrance === 'new')
-const selectedGuest = computed(() => guests.value.find((g) => g.id === route.query.doorGuest))
 const guestPage = computed(() => Boolean(route.query.doorGuest || route.query.history))
 const detailPage = computed(() => (route.query.history ? 'checkin' : 'purchase'))
 const currentEntrance = ref(entrances.value[0]?.id)
@@ -60,6 +59,7 @@ watch(
 )
 const search = ref(''),
   status = ref('all'),
+  ticketType = ref('all'),
   entranceFilter = ref('all'),
   day = ref(''),
   time = ref('')
@@ -72,33 +72,50 @@ const entriesAt = (door) =>
     .slice()
     .reverse()
 const entranceCount = (door) => entriesAt(door).reduce((total, row) => total + row.count, 0)
-const checkedIn = computed(() => guests.value.filter((g) => model.everArrived(g.id)).length)
-const insideNow = computed(() => guests.value.filter((g) => model.inside(g.id)).length)
-const latest = computed(() => [...movements.value].reverse().find((v) => v.kind === 'in'))
+const admissionSummary = computed(() => model.context.value?.summary)
+const totals = computed(() => admissionSummary.value?.totals)
+const checkedIn = computed(() => totals.value?.checked_in)
+const insideNow = computed(() => totals.value?.inside_now)
+const latest = computed(() => admissionSummary.value?.latest_entry)
+const canCheckIn = computed(() => entrances.value.some((door) => door.can_check_in))
 const stamp = (value) =>
   value
     ? `${visitDate(value, event.value.timezone)}, ${visitDate(value, event.value.timezone, true)}`
     : 'Not arrived'
-const latestName = computed(
-  () => guests.value.find((g) => g.id === latest.value?.id)?.name || 'No arrivals yet',
-)
+const latestMessage = computed(() => {
+  if (!admissionSummary.value) return 'Getting your latest check-in...'
+  if (!latest.value) return 'No one has checked in yet.'
+  const { attendee_name: name, count, occurred_at: at } = latest.value
+  const who = name
+    ? count > 1
+      ? `${name} and ${count - 1} ${count === 2 ? 'other guest' : 'other guests'}`
+      : name
+    : count > 1
+      ? `${count} guests`
+      : 'A guest'
+  const time = visitDate(at, event.value.timezone, true)
+    .toLowerCase()
+    .replace('am', 'a.m.')
+    .replace('pm', 'p.m.')
+  return `${who} checked in at ${time}`
+})
 const lastEntry = (id) => [...model.visits(id)].reverse().find((v) => v.kind === 'in')
-const filteredGuests = computed(() =>
-  guests.value.filter((g) => {
-    const selected = entrances.value.find((d) => String(d.id) === entranceFilter.value)
-    return (
-      [g.name, g.email, g.id, g.type]
-        .join(' ')
-        .toLowerCase()
-        .includes(search.value.trim().toLowerCase()) &&
-      (status.value === 'all' ||
-        (status.value === 'inside' && model.inside(g.id)) ||
-        (status.value === 'left' && model.guestState(g.id) === 'Has left') ||
-        (status.value === 'not-arrived' && !model.everArrived(g.id))) &&
-      (!selected || model.visits(g.id).some((v) => belongsTo(v, selected)))
-    )
-  }),
-)
+const filteredGuests = computed(() => guests.value)
+const ticketTypes = computed(() => props.overview.ticket_types || [])
+function guestFilters(page = 1) {
+  return {
+    page,
+    q: search.value.trim() || undefined,
+    source: 'all',
+    code: undefined,
+    channel: undefined,
+    ticket_type_id: ticketType.value === 'all' ? undefined : ticketType.value,
+    arrival_status: status.value === 'all' ? undefined : status.value,
+    entrance_id: entranceFilter.value === 'all' ? undefined : entranceFilter.value,
+  }
+}
+if (!guestPage.value && tab.value === 'checkin' && !managing.value)
+  void model.setListFilters(guestFilters())
 function clearMovementFilters() {
   day.value = ''
   time.value = ''
@@ -191,6 +208,7 @@ async function record(guest, kind, entranceId = currentEntrance.value) {
     if (disposed) return result.ok
     scanError.value = result.message
     if (result.ticket_public_id) scanGuest.value = { ...scanGuest.value, ...result }
+    if (result.ok) emit('refresh')
     notify(result.message)
     return result.ok
   }
@@ -224,17 +242,6 @@ async function revokeStaff(id, invitation = false) {
     notify(operationsError(err, 'Access could not be revoked.'))
   } finally {
     staffBusy.value = false
-  }
-}
-async function changeReentry(event) {
-  const value = event.target.checked
-  event.target.checked = Boolean(model.context.value?.event.allow_reentry)
-  try {
-    await setAdmissionPolicy(props.eventId, value)
-    await model.loadContext()
-    notify('Re-entry policy saved.')
-  } catch (err) {
-    notify(operationsError(err, 'The re-entry policy was not saved.'))
   }
 }
 const entranceForm = reactive({
@@ -433,10 +440,11 @@ async function printEntrance(door) {
   })
   watch(search, () => {
     clearTimeout(searchTimer)
-    searchTimer = setTimeout(
-      () => model.loadAttendees({ page: 1, q: search.value.trim() || undefined }),
-      300,
-    )
+    searchTimer = setTimeout(() => model.loadAttendees(guestFilters()), 300)
+  })
+  watch([ticketType, status, entranceFilter], () => {
+    clearTimeout(searchTimer)
+    void model.loadAttendees(guestFilters())
   })
   watch([scanCode, currentEntrance, scanDirection], () => {
     lookupVersion++
@@ -485,34 +493,6 @@ const movementSkeleton = useMinimumLoading(model.historyLoading)
       <button class="rh-row-button" @click="model.retry">Try again</button>
     </p>
     <template v-if="guestPage">
-      <div
-        v-if="selectedGuest && !route.query.history"
-        class="rh-dc-guest-controls flex flex-wrap items-center gap-3"
-      >
-        <span
-          ><strong>{{ selectedGuest.name }}</strong> ·
-          {{ model.guestState(selectedGuest.id) }}</span
-        >
-        <label
-          >Entrance<select v-model="currentEntrance">
-            <option
-              v-for="door in entrances"
-              :key="door.id"
-              :value="door.id"
-              :disabled="!door.active"
-            >
-              {{ door.name }}
-            </option>
-          </select></label
-        >
-        <button
-          class="rh-button rh-button-dark"
-          type="button"
-          @click="record(selectedGuest, model.inside(selectedGuest.id) ? 'out' : 'in')"
-        >
-          {{ model.inside(selectedGuest.id) ? 'Record exit' : 'Check in guest' }}
-        </button>
-      </div>
       <WorkspaceAttendees
         :page="detailPage"
         :context="route.query.doorGuest ? 'door' : undefined"
@@ -520,6 +500,7 @@ const movementSkeleton = useMinimumLoading(model.historyLoading)
         :event-id="eventId"
         @navigate="$emit('navigate', $event)"
         @notify="$emit('notify', $event)"
+        @scan="openScan()"
       />
     </template>
     <section
@@ -540,7 +521,7 @@ const movementSkeleton = useMinimumLoading(model.historyLoading)
               />
             </svg>
           </div>
-          <h1>Start door check-in</h1>
+          <h1><AuthenticatedEmoji name="door" />Start door check-in</h1>
           <p>Start check-in to record guest arrivals.</p>
           <button
             class="rh-button rh-button-dark rh-dc-activate-btn"
@@ -571,6 +552,7 @@ const movementSkeleton = useMinimumLoading(model.historyLoading)
             @click="changeTab(name)"
             @keydown="tabKeys"
           >
+            <AuthenticatedEmoji :name="name === 'checkin' ? 'check' : 'door'" />
             {{ name === 'checkin' ? 'Check-in' : 'Entrances' }}
           </button>
         </div>
@@ -585,25 +567,26 @@ const movementSkeleton = useMinimumLoading(model.historyLoading)
           role="tabpanel"
           aria-labelledby="rh-dc-tab-checkin"
         >
-          <div class="rh-dc-top">
-            <div class="rh-dc-overview">
-              <div class="rh-dc-titleline">
-                <div>
-                  <h1>
-                    This is your door check-in for <span>{{ event.title }}</span>
-                  </h1>
-                  <p class="rh-dc-active-line">
-                    <span class="rh-dc-live-dot" aria-hidden="true" /> Active
-                  </p>
-                </div>
-              </div>
-              <div class="rh-dc-latest">
-                <span>Latest check-in</span><strong>{{ latestName }}</strong
-                ><small>{{ latest ? stamp(latest.at) : '' }}</small>
-              </div>
+          <section class="rh-module rh-dc-scan-hero" aria-labelledby="rh-dc-scan-title">
+            <div class="rh-dc-checkin-status" role="status">
+              <span v-if="admissionSummary"
+                ><AuthenticatedEmoji name="check" />{{
+                  canCheckIn ? 'Open for check-in' : 'Check-in is closed'
+                }}</span
+              >
+              <span class="rh-dc-latest"
+                ><strong>{{ latestMessage }}</strong
+                ><time v-if="latest" :datetime="latest.occurred_at">{{
+                  visitDate(latest.occurred_at, event.timezone)
+                }}</time></span
+              >
             </div>
-            <div class="rh-dc-scan-panel rh-dc-scan-simple">
-              <div class="rh-dc-scan-heading"><strong>Scan a guest’s ticket</strong></div>
+            <div class="rh-dc-doors-header rh-dc-scan-hero-heading">
+              <div>
+                <h1 id="rh-dc-scan-title">
+                  <AuthenticatedEmoji name="ticket" />Scan a guest ticket
+                </h1>
+              </div>
               <button
                 class="rh-button rh-button-dark rh-dc-primary-scan"
                 type="button"
@@ -612,43 +595,50 @@ const movementSkeleton = useMinimumLoading(model.historyLoading)
                 Scan tickets
               </button>
             </div>
-          </div>
-          <p class="rh-note">
-            Guest counts cover this page only. Scanned tickets show confirmed admission totals.
+          </section>
+          <p v-if="admissionSummary && !admissionSummary.has_entries" class="rh-note">
+            {{
+              canCheckIn
+                ? 'Scan your first guest’s ticket to welcome them in. Your check-in activity will appear here.'
+                : 'Entry is closed. You can still scan tickets to record exits at an active entrance.'
+            }}
           </p>
-          <label v-if="model.canManage.value" class="rh-field"
-            ><span>Allow re-entry after an exit</span
-            ><input
-              type="checkbox"
-              :checked="model.context.value?.event.allow_reentry"
-              @change="changeReentry($event)"
-          /></label>
-          <div class="rh-dc-numbers" aria-label="Check-in totals">
+          <div
+            v-if="admissionSummary?.has_entries && totals"
+            class="rh-dc-numbers"
+            aria-label="Check-in totals"
+          >
             <div>
-              <span>{{ free ? 'Registrations' : 'Tickets' }}</span
-              ><strong>{{ guests.length }}</strong>
+              <span
+                ><AuthenticatedEmoji :name="free ? 'people' : 'ticket'" />{{
+                  'Guests with tickets'
+                }}</span
+              ><strong>{{ totals.guests }}</strong>
             </div>
             <div>
-              <span>Checked in</span><strong>{{ checkedIn }}</strong>
+              <span><AuthenticatedEmoji name="check" />Checked in</span
+              ><strong>{{ checkedIn }}</strong>
             </div>
             <div>
-              <span>Inside now</span><strong>{{ insideNow }}</strong>
+              <span><AuthenticatedEmoji name="door" />Inside now</span
+              ><strong>{{ insideNow }}</strong>
             </div>
             <div>
-              <span>Not arrived</span><strong>{{ guests.length - checkedIn }}</strong>
+              <span><AuthenticatedEmoji name="clock" />Not arrived</span
+              ><strong>{{ totals.not_arrived }}</strong>
             </div>
           </div>
           <section
+            v-if="admissionSummary?.has_entries && model.context.value?.role !== 'door'"
             class="rh-module rh-v22-door-search rh-dc-activity"
             aria-labelledby="rh-dc-activity-title"
           >
-            <div class="rh-dc-activity-head">
-              <div>
-                <h2 id="rh-dc-activity-title">Guest activity</h2>
-                <p>See who has arrived and who is still to come.</p>
-              </div>
-              <span role="status">{{ filteredGuests.length }} of {{ guests.length }} guests</span>
-            </div>
+            <header class="rh-dc-activity-head rh-card-heading">
+              <h2 id="rh-dc-activity-title"><AuthenticatedEmoji name="people" />Guest activity</h2>
+              <span role="status"
+                >{{ guests.length }} of {{ model.attendeePage.value.total }} matching guests</span
+              >
+            </header>
             <div class="rh-filterbar rh-v22-door-filters rh-dc-filterbar">
               <label class="rh-field rh-search-field"
                 ><span class="rh-sr">Search guests</span
@@ -659,19 +649,25 @@ const movementSkeleton = useMinimumLoading(model.historyLoading)
                   :placeholder="'Start of guest name or email'" /></label
               ><label class="rh-field rh-compact-select"
                 ><span class="rh-sr">Filter by status</span
-                ><select v-model="status" disabled>
+                ><select v-model="status">
                   <option value="all">All guests</option>
-                  <option value="inside">Inside now</option>
-                  <option value="left">Has left</option>
+                  <option value="inside">Checked in</option>
+                  <option value="left">Checked out</option>
                   <option value="not-arrived">Not arrived</option>
                 </select></label
               ><label class="rh-field rh-compact-select"
-                ><span class="rh-sr">Filter by entrance</span
-                ><select v-model="entranceFilter" disabled>
-                  <option value="all">
-                    {{ entrances.length === 1 ? entrances[0].name : 'All entrances' }}
+                ><span class="rh-sr">Filter by ticket type</span
+                ><select v-model="ticketType">
+                  <option value="all">All ticket types</option>
+                  <option v-for="type in ticketTypes" :key="type.id" :value="String(type.id)">
+                    {{ type.name }}
                   </option>
-                  <template v-if="entrances.length > 1"
+                </select></label
+              ><label class="rh-field rh-compact-select"
+                ><span class="rh-sr">Filter by entrance</span
+                ><select v-model="entranceFilter">
+                  <option value="all">All entrances</option>
+                  <template
                     ><option v-for="door in entrances" :key="door.id" :value="String(door.id)">
                       {{ door.name }}
                     </option></template
@@ -715,7 +711,13 @@ const movementSkeleton = useMinimumLoading(model.historyLoading)
                       >
                     </td>
                     <td>
-                      <span>{{ stamp(lastEntry(guest.id)?.at) }}</span>
+                      <span>{{
+                        lastEntry(guest.id)
+                          ? stamp(lastEntry(guest.id).at)
+                          : model.everArrived(guest.id)
+                            ? 'View check-in history'
+                            : 'Not arrived'
+                      }}</span>
                     </td>
                     <td>
                       <a
@@ -726,9 +728,16 @@ const movementSkeleton = useMinimumLoading(model.historyLoading)
                       >
                     </td>
                   </tr>
-                  <tr v-if="!filteredGuests.length">
+                  <tr v-if="!filteredGuests.length && !model.error.value">
                     <td colspan="5" class="rh-dc-empty-records">
-                      No guest records are shown on this page.
+                      {{
+                        search ||
+                        ticketType !== 'all' ||
+                        status !== 'all' ||
+                        entranceFilter !== 'all'
+                          ? 'No guests match your filters.'
+                          : 'No guests to show on this page.'
+                      }}
                     </td>
                   </tr>
                 </tbody>
@@ -743,10 +752,7 @@ const movementSkeleton = useMinimumLoading(model.historyLoading)
                 class="rh-button rh-button-outline"
                 :disabled="model.attendeePage.value.current_page <= 1"
                 @click="
-                  model.loadAttendees({
-                    page: model.attendeePage.value.current_page - 1,
-                    q: search || undefined,
-                  })
+                  model.loadAttendees(guestFilters(model.attendeePage.value.current_page - 1))
                 "
               >
                 Previous</button
@@ -759,20 +765,19 @@ const movementSkeleton = useMinimumLoading(model.historyLoading)
                   model.attendeePage.value.current_page >= model.attendeePage.value.last_page
                 "
                 @click="
-                  model.loadAttendees({
-                    page: model.attendeePage.value.current_page + 1,
-                    q: search || undefined,
-                  })
+                  model.loadAttendees(guestFilters(model.attendeePage.value.current_page + 1))
                 "
               >
                 Next
               </button>
             </nav>
           </section>
-          <details class="rh-dc-movements">
+          <details v-if="admissionSummary?.has_entries" class="rh-dc-movements">
             <summary>Entries and exits <span>View history</span></summary>
             <section class="rh-module rh-v22-movements">
-              <div class="rh-module-title"><h2>Entries and exits</h2></div>
+              <div class="rh-module-title rh-card-heading">
+                <h2><AuthenticatedEmoji name="door" />Entries and exits</h2>
+              </div>
               <p class="rh-note">Day and time filters apply to this history page.</p>
               <div class="rh-v22-movement-filters">
                 <label class="rh-field"><span>Day</span><input v-model="day" type="date" /></label
@@ -830,9 +835,9 @@ const movementSkeleton = useMinimumLoading(model.historyLoading)
           aria-labelledby="rh-dc-tab-entrances"
         >
           <section class="rh-dc-doors-section" aria-labelledby="rh-dc-doors-heading">
-            <div class="rh-dc-doors-header">
+            <div class="rh-dc-doors-header rh-card-heading rh-card-heading--plain">
               <div>
-                <h2 id="rh-dc-doors-heading">Your entrances</h2>
+                <h2 id="rh-dc-doors-heading"><AuthenticatedEmoji name="door" />Your entrances</h2>
                 <p>Add entrances and keep track of where your guests check in.</p>
               </div>
               <button
@@ -844,8 +849,10 @@ const movementSkeleton = useMinimumLoading(model.historyLoading)
                 Add entrance
               </button>
             </div>
-            <section v-if="model.canManage.value" class="rh-module">
-              <h3>Staff access</h3>
+            <section v-if="model.canManage.value" class="rh-module rh-dc-staff-access">
+              <div class="rh-card-heading rh-card-heading--stacked rh-card-heading--inset">
+                <h3><AuthenticatedEmoji name="people" />Staff access</h3>
+              </div>
               <AuthenticatedPageSkeleton v-if="staffSkeleton" variant="staff" compact />
               <template v-if="staff"
                 ><div
@@ -931,7 +938,7 @@ const movementSkeleton = useMinimumLoading(model.historyLoading)
                       /></svg
                   ></span>
                   <div class="rh-dc-entrance-info">
-                    <h3>{{ door.name }}</h3>
+                    <h3><AuthenticatedEmoji name="door" />{{ door.name }}</h3>
                     <span
                       >{{ entranceCount(door) }}
                       {{
@@ -948,7 +955,7 @@ const movementSkeleton = useMinimumLoading(model.historyLoading)
                   <span>Check-in staff</span
                   ><strong>{{
                     true
-                      ? 'Manage staff invitations below'
+                      ? 'Manage access in the staff section'
                       : door.contacts.length
                         ? door.contacts[0].name +
                           (door.contacts.length > 1 ? ` +${door.contacts.length - 1} more` : '')
@@ -989,7 +996,9 @@ const movementSkeleton = useMinimumLoading(model.historyLoading)
         <template v-if="managed || adding"
           ><header class="rh-dc-manage-header">
             <div>
-              <h1 ref="entranceHeading" tabindex="-1">{{ managed?.name || 'Add an entrance' }}</h1>
+              <h1 ref="entranceHeading" tabindex="-1">
+                <AuthenticatedEmoji name="door" />{{ managed?.name || 'Add an entrance' }}
+              </h1>
               <p>
                 {{
                   managed
@@ -1010,7 +1019,9 @@ const movementSkeleton = useMinimumLoading(model.historyLoading)
           <div class="rh-dc-manage-layout">
             <form class="rh-dc-entrance-form rh-dc-contact-form" @submit.prevent="saveEntrance">
               <section class="rh-module rh-dc-manage-module">
-                <h2>Entrance details</h2>
+                <div class="rh-card-heading rh-card-heading--stacked rh-card-heading--inset">
+                  <h2><AuthenticatedEmoji name="door" />Entrance details</h2>
+                </div>
                 <label class="rh-field"
                   ><span>Entrance name</span
                   ><input
@@ -1034,11 +1045,15 @@ const movementSkeleton = useMinimumLoading(model.historyLoading)
                     ><span>Closes at (UTC, optional)</span
                     ><input v-model="entranceForm.closes_at" type="datetime-local" /></label
                 ></template>
-                <h2>Who will be at this entrance?</h2>
-                <p>
-                  Invite staff by email. Names and phone numbers are not saved by the invitation
-                  service.
-                </p>
+                <div
+                  class="rh-card-heading rh-card-heading--plain rh-card-heading--stacked rh-card-heading--subsection"
+                >
+                  <h2><AuthenticatedEmoji name="door" />Who will be at this entrance?</h2>
+                  <p>
+                    Invite staff by email. Names and phone numbers are not saved by the invitation
+                    service.
+                  </p>
+                </div>
                 <fieldset
                   v-for="(staff, i) in entranceForm.contacts"
                   :key="i"
@@ -1094,14 +1109,16 @@ const movementSkeleton = useMinimumLoading(model.historyLoading)
               </section>
             </form>
             <aside class="rh-dc-qr-card">
-              <h2>Your entrance QR code</h2>
-              <p>
-                {{
-                  managed
-                    ? 'Print this code and place it at your entrance.'
-                    : 'Create your entrance to get its QR code.'
-                }}
-              </p>
+              <div class="rh-card-heading rh-card-heading--plain rh-card-heading--stacked">
+                <h2><AuthenticatedEmoji name="qr" />Your entrance QR code</h2>
+                <p>
+                  {{
+                    managed
+                      ? 'Print this code and place it at your entrance.'
+                      : 'Create your entrance to get its QR code.'
+                  }}
+                </p>
+              </div>
               <QrcodeVue v-if="managed" :value="qrValue(managed)" :size="180" level="M" /><button
                 v-if="managed"
                 class="rh-button rh-button-outline"
@@ -1116,8 +1133,10 @@ const movementSkeleton = useMinimumLoading(model.historyLoading)
             </aside>
           </div>
           <section v-if="managed" class="rh-module rh-dc-manage-module rh-dc-entrance-entries">
-            <h2>Guests checked in here</h2>
-            <p>{{ entriesAt(managed).length }} recorded entries</p>
+            <div class="rh-card-heading rh-card-heading--stacked rh-card-heading--inset">
+              <h2><AuthenticatedEmoji name="people" />Guests checked in here</h2>
+              <p>{{ entriesAt(managed).length }} recorded entries</p>
+            </div>
             <div class="rh-table-scroll">
               <table class="rh-data-table rh-dc-table">
                 <thead>
@@ -1165,7 +1184,7 @@ const movementSkeleton = useMinimumLoading(model.historyLoading)
           </button></template
         >
         <div v-else class="rh-module rh-module rh-dc-manage-module">
-          <h1>This entrance isn’t available</h1>
+          <h1><AuthenticatedEmoji name="door" />This entrance isn’t available</h1>
           <p>Go back to your entrances to choose another one.</p>
         </div>
       </section>
@@ -1177,7 +1196,7 @@ const movementSkeleton = useMinimumLoading(model.historyLoading)
       @close="origin?.focus?.()"
     >
       <div class="rh-v22-dialog-head">
-        <h2 id="door-scan-title">Scan a guest’s ticket</h2>
+        <h2 id="door-scan-title"><AuthenticatedEmoji name="qr" />Scan a guest’s ticket</h2>
         <button
           class="rh33-close"
           type="button"
@@ -1292,7 +1311,9 @@ const movementSkeleton = useMinimumLoading(model.historyLoading)
       </div>
     </dialog>
     <dialog ref="deleteDialog" class="workspace-dialog" aria-labelledby="door-remove-title">
-      <h2 id="door-remove-title">Deactivate {{ managed?.name }}?</h2>
+      <h2 id="door-remove-title">
+        <AuthenticatedEmoji name="door" />Deactivate {{ managed?.name }}?
+      </h2>
       <p>Entrances with recorded activity are kept in your event history.</p>
       <div class="rh-form-actions">
         <button class="rh-button rh-button-outline" type="button" @click="deleteDialog.close()">
@@ -1313,7 +1334,7 @@ const movementSkeleton = useMinimumLoading(model.historyLoading)
       ><div class="rh-dc-print-sheet">
         <div class="rh-dc-print-brand">Rush Hour Tickets</div>
         <p>{{ event.title }}</p>
-        <h1>{{ printDoor.name }}</h1>
+        <h1><AuthenticatedEmoji name="door" />{{ printDoor.name }}</h1>
         <QrcodeVue :value="qrValue(printDoor)" :size="240" level="M" />
         <p>Entrance QR code</p>
         <small>Preview entrance access. Staff access isn’t available yet.</small

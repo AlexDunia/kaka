@@ -1,6 +1,8 @@
 import api from '@/api/axios'
 
 const VISITOR_STORAGE_KEY = 'kakaVisitorId'
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+let memoryVisitorId = null
 
 const randomHex = (length) => {
   const bytes = new Uint8Array(Math.ceil(length / 2))
@@ -36,43 +38,43 @@ const createVisitorId = () => {
 }
 
 export const getVisitorId = () => {
+  if (memoryVisitorId) return memoryVisitorId
   try {
-    const existing = localStorage.getItem(
-      VISITOR_STORAGE_KEY,
-    )
+    const existing = localStorage.getItem(VISITOR_STORAGE_KEY)
 
-    if (existing) return existing
-
-    const visitorId = createVisitorId()
-
-    localStorage.setItem(
-      VISITOR_STORAGE_KEY,
-      visitorId,
-    )
-
-    return visitorId
+    if (typeof existing === 'string' && UUID.test(existing)) {
+      memoryVisitorId = existing.toLowerCase()
+      return memoryVisitorId
+    }
   } catch {
-    return createVisitorId()
+    /* Tracking must still work within this page when storage is blocked. */
   }
+  memoryVisitorId = createVisitorId()
+  try {
+    localStorage.setItem(VISITOR_STORAGE_KEY, memoryVisitorId)
+  } catch {
+    /* Keep the same in-memory identifier for the visit and checkout. */
+  }
+  return memoryVisitorId
 }
 
-export const trackEventView = async (
-  eventId,
-  { sourceCode = null } = {},
-) => {
+export const trackEventView = async (eventId, { sourceCode = null } = {}) => {
   const payload = {
     visitor_id: getVisitorId(),
   }
 
-  if (
-    typeof sourceCode === 'string'
-    && /^[A-Za-z0-9_-]{1,32}$/.test(sourceCode)
-  ) {
+  if (typeof sourceCode === 'string' && /^[A-Za-z0-9_-]{1,32}$/.test(sourceCode)) {
     payload.source_code = sourceCode.toLowerCase()
   }
 
-  await api.post(
-    `/events/${encodeURIComponent(eventId)}/track-view`,
-    payload,
-  )
+  const post = () =>
+    api.post(`/events/${encodeURIComponent(eventId)}/track-view`, payload, { timeout: 5000 })
+  try {
+    await post()
+  } catch (error) {
+    // One bounded retry is safe: Laravel deduplicates event + visitor + hour.
+    const status = error.response?.status
+    if (error.code === 'ERR_CANCELED' || (status && status < 500)) throw error
+    await post()
+  }
 }

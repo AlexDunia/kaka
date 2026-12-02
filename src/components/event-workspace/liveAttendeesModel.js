@@ -47,6 +47,13 @@ function createModel(eventId, actualMode, account) {
     purchasePage = pageState(),
     historyPage = pageState()
   const queries = { attendees: { page: 1 }, purchases: { page: 1 }, history: { page: 1 } }
+  const purchaseDetail = ref(null),
+    purchaseGuests = ref([]),
+    purchaseDetailLoading = ref(false)
+  const purchaseGuestPage = pageState(),
+    purchaseItemPage = pageState()
+  let detailVersion = 0,
+    detailQuery = null
   const versions = { attendees: 0, purchases: 0, history: 0, context: 0 }
   let consumers = 0,
     timer,
@@ -61,7 +68,7 @@ function createModel(eventId, actualMode, account) {
     attendeeId: row.id,
     ticketPublicId: row.ticket?.public_id,
     type: row.order_item?.ticket_name || 'Admission',
-    name: row.name || 'Unnamed attendee',
+    name: row.name || 'Guest name not added',
     originalName: row.name,
     email: row.email || '',
     purchased: row.created_at,
@@ -69,7 +76,7 @@ function createModel(eventId, actualMode, account) {
     schema: row.order_item?.registration_schema || [],
     orderItemId: row.order_item_id,
   })
-  function normalizeOrders(rows) {
+  function normalizeOrders(rows, guestRows = guests.value) {
     const grouped = new Map()
     for (const row of rows) {
       const order = row.order
@@ -81,6 +88,9 @@ function createModel(eventId, actualMode, account) {
           email: order.customer_email,
           purchased: order.created_at,
           payment: order.status,
+          discount: row.attribution?.discount || null,
+          social: row.attribution?.social || null,
+          socialSources: [],
           ticketIds: [],
           itemIds: [],
           amountMinor: 0,
@@ -91,25 +101,98 @@ function createModel(eventId, actualMode, account) {
           partial: true,
         })
       const value = grouped.get(order.public_id)
+      if (
+        row.attribution?.social &&
+        !value.socialSources.some((source) => source.code === row.attribution.social.code)
+      )
+        value.socialSources.push(row.attribution.social)
       value.itemIds.push(row.id)
       value.lines.push(row)
-      value.amountMinor += Number(row.line_total_minor)
+      value.amountMinor += Number(row.line_total_minor) - Number(row.discount_minor || 0)
       value.quantity += row.quantity
       value.people += row.quantity * row.people_per_unit
-      value.ticketIds.push(...guests.value.filter((g) => g.orderItemId === row.id).map((g) => g.id))
+      value.ticketIds.push(...guestRows.filter((g) => g.orderItemId === row.id).map((g) => g.id))
     }
     return [...grouped.values()]
   }
-  const fail = (err) => {
+  function setListFilters(filters = {}) {
+    queries.attendees = { ...filters, page: 1, per_page: 30 }
+    queries.purchases = { ...filters, page: 1, per_page: 30 }
+    guests.value = []
+    orders.value = []
+    if (consumers > 0) return Promise.all([loadAttendees(), loadPurchases()])
+  }
+  async function loadPurchase(publicId, params = {}, { background = false } = {}) {
+    const version = ++detailVersion
+    detailQuery = { publicId, params }
+    if (purchaseDetail.value?.id !== publicId) {
+      purchaseDetail.value = null
+      purchaseGuests.value = []
+    }
+    if (!background) purchaseDetailLoading.value = true
+    error.value = ''
+    try {
+      const data = await api.getPurchase(eventId, publicId, params)
+      if (!active || version !== detailVersion) return
+      purchaseGuests.value = data.attendees.data.map(normalizeGuest)
+      const rows = data.items.data.map((row) => ({ ...row, order: data.order }))
+      const normalized = normalizeOrders(rows, purchaseGuests.value)[0]
+      purchaseDetail.value = {
+        ...normalized,
+        id: data.order.public_id,
+        buyer: [data.order.customer_first_name, data.order.customer_last_name]
+          .filter(Boolean)
+          .join(' '),
+        email: data.order.customer_email,
+        purchased: data.order.created_at,
+        payment: data.order.status,
+        currency: data.order.currency,
+        lines: rows,
+        itemIds: rows.map((row) => row.id),
+        amountMinor: data.totals.total_minor,
+        grossMinor: data.totals.subtotal_minor,
+        discountMinor: data.totals.discount_minor,
+        refundedMinor: data.totals.refunded_minor,
+        quantity: data.totals.quantity,
+        people: data.totals.people,
+        discount: data.discount,
+        partial: data.items.last_page > 1,
+      }
+      purchaseGuestPage.value = data.attendees
+      purchaseItemPage.value = data.items
+    } catch (err) {
+      if (version === detailVersion)
+        fail(
+          err,
+          err?.response?.status === 404
+            ? mode.value === 'free'
+              ? 'We couldn’t find this registration.'
+              : 'We couldn’t find this purchase.'
+            : mode.value === 'free'
+              ? 'We couldn’t load this registration. Please try again.'
+              : 'We couldn’t load this purchase. Please try again.',
+        )
+    } finally {
+      if (version === detailVersion) purchaseDetailLoading.value = false
+    }
+  }
+  function leavePurchase() {
+    detailQuery = null
+    detailVersion++
+    purchaseDetailLoading.value = false
+    purchaseDetail.value = null
+    purchaseGuests.value = []
+  }
+  const fail = (err, fallback = 'We couldn’t load your event details. Please try again.') => {
     if (!active) return
-    error.value = api.operationsError(err)
+    error.value = api.operationsError(err, fallback)
     if ([401, 403].includes(err?.response?.status)) {
       clear()
       error.value = api.operationsError(err)
     }
   }
   async function loadAttendees(params = queries.attendees, { background = false } = {}) {
-    queries.attendees = { ...params, per_page: 30 }
+    queries.attendees = { ...queries.attendees, ...params, per_page: 30 }
     const version = ++versions.attendees
     if (!background) attendeesLoading.value = true
     try {
@@ -122,13 +205,14 @@ function createModel(eventId, actualMode, account) {
           .filter((g) => order.itemIds.includes(g.orderItemId))
           .map((g) => g.id)
     } catch (err) {
-      if (version === versions.attendees) fail(err)
+      if (version === versions.attendees)
+        fail(err, 'We couldn’t load your guest list. Please try again.')
     } finally {
       if (version === versions.attendees) attendeesLoading.value = false
     }
   }
   async function loadPurchases(params = queries.purchases, { background = false } = {}) {
-    queries.purchases = { ...params, per_page: 30 }
+    queries.purchases = { ...queries.purchases, ...params, per_page: 30 }
     const version = ++versions.purchases
     if (!background) purchasesLoading.value = true
     try {
@@ -137,7 +221,13 @@ function createModel(eventId, actualMode, account) {
       orders.value = normalizeOrders(result.data)
       purchasePage.value = result
     } catch (err) {
-      if (version === versions.purchases) fail(err)
+      if (version === versions.purchases)
+        fail(
+          err,
+          mode.value === 'free'
+            ? 'We couldn’t load your registrations. Please try again.'
+            : 'We couldn’t load your purchases. Please try again.',
+        )
     } finally {
       if (version === versions.purchases) purchasesLoading.value = false
     }
@@ -162,7 +252,8 @@ function createModel(eventId, actualMode, account) {
         .reverse()
       historyPage.value = result
     } catch (err) {
-      if (version === versions.history) fail(err)
+      if (version === versions.history)
+        fail(err, 'We couldn’t load this ticket’s check-in history. Please try again.')
     } finally {
       if (version === versions.history) historyLoading.value = false
     }
@@ -189,10 +280,12 @@ function createModel(eventId, actualMode, account) {
         loadHistory(queries.history, { background }),
         ...(context.value.role === 'door'
           ? []
-          : [
-              loadAttendees(queries.attendees, { background }),
-              loadPurchases(queries.purchases, { background }),
-            ]),
+          : detailQuery
+            ? [loadPurchase(detailQuery.publicId, detailQuery.params, { background })]
+            : [
+                loadAttendees(queries.attendees, { background }),
+                loadPurchases(queries.purchases, { background }),
+              ]),
       ])
     })().finally(() => {
       refreshing = null
@@ -232,8 +325,11 @@ function createModel(eventId, actualMode, account) {
     movements.value = []
     entrances.value = []
     context.value = null
+    purchaseDetail.value = null
+    purchaseGuests.value = []
+    leavePurchase()
     attendeesLoading.value = purchasesLoading.value = historyLoading.value = false
-    error.value = 'Reopen this event to load the current account records.'
+    error.value = 'Reopen this event to see its details for your current account.'
   }
   function detach() {
     consumers--
@@ -241,7 +337,9 @@ function createModel(eventId, actualMode, account) {
     clear()
     return true
   }
-  const guest = (id) => guests.value.find((g) => g.id === String(id))
+  const guest = (id) =>
+    purchaseGuests.value.find((g) => g.id === String(id)) ||
+    guests.value.find((g) => g.id === String(id))
   const visits = (id) => {
     const publicId = guest(id)?.ticketPublicId || id
     return movements.value.filter((v) => v.id === publicId)
@@ -249,15 +347,22 @@ function createModel(eventId, actualMode, account) {
   const inside = (id) => Boolean(guest(id)?.inside)
   const everArrived = (id) => Number(guest(id)?.entries) > 0
   const guestState = (id) =>
-    inside(id) ? 'Inside now' : everArrived(id) ? 'Has left' : 'Not arrived yet'
+    inside(id) ? 'Checked in' : everArrived(id) ? 'Checked out' : 'Not arrived'
   const ticketsFor = (order) =>
-    order ? guests.value.filter((g) => order.itemIds.includes(g.orderItemId)) : []
+    order
+      ? order.id === purchaseDetail.value?.id
+        ? purchaseGuests.value
+        : guests.value.filter((g) => order.itemIds.includes(g.orderItemId))
+      : []
   const orderFor = (id) =>
-    orders.value.find((order) => order.itemIds.includes(guest(id)?.orderItemId))
+    purchaseGuests.value.some((g) => g.id === String(id))
+      ? purchaseDetail.value
+      : orders.value.find((order) => order.itemIds.includes(guest(id)?.orderItemId))
   async function updateGuest(id, change) {
     if (busy.value) return { ok: false, message: 'Please wait for the current update.' }
     const current = guest(id)
-    if (!current) return { ok: false, message: 'Reload this attendee before editing.' }
+    if (!current)
+      return { ok: false, message: 'We couldn’t find this guest. Reload the page and try again.' }
     busy.value = true
     try {
       const answers = current.schema.length
@@ -287,13 +392,19 @@ function createModel(eventId, actualMode, account) {
             ticket: { public_id: current.ticketPublicId },
           }),
         )
+      if (active) {
+        for (const collection of [guests.value, purchaseGuests.value]) {
+          const other = collection.find((row) => row.id === current.id)
+          if (other && other !== current) Object.assign(other, current)
+        }
+      }
       channel?.postMessage('refresh')
-      return { ok: true, message: 'Guest details saved.' }
+      return { ok: true, message: 'Guest details updated.' }
     } catch (err) {
       if (err?.response?.status === 409) await loadAttendees()
       return {
         ok: false,
-        message: api.operationsError(err, 'Guest details were not saved. Please try again.'),
+        message: api.operationsError(err, 'We couldn’t save your changes. Please try again.'),
       }
     } finally {
       busy.value = false
@@ -418,6 +529,14 @@ function createModel(eventId, actualMode, account) {
     loadPurchases,
     loadHistory,
     loadContext,
+    setListFilters,
+    loadPurchase,
+    leavePurchase,
+    purchaseDetail,
+    purchaseDetailLoading,
+    purchaseGuestPage,
+    purchaseItemPage,
+    findGuest: guest,
     refresh,
     retry: () => (active ? refresh() : window.location.reload()),
     attach,
@@ -438,7 +557,13 @@ function createModel(eventId, actualMode, account) {
     recordMovement,
     persistEntrance,
     resend: async (id) => api.resendTicket(eventId, id),
-    exportGuests: (q) => api.exportAttendees(eventId, q),
+    exportGuests: (q) =>
+      api.exportAttendees(eventId, {
+        ...queries.attendees,
+        q: q || undefined,
+        page: undefined,
+        per_page: undefined,
+      }),
     canManage: computed(() => context.value?.role === 'owner'),
   }
 }

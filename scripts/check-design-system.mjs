@@ -24,8 +24,8 @@ assert.deepEqual(
 )
 const css = postcss.parse(fs.readFileSync('src/styles/design-system.css', 'utf8'))
 const generated = postcss.parse(fs.readFileSync('src/styles/design-tokens.css', 'utf8'))
-assert.equal(tokens.rhythm['auth-section-gap'], '64.5px')
-assert.equal(tokens.rhythm['auth-section-gap-mobile'], '54px')
+assert.equal(tokens.rhythm['auth-section-gap'], '62.5px')
+assert.equal(tokens.rhythm['auth-section-gap-mobile'], '52px')
 for (const key of [
   'auth-section-gap',
   'auth-section-gap-mobile',
@@ -55,6 +55,7 @@ mobileAuth.walkDecls('grid-template-columns', (declaration) => {
   if (declaration.value === 'minmax(0, 1fr)') mobileStacking = true
 })
 authenticatedCss.walkRules((rule) => {
+  if (rule.parent.type === 'atrule' && rule.parent.name.endsWith('keyframes')) return
   assert.ok(
     rule.selector.startsWith('#app'),
     'Authenticated rules must stay within the application',

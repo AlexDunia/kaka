@@ -622,7 +622,7 @@ onBeforeUnmount(() => {
                   : freeRegistration
                     ? 'Complete registration'
                     : Number(quote?.total_minor) === 0
-                      ? 'Complete booking'
+                      ? 'Complete purchase'
                       : 'Pay securely'
             }}
           </button>

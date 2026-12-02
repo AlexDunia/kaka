@@ -1,4 +1,5 @@
 <script setup>
+import AuthenticatedEmoji from '@/components/AuthenticatedEmoji.vue'
 import AuthenticatedPageSkeleton from '@/components/AuthenticatedPageSkeleton.vue'
 import { usePageLoading } from '@/composables/usePageLoading'
 
@@ -83,10 +84,10 @@ const progress = (value) => `${Math.min(100, Math.max(0, Number(value) || 0))}%`
 const share = (tier) =>
   revenue.value.total_minor ? (100 * tier.revenue_minor) / revenue.value.total_minor : 0
 const tabs = [
-  { key: 'sales', label: 'Earnings' },
-  { key: 'discounts', label: 'Discount codes' },
-  { key: 'social', label: 'Social links' },
-  { key: 'payouts', label: 'Payouts' },
+  { key: 'sales', label: 'Earnings', emoji: 'wallet' },
+  { key: 'discounts', label: 'Discount codes', emoji: 'discount' },
+  { key: 'social', label: 'Social links', emoji: 'link' },
+  { key: 'payouts', label: 'Payouts', emoji: 'wallet' },
 ]
 watch(
   () => route.query.tab,
@@ -133,7 +134,7 @@ const pageSkeleton = usePageLoading({
     class="rh-screen"
   >
     <section v-if="free" class="rhe-card workspace-empty">
-      <h1>This event is free</h1>
+      <h1><AuthenticatedEmoji name="wallet" />This event is free</h1>
       <p>Free registrations don’t have ticket earnings or payouts.</p>
       <button class="rh-button rh-button-outline" @click="emit('navigate', 'attendees')">
         View attendees
@@ -143,7 +144,7 @@ const pageSkeleton = usePageLoading({
       <div v-if="!screen" class="rhe-head">
         <div>
           <p class="rhe-context">Your earnings for</p>
-          <h1>{{ overview.event?.title }}</h1>
+          <h1><AuthenticatedEmoji name="wallet" />{{ overview.event?.title }}</h1>
         </div>
         <button class="rh-button rh-button-outline" :aria-pressed="hidden" @click="toggleAmounts">
           {{ hidden ? 'Show amounts' : 'Hide amounts' }}
@@ -161,6 +162,7 @@ const pageSkeleton = usePageLoading({
           @click="selectTab(item.key)"
           @keydown="moveTab($event, index)"
         >
+          <AuthenticatedEmoji :name="item.emoji" />
           {{ item.label }}
         </button>
       </div>
@@ -177,9 +179,9 @@ const pageSkeleton = usePageLoading({
         <WorkspaceFinancialRecords :event-id="eventKey" @changed="emit('refresh')" />
 
         <section class="rhe-earn-section">
-          <div class="rhe-section-head">
+          <div class="rhe-section-head rh-card-heading rh-card-heading--plain">
             <div>
-              <h2>Earnings by ticket type</h2>
+              <h2><AuthenticatedEmoji name="wallet" />Earnings by ticket type</h2>
               <p>See prices, tickets sold, and earnings for each ticket type.</p>
             </div>
           </div>
@@ -209,9 +211,9 @@ const pageSkeleton = usePageLoading({
           </div>
         </section>
         <section class="rhe-earn-section">
-          <div class="rhe-section-head">
+          <div class="rhe-section-head rh-card-heading rh-card-heading--plain">
             <div>
-              <h2>How your tickets are selling</h2>
+              <h2><AuthenticatedEmoji name="ticket" />How your tickets are selling</h2>
               <p>See tickets sold and remaining for each ticket type.</p>
             </div>
           </div>
@@ -276,15 +278,17 @@ const pageSkeleton = usePageLoading({
           </div>
         </section>
         <section class="rhe-earn-section">
-          <div class="rhe-section-head">
+          <div class="rhe-section-head rh-card-heading rh-card-heading--plain">
             <div>
-              <h2>See where your sales came from</h2>
+              <h2><AuthenticatedEmoji name="chart" />See where your sales came from</h2>
               <p>See sales from discount codes and social links.</p>
             </div>
           </div>
           <div class="rhea-overview">
             <article class="rhe-card">
-              <h3>Discount codes</h3>
+              <div class="rh-card-heading rh-card-heading--stacked rh-card-heading--inset">
+                <h3><AuthenticatedEmoji name="discount" />Discount codes</h3>
+              </div>
               <strong class="rhea-metric">{{ money(model.discount.paid) }}</strong>
               <p>
                 {{
@@ -301,7 +305,9 @@ const pageSkeleton = usePageLoading({
               >
             </article>
             <article class="rhe-card">
-              <h3>Social links</h3>
+              <div class="rh-card-heading rh-card-heading--stacked rh-card-heading--inset">
+                <h3><AuthenticatedEmoji name="link" />Social links</h3>
+              </div>
               <strong class="rhea-metric">{{ money(model.social.paid) }}</strong>
               <p>
                 {{
@@ -323,8 +329,8 @@ const pageSkeleton = usePageLoading({
           </p>
         </section>
         <section class="rhe-card rhe-get-paid">
-          <div>
-            <h2>Getting your money</h2>
+          <div class="rh-card-heading rh-card-heading--plain rh-card-heading--stacked">
+            <h2><AuthenticatedEmoji name="wallet" />Getting your money</h2>
             <p>Add a bank account to receive your ticket earnings.</p>
           </div>
           <button class="rh-button rh-button-dark" @click="selectTab('payouts')">

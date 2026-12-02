@@ -1,5 +1,114 @@
 /* The reference's check-in classes remain in reference.css. These rules bridge
    native Vue dialogs, embedded records and print output into the app shell. */
+#app .event-workspace .workspace-door-checkin .rh-dc-scan-hero {
+  padding: 0;
+  margin-bottom: var(--ds-space-32) !important;
+  overflow: hidden;
+}
+#app .event-workspace .workspace-door-checkin .rh-dc-checkin-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--ds-space-16) var(--ds-space-24);
+  padding: var(--ds-space-16) var(--ds-space-32);
+  border-bottom: 1px solid color-mix(in srgb, var(--ds-color-border) 55%, transparent);
+  background: color-mix(in srgb, var(--ds-color-surface) 45%, transparent);
+  color: var(--ds-color-text-secondary);
+  font-size: var(--ds-size-small);
+}
+#app .event-workspace .workspace-door-checkin .rh-dc-checkin-status > span,
+#app .event-workspace .workspace-door-checkin .rh-dc-latest {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ds-space-8);
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+#app .event-workspace .workspace-door-checkin .rh-dc-scan-hero-heading {
+  align-items: center;
+  gap: var(--ds-space-24);
+  padding: var(--ds-space-32) !important;
+  margin: 0 !important;
+}
+#app .event-workspace .workspace-door-checkin .rh-dc-scan-hero-heading h1 {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-8);
+}
+#app .event-workspace .workspace-door-checkin .rh-dc-activity-head {
+  padding: var(--ds-space-32);
+  border-bottom: 1px solid color-mix(in srgb, var(--ds-color-border) 55%, transparent);
+}
+#app .event-workspace .workspace-door-checkin .rh-dc-filterbar {
+  display: grid !important;
+  grid-template-columns: minmax(180px, 2fr) repeat(3, minmax(130px, 1fr));
+  padding: var(--ds-space-24) var(--ds-space-32);
+}
+#app .event-workspace .workspace-door-checkin .rh-dc-filterbar > label {
+  width: 100% !important;
+  min-width: 0;
+  margin: 0;
+}
+#app .event-workspace .workspace-door-checkin .rh-dc-filterbar select {
+  width: 100%;
+}
+#app .event-workspace .workspace-door-checkin .rh-dc-table th {
+  text-transform: none;
+  background: color-mix(in srgb, var(--ds-color-surface) 40%, transparent);
+}
+#app .event-workspace .workspace-door-checkin .rh-dc-table td {
+  padding: var(--ds-space-24) !important;
+}
+#app .event-workspace .workspace-door-checkin .rh-dc-table :is(th, td) {
+  border-color: color-mix(in srgb, var(--ds-color-border) 55%, transparent);
+}
+#app .event-workspace .workspace-door-checkin .rh-dc-doors-section {
+  display: grid;
+  gap: var(--ds-space-32);
+  padding-top: var(--ds-space-16);
+}
+#app .event-workspace .workspace-door-checkin .rh-dc-doors-header {
+  margin-bottom: 0 !important;
+}
+#app .event-workspace .workspace-door-checkin .rh-dc-staff-access {
+  padding: var(--ds-space-32);
+}
+#app .event-workspace .workspace-door-checkin .rh-dc-staff-access .rh-form-actions {
+  padding-block: var(--ds-space-12);
+  gap: var(--ds-space-16);
+}
+#app .event-workspace .workspace-door-checkin .rh-dc-staff-access nav {
+  margin-top: var(--ds-space-24);
+}
+@media (max-width: 1000px) {
+  #app .event-workspace .workspace-door-checkin .rh-dc-filterbar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 760px) {
+  #app .event-workspace .workspace-door-checkin .rh-dc-checkin-status,
+  #app .event-workspace .workspace-door-checkin .rh-dc-activity-head,
+  #app .event-workspace .workspace-door-checkin .rh-dc-filterbar,
+  #app .event-workspace .workspace-door-checkin .rh-dc-staff-access {
+    padding: var(--ds-space-24);
+  }
+  #app .event-workspace .workspace-door-checkin .rh-dc-scan-hero-heading {
+    padding: var(--ds-space-24) !important;
+    flex-wrap: wrap;
+  }
+  #app .event-workspace .workspace-door-checkin .rh-dc-filterbar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #app .event-workspace .workspace-door-checkin .rh-dc-table td {
+    padding: 4px 0 !important;
+  }
+  #app .event-workspace .workspace-door-checkin .rh-dc-table tbody tr {
+    padding: var(--ds-space-24) !important;
+  }
+}
 .event-workspace .workspace-door-checkin {
   color: #343b46;
   font:

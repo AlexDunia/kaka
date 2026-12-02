@@ -4,5 +4,5 @@ export const isDiscountWorkspace = (view, query = {}) =>
   view === 'promo' ||
   (view === 'share' && (query.tab === 'discounts' || screens.includes(query.screen)))
 
-export const discountDestination = (destination, fromPromote) =>
-  fromPromote ? { ...destination, view: 'share', tab: 'discounts' } : destination
+export const discountDestination = (destination) =>
+  destination.view === 'promo' ? { ...destination, view: 'share', tab: 'discounts' } : destination

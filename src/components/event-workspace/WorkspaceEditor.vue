@@ -1,4 +1,5 @@
 <script setup>
+import AuthenticatedEmoji from '@/components/AuthenticatedEmoji.vue'
 import AuthenticatedPageSkeleton from '@/components/AuthenticatedPageSkeleton.vue'
 import { usePageLoading } from '@/composables/usePageLoading'
 import { workspaceSkeletonVariant } from './workspaceSkeleton'
@@ -13,11 +14,11 @@ defineEmits(['navigate', 'refresh'])
 const route = useRoute()
 const router = useRouter()
 const tabs = [
-  { key: 'details', label: 'Event details' },
-  { key: 'tickets', label: 'Ticket types' },
-  { key: 'checkout', label: 'Checkout' },
-  { key: 'access', label: 'Event access' },
-  { key: 'payments', label: 'Payouts' },
+  { key: 'details', label: 'Event details', emoji: 'edit' },
+  { key: 'tickets', label: 'Ticket types', emoji: 'ticket' },
+  { key: 'checkout', label: 'Checkout', emoji: 'cart' },
+  { key: 'access', label: 'Event access', emoji: 'security' },
+  { key: 'payments', label: 'Payouts', emoji: 'wallet' },
 ]
 const selected = computed(() =>
   tabs.some((tab) => tab.key === route.query.tab) ? route.query.tab : 'details',
@@ -65,6 +66,7 @@ function tabKey(event, index) {
         @click="selectTab(tab.key)"
         @keydown="tabKey($event, index)"
       >
+        <AuthenticatedEmoji :name="tab.emoji" />
         {{ tab.label }}
       </button>
     </div>

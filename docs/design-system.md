@@ -41,7 +41,129 @@ Each tab is its own relative positioning container. Only the active tab has a sh
 
 Mobile event profiles use `event-profile-mobile.css`: a full-width cover at 78svh (78vh fallback), centred crop, square edges and circular back/share/save controls. The site masthead is omitted on this screen; the event section navigation sticks at the top with account controls. Event content rails are 85% on desktop and 80% on mobile. The mobile layout applies through 768px and to coarse-pointer touch screens through 1000px, including phone landscape. Cover actions have 44px touch targets; purchase buttons wrap and grow, with safe-area padding. Desktop hero presentation is retained.
 
+## Header-integrated section navigation
+
+Promotion and Discounts share the open page header in `WorkspacePromotionTabs.vue`.
+Use `hero-tabs.css` for its inline navigation, without a repeated heading or
+supporting sentence. Use the subtle surface colour at 35% opacity, with a modest
+card radius. The background extends 16px past each side so labels remain aligned
+to the authenticated page rail.
+The options are separated by 56px on desktop and 40px on mobile, with a thin pink
+active underline and a bold (700) selected label. Use the shared 62.5/52px section
+rhythm below the authenticated header and between major sections, including linked
+forms and detail pages. Keep 20/28px desktop/mobile emoji artwork, keyboard navigation, and reduced-motion
+behaviour. Keep the background as one faint strip, without individual tab cards.
+
+Hero entry spacing uses half the section gap (31.25px desktop, 26px mobile):
+between the Promote navigation and its hero, and between the workspace header
+and the Overview or My Events hero. Other major section gaps retain the full rhythm.
+
+Promotion blends the subtle neutral surface with the existing soft info and brand
+colours for a light cool-grey/lilac hero. Use dark copy and brand pink for the
+“more guests” highlight. Its primary “How it works” action uses a dark fill with
+white text; the sharing action uses a transparent surface and neutral outline.
+Discounts retains the light grey hero surface and dark primary action.
+
+## Authenticated emoji coverage
+
+### Workspace card headings
+
+`src/styles/workspace-card-headings.css` owns card headings through
+`rh-card-heading`. Do not add page-specific title margins or unequal header
+padding. The shared resets intentionally outrank the global typography margins.
+
+| Relationship | Shared value |
+| --- | --- |
+| Header top and bottom padding | 24px each, including mobile |
+| Title to description | 8px |
+| Title | H3 token, semibold, 1.25 line height |
+| Description | Supporting-text token, 1.5 line height |
+| Title group to actions | 16px, wrapping on small screens |
+| Surface and divider | Subtle surface at 55%; border at 65% |
+
+Titles and descriptions have zero external margins inside the header. Heading
+icons align with the title and use one 8px gap. Header background, title group,
+actions and divider form one region; the card body owns its own content spacing.
+
+Use `rh-card-heading--stacked` when a title and description are direct children.
+Use `rh-card-heading--inset` in a padded card: the shared rule removes the card's
+top padding, extends the header to its edges and retains the body's existing
+horizontal inset. `--rh-card-heading-inset` records that existing inset and its
+responsive values. Flush table/card headers keep their existing horizontal
+padding. Use `rh-card-heading--plain` for section headings outside a card and
+nested groups within an existing card, without another background band.
+
+Coverage includes Overview panels, event activity, attendee and guest details,
+purchase items/history, discounts and discount guests, sharing, earnings and
+payouts, check-in and staff cards, settings and message cards. Hero titles,
+compact metric labels, event-name content and dialog headings have separate
+roles and do not receive card-header bands. Public pages stay unchanged.
+
+Verify with `node scripts/check-card-headings.mjs`, the relevant workspace
+regression checks and the production build. Browser appearance still requires
+visual review when browser access is available.
+
+Consumers: `WorkspaceOverview`, `WorkspaceEvents`, `WorkspaceAttendees`,
+`WorkspaceGuestCard`, `WorkspaceDiscountCodes`, `WorkspaceDiscountDetails`,
+`WorkspaceDiscountGuests`, `WorkspacePromote`, `WorkspaceDoorCheckin`,
+`WorkspaceEarnings`, `WorkspaceEarningsPayouts`, `WorkspaceFinancialRecords`,
+`WorkspaceEventLifecycle`, `WorkspaceEventPreview` and `WorkspaceViews`.
+The stylesheet is imported once in `src/main.js`. No API, database or backend
+integration change is required.
+
+Verification on 2 December 2026: `node scripts/check-card-headings.mjs` passed
+for 49 header groups in 15 components and compared header/body insets at seven
+viewport widths. `node scripts/check-sales-chart.mjs`,
+`node scripts/check-discount-table.mjs`, `node scripts/check-door-workspace.mjs`,
+`node scripts/check-attendee-copy.mjs`, `node scripts/check-design-system.mjs`,
+targeted ESLint on the 15 consumers and `src/main.js`, `npm.cmd run build`
+(704 modules), and `git diff --check` passed. Parallel SSR checks reported
+non-fatal HMR port collisions; their assertions completed successfully.
+Ready for end-to-end review; browser screenshots and visual alignment checks
+remain pending because browser access was declined earlier in the session.
+
+Use `AuthenticatedEmoji.vue` for new authenticated tab labels, summary-card labels
+and section headings. It uses the existing `/icons/3d/` assets, decorative empty
+alt text and shared 20px desktop / 28px mobile sizing. Match the meaning: ticket
+for tickets, document for purchases, discount for offers, link for social sources,
+people for guests, door for arrival, wallet for money, and security for access.
+Retain existing emojis instead of adding a second one. Back arrows and functional
+formatting controls keep their normal SVGs. Labels, typography, routes, API calls
+and data remain unchanged. Existing delayed emoji entrance and reduced-motion
+rules apply; printed records do not animate.
+
+Coverage includes Attendees source tabs/cards and purchase/history details,
+settings tabs and their forms, earnings/payouts/refunds, check-in/entrances,
+overview, event lists and preview, messages, notifications, creation steps,
+buyer tickets/order pages and journal summaries. Settings, earnings and check-in
+tabs retain their keyboard controls. Hidden free-event discount tabs stay hidden.
+
+Files updated: new `src/components/AuthenticatedEmoji.vue`; workspace components
+`WorkspaceAttendees`, `WorkspaceDoorCheckin`, `WorkspaceEarnings`,
+`WorkspaceEarningsPayouts`, `WorkspaceEditor`, `WorkspaceEventLifecycle`,
+`WorkspaceEventPreview`, `WorkspaceEvents`, `WorkspaceFinancialRecords`,
+`WorkspaceNotifications`, `WorkspaceOverview`, `WorkspacePromote`, `WorkspaceSupport`
+and `WorkspaceViews`; pages `CreateEvent.vue`, `TransactionHistory.vue`,
+`PaymentSuccess.vue`, `Trolio.vue`; `src/styles/authenticated-layout.css`.
+No migration, API changes or backend integration steps are required.
+
+Verification: targeted ESLint, `check-discount-form.mjs`,
+`check-attendee-loading.mjs`, `check-booking-navigation.mjs`,
+`check-sales-chart.mjs`, `check-sharing-success.mjs`, `check-design-system.mjs`
+and the production build passed. Ready for end-to-end testing; browser visual
+review remains pending.
+
 ## Popup motion
+
+Sharing-link success uses the compact `social-links` variant of
+`EventPublishedDialog.vue`: white surface, shared border/radius/shadow, 40px
+desktop padding and 28px mobile side/bottom padding. Use the existing 3D link
+emoji with a restrained 4px float; reduced motion disables it. Use the standard
+22px Outfit heading and 14px DM Sans copy/buttons, sentence case, and no italic
+headline or event-cover artwork. Keep copy, download and view-link actions working.
+This presentation change requires no API or database changes. Verification:
+targeted ESLint, `node scripts/check-sharing-success.mjs`, and `npm.cmd run build`.
+Browser visual review remains pending.
 
 All pop-ups use `src/styles/popup-motion.css`, imported once in `src/main.js`.
 The shared motion tokens in `src/design-system/tokens.json` set a 280ms entrance,

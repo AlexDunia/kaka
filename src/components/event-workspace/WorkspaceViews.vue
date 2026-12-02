@@ -1,4 +1,5 @@
 <script setup>
+import AuthenticatedEmoji from '@/components/AuthenticatedEmoji.vue'
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import EventEditorConflict from '@/components/EventEditorConflict.vue'
@@ -89,6 +90,14 @@ async function loadDiscounts(page = 1) {
     const result = await getDiscounts(props.eventId, { page, per_page: 30 })
     if (request !== discountsRequest) return
     codes.value = result.data.map(discountFromApi)
+    if (route.query.code && !codes.value.some((code) => code.code === route.query.code)) {
+      const detail = await getDiscounts(props.eventId, {
+        code: String(route.query.code),
+        per_page: 1,
+      })
+      if (request !== discountsRequest) return
+      codes.value.push(...detail.data.map(discountFromApi))
+    }
     discountsPage.value = result.current_page
     discountsLastPage.value = result.last_page
   } catch (error) {
@@ -389,7 +398,7 @@ function handleSubmit(e) {
     @keydown="tabKeys"
   >
     <WorkspacePromotionTabs
-      v-if="['promote', 'discounts'].includes(page) && route.query.view === 'share'"
+      v-if="['promote', 'discounts'].includes(page)"
       :selected="page === 'discounts' ? 'discounts' : 'promotion'"
       @navigate="$emit('navigate', $event)"
     />
@@ -418,7 +427,7 @@ function handleSubmit(e) {
       style="display: contents"
     >
       <WorkspaceDiscountForm
-        v-if="page === 'discount-form'"
+        v-if="page === 'discount-form' && !discountsSkeleton"
         :event-id="eventId"
         :overview="overview"
         :codes="codes"
@@ -436,8 +445,9 @@ function handleSubmit(e) {
         <button type="button" @click="loadDiscounts(discountsPage)">Try again</button>
       </p>
       <WorkspaceDiscountCodes
-        v-if="['discounts', 'discount-detail'].includes(page)"
+        v-if="['discounts', 'discount-detail', 'discount-form'].includes(page)"
         :overview="overview"
+        :event-id="eventId"
         :codes="codes"
         :code-status="codeStatus"
         @navigate="navigateDiscount"
@@ -474,15 +484,15 @@ function handleSubmit(e) {
       <div class="rh-page-heading">
         <div>
           <span class="rh-eyebrow">GROW SALES / MESSAGE ATTENDEES</span>
-          <h1 id="rh-messages-title">Message attendees</h1>
+          <h1 id="rh-messages-title"><AuthenticatedEmoji name="people" />Message attendees</h1>
           <p>Send ticket holders a reminder or event update.</p>
         </div>
       </div>
       <div class="rh-two-col rh-message-columns">
         <form class="rh-module rh-form-panel" id="rh-message-form">
-          <div class="rh-module-title">
+          <div class="rh-module-title rh-card-heading">
             <div>
-              <h2>Write a message</h2>
+              <h2><AuthenticatedEmoji name="message" />Write a message</h2>
               <p>Choose who to message, then write your update.</p>
             </div>
           </div>
@@ -525,9 +535,9 @@ function handleSubmit(e) {
           </p>
         </form>
         <div class="rh-module rh-preview-pane">
-          <div class="rh-module-title">
+          <div class="rh-module-title rh-card-heading">
             <div>
-              <h2>Message preview</h2>
+              <h2><AuthenticatedEmoji name="message" />Message preview</h2>
               <p>Review your message before sending.</p>
             </div>
           </div>
@@ -541,7 +551,7 @@ function handleSubmit(e) {
             <div class="rh-email-body" id="rh-preview-body">{{ message.body }}</div>
           </div>
           <div class="rh-drafts">
-            <h3>Saved drafts</h3>
+            <h3><AuthenticatedEmoji name="info" />Saved drafts</h3>
             <div class="rh-draft-list" id="rh-draft-list">
               <button
                 v-for="(draft, index) in drafts"
@@ -575,6 +585,7 @@ function handleSubmit(e) {
       :event-id="eventId"
       @navigate="$emit('navigate', $event)"
       @notify="$emit('notify', $event)"
+      @refresh="$emit('refresh')"
     />
     <section
       aria-label="Settings"
@@ -591,7 +602,7 @@ function handleSubmit(e) {
           @click="settingsTab = &#x27;details&#x27;"
           :aria-selected="settingsTab === &#x27;details&#x27;"
         >
-          Event details</button
+          <AuthenticatedEmoji name="edit" />Event details</button
         ><button
           class="rh-tab"
           data-settings-tab="tickets"
@@ -600,7 +611,7 @@ function handleSubmit(e) {
           @click="settingsTab = &#x27;tickets&#x27;"
           :aria-selected="settingsTab === &#x27;tickets&#x27;"
         >
-          Ticket types</button
+          <AuthenticatedEmoji name="ticket" />Ticket types</button
         ><button
           class="rh-tab"
           data-settings-tab="checkout"
@@ -609,7 +620,7 @@ function handleSubmit(e) {
           @click="settingsTab = &#x27;checkout&#x27;"
           :aria-selected="settingsTab === &#x27;checkout&#x27;"
         >
-          Checkout</button
+          <AuthenticatedEmoji name="cart" />Checkout</button
         ><button
           class="rh-tab"
           data-settings-tab="access"
@@ -618,7 +629,7 @@ function handleSubmit(e) {
           @click="settingsTab = &#x27;access&#x27;"
           :aria-selected="settingsTab === &#x27;access&#x27;"
         >
-          Event access</button
+          <AuthenticatedEmoji name="security" />Event access</button
         ><button
           class="rh-tab"
           data-settings-tab="payments"
@@ -627,7 +638,7 @@ function handleSubmit(e) {
           @click="settingsTab = &#x27;payments&#x27;"
           :aria-selected="settingsTab === &#x27;payments&#x27;"
         >
-          Payouts
+          <AuthenticatedEmoji name="wallet" />Payouts
         </button>
       </div>
       <div
@@ -641,9 +652,9 @@ function handleSubmit(e) {
           @changed="emit('refresh')"
         />
         <form class="rh-module rh-form-panel rhs-form" id="rh-settings-form">
-          <div class="rh-module-title">
+          <div class="rh-module-title rh-card-heading">
             <div>
-              <h2>Tell people about your event</h2>
+              <h2><AuthenticatedEmoji name="people" />Tell people about your event</h2>
               <p>These are the details people see before they buy a ticket.</p>
             </div>
           </div>
@@ -680,9 +691,9 @@ function handleSubmit(e) {
             /></label>
           </div>
           <div class="rhs-divider"></div>
-          <div class="rh-module-title">
+          <div class="rh-module-title rh-card-heading">
             <div>
-              <h2>How can guests reach you?</h2>
+              <h2><AuthenticatedEmoji name="people" />How can guests reach you?</h2>
               <p>Contact details are not available for editing yet.</p>
               <p>Add a contact for questions about your event.</p>
             </div>
@@ -725,9 +736,9 @@ function handleSubmit(e) {
         v-show="settingsTab === &#x27;tickets&#x27;"
       >
         <div class="rh-module rhs-ticket-module">
-          <div class="rh-module-title">
+          <div class="rh-module-title rh-card-heading">
             <div>
-              <h2>Choose how you sell your tickets</h2>
+              <h2><AuthenticatedEmoji name="ticket" />Choose how you sell your tickets</h2>
               <p>Change prices for future purchases or adjust how many tickets people can buy.</p>
             </div>
           </div>
@@ -809,9 +820,11 @@ function handleSubmit(e) {
           class="rh-module rh-form-panel rhs-form"
           id="rhs-ticket-form"
         >
-          <div class="rh-module-title">
+          <div class="rh-module-title rh-card-heading">
             <div>
-              <h2 id="rhs-ticket-title">Edit {{ editingTicket.name }}</h2>
+              <h2 id="rhs-ticket-title">
+                <AuthenticatedEmoji name="ticket" />Edit {{ editingTicket.name }}
+              </h2>
               <p>Changes apply to tickets you sell from now on.</p>
             </div>
           </div>
@@ -871,9 +884,9 @@ function handleSubmit(e) {
         v-show="settingsTab === &#x27;checkout&#x27;"
       >
         <form class="rh-module rh-form-panel rhs-form" id="rhs-checkout-form">
-          <div class="rh-module-title">
+          <div class="rh-module-title rh-card-heading">
             <div>
-              <h2>Make buying a ticket easy</h2>
+              <h2><AuthenticatedEmoji name="ticket" />Make buying a ticket easy</h2>
               <p>
                 Choose the information you need from buyers and how many tickets they can buy at
                 once.
@@ -930,9 +943,9 @@ function handleSubmit(e) {
         v-show="settingsTab === &#x27;access&#x27;"
       >
         <form class="rh-module rh-form-panel rhs-form" id="rhs-access-form">
-          <div class="rh-module-title">
+          <div class="rh-module-title rh-card-heading">
             <div>
-              <h2>Choose who can find your event</h2>
+              <h2><AuthenticatedEmoji name="eye" />Choose who can find your event</h2>
               <p>Decide how people discover your event and what happens when their plans change.</p>
             </div>
           </div>
@@ -974,9 +987,9 @@ function handleSubmit(e) {
         v-show="settingsTab === &#x27;payments&#x27;"
       >
         <div class="rh-module rh-form-panel rhs-form">
-          <div class="rh-module-title">
+          <div class="rh-module-title rh-card-heading">
             <div>
-              <h2>Where should we send your money?</h2>
+              <h2><AuthenticatedEmoji name="wallet" />Where should we send your money?</h2>
               <p>Add or change your bank account and see payments to your bank in Payouts.</p>
             </div>
           </div>
@@ -992,7 +1005,7 @@ function handleSubmit(e) {
       </div>
     </section>
     <dialog ref="bankDialog" class="workspace-dialog" aria-labelledby="workspace-bank-title">
-      <h2 id="workspace-bank-title">Payout account setup</h2>
+      <h2 id="workspace-bank-title"><AuthenticatedEmoji name="wallet" />Payout account setup</h2>
       <p>
         Bank checks and payouts aren’t available yet. Your payout details will appear here when
         ready.

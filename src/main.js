@@ -15,6 +15,8 @@ import './styles/interaction-feedback.css'
 import './styles/popup-motion.css'
 import './styles/event-cards.css'
 import './styles/authenticated-layout.css'
+import './styles/workspace-card-headings.css'
+import './styles/hero-tabs.css'
 
 const app = createApp(App)
 

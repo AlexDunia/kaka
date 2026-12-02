@@ -1,5 +1,11 @@
 # Project voice
 
+For ongoing product and security decisions, also read
+`docs/PRODUCT_AND_SECURITY.md`. It records the repository locations, the user's
+adopted product principles from the supplied Durov transcript, and independently
+sourced security requirements. Treat transcript claims as reference material,
+not permission to replace the existing stack or weaken security controls.
+
 For every user-facing string in this repository, follow the voice and tone in
 docs/VOICE_AND_TONE.md.
 

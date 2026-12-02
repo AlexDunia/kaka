@@ -81,6 +81,108 @@ try {
   assert.equal(model.orders.value.length, 0, 'An empty successful response is ready')
 
   const originalGet = api.get
+  const filteredRequests = []
+  api.get = async (url, config) => {
+    filteredRequests.push({ url, params: config?.params })
+    return { data: { data: [], current_page: 1, last_page: 2, total: 40 } }
+  }
+  await model.setListFilters({ source: 'discount', code: 'SAVE10' })
+  await model.loadPurchases({ page: 2 })
+  assert.equal(filteredRequests.at(-1).params.source, 'discount')
+  assert.equal(filteredRequests.at(-1).params.code, 'SAVE10')
+  assert.equal(filteredRequests.at(-1).params.page, 2)
+  await model.setListFilters({ source: 'social', channel: 'wa' })
+  assert.equal(
+    filteredRequests.at(-1).params.code,
+    undefined,
+    'Changing source clears the old code',
+  )
+  api.get = async () => ({
+    data: {
+      data: [
+        {
+          id: 1,
+          order_id: 1,
+          quantity: 1,
+          people_per_unit: 1,
+          line_total_minor: 10000,
+          currency: 'NGN',
+          order: { public_id: 'ATTRIBUTED', status: 'paid' },
+          attribution: {
+            discount: { code: 'SAVE10', partner: 'Ada' },
+            social: { code: 'wa', label: 'Friends' },
+          },
+        },
+        {
+          id: 2,
+          order_id: 1,
+          quantity: 1,
+          people_per_unit: 1,
+          line_total_minor: 10000,
+          currency: 'NGN',
+          order: { public_id: 'ATTRIBUTED', status: 'paid' },
+          attribution: {
+            discount: { code: 'SAVE10', partner: 'Ada' },
+            social: { code: 'ig', label: 'Instagram' },
+          },
+        },
+      ],
+      current_page: 1,
+      last_page: 1,
+      total: 2,
+    },
+  })
+  await model.loadPurchases()
+  assert.equal(model.orders.value[0].discount.code, 'SAVE10')
+  assert.equal(model.orders.value[0].discount.partner, 'Ada')
+  assert.deepEqual(
+    model.orders.value[0].socialSources.map((source) => source.code),
+    ['wa', 'ig'],
+  )
+  const detailRequests = []
+  api.get = () => new Promise((resolve, reject) => detailRequests.push({ resolve, reject }))
+  const receipt = (id) => ({
+    data: {
+      data: {
+        order: { public_id: id, status: 'paid', currency: 'NGN', customer_first_name: 'Sample' },
+        totals: {
+          total_minor: 9000,
+          subtotal_minor: 10000,
+          discount_minor: 1000,
+          refunded_minor: 0,
+          quantity: 2,
+          people: 2,
+        },
+        items: { data: [], current_page: 1, last_page: 1, total: 0 },
+        attendees: { data: [], current_page: 1, last_page: 1, total: 0 },
+        discount: { id: 1, code: 'SAVE10' },
+      },
+    },
+  })
+  const oldDetail = model.loadPurchase('OLD')
+  const newDetail = model.loadPurchase('NEW')
+  detailRequests[1].resolve(receipt('NEW'))
+  await newDetail
+  detailRequests[0].resolve(receipt('OLD'))
+  await oldDetail
+  assert.equal(
+    model.purchaseDetail.value.id,
+    'NEW',
+    'Late responses cannot replace another booking',
+  )
+  assert.equal(
+    model.purchaseDetail.value.amountMinor,
+    9000,
+    'Receipt uses the server total after savings',
+  )
+  const invalidDetail = model.loadPurchase('MISSING')
+  detailRequests[2].reject(Object.assign(new Error('Missing'), { response: { status: 404 } }))
+  await invalidDetail
+  assert.equal(model.purchaseDetailLoading.value, false)
+  assert.ok(model.error.value)
+  model.leavePurchase()
+  assert.equal(model.purchaseDetail.value, null)
+  api.get = originalGet
   for (const [method, flag] of [
     ['loadAttendees', 'attendeesLoading'],
     ['loadPurchases', 'purchasesLoading'],

@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import WorkspaceCopyButton from './WorkspaceCopyButton.vue'
+import { pngIconUrl } from '@/constants/pngIcons'
 import { visitDate } from './attendeesModel'
 
 const props = defineProps({
@@ -10,18 +11,24 @@ const props = defineProps({
   free: Boolean,
   timezone: String,
   historyHref: String,
+  door: Boolean,
 })
-defineEmits(['edit', 'resend', 'alert', 'history', 'notify'])
+defineEmits(['edit', 'resend', 'alert', 'history', 'notify', 'scan'])
 const state = computed(() => props.model.guestState(props.guest.id))
 const visits = computed(() => props.model.visits(props.guest.id))
 const lastEntry = computed(() => [...visits.value].reverse().find((v) => v.kind === 'in'))
 const lastExit = computed(() => [...visits.value].reverse().find((v) => v.kind === 'out'))
 const fields = computed(() => [
-  ['Full name', props.guest.name],
-  ['Email address', props.guest.email],
-  ['Ticket type', props.guest.type],
-  ['Ticket code', props.guest.ticketPublicId || props.guest.id],
-  ...[[props.free ? 'Registered by' : 'Bought by', props.order?.buyer || 'Not available']],
+  ['Full name', props.guest.name, 'user'],
+  ['Email address', props.guest.email, 'message'],
+  ['Ticket', props.guest.type, 'ticket'],
+  [
+    props.guest.ticketPublicId ? 'Ticket number' : 'Guest number',
+    props.guest.ticketPublicId || props.guest.id,
+    'qr',
+  ],
+  ['Ticket status', props.guest.ticket?.status || 'Not available', 'check'],
+  [props.free ? 'Registered by' : 'Ticket buyer', props.order?.buyer || 'Not available', 'people'],
 ])
 const alert = computed(() => props.model.alerts.value[props.guest.id])
 const stamp = (visit) =>
@@ -32,26 +39,41 @@ const stamp = (visit) =>
 <template>
   <section
     class="rh-v25-guest-section"
+    :class="{ 'rh-door-guest': door }"
     :id="`rh-v25-guest-${guest.id}`"
     :data-ticket-id="guest.id"
     data-v25-guest-section
     :aria-label="`Details for ${guest.name}`"
   >
     <article class="rh-module rh-v25-info-card">
-      <div class="rh-v25-card-header">
-        <h3>{{ guest.name }}’s details</h3>
+      <div class="rh-v25-card-header rh-card-heading">
+        <h3><img class="icon" :src="pngIconUrl('user')" alt="" />{{ guest.name }}’s details</h3>
       </div>
       <div class="rh-purchase-guest-content">
         <div class="rh-purchase-person-details">
           <div class="rh-v25-fields">
-            <div v-for="[label, value] in fields" :key="label">
-              <span>{{ label }}</span>
-              <div v-if="['Email address', 'Ticket code'].includes(label)" class="rh28-email-line">
+            <div v-for="[label, value, icon] in fields" :key="label">
+              <span><img class="icon" :src="pngIconUrl(icon)" alt="" />{{ label }}</span>
+              <div
+                v-if="['Email address', 'Ticket number', 'Guest number'].includes(label)"
+                class="rh28-email-line"
+              >
                 <strong>{{ value }}</strong
                 ><WorkspaceCopyButton
                   :value="value"
                   :label="`Copy ${guest.name}’s ${label.toLowerCase()}`"
-                  @notify="$emit('notify', $event)"
+                  @notify="
+                    $emit(
+                      'notify',
+                      $event === 'Copied to your clipboard.'
+                        ? label === 'Email address'
+                          ? 'Email copied'
+                          : label === 'Ticket number'
+                            ? 'Ticket number copied'
+                            : 'Guest number copied'
+                        : $event,
+                    )
+                  "
                 />
               </div>
               <strong v-else>{{ value }}</strong>
@@ -59,17 +81,19 @@ const stamp = (visit) =>
           </div>
           <div class="rh-v25-actions">
             <button type="button" class="rh-v25-action" @click="$emit('edit', guest)">
-              Update guest details</button
+              Edit guest details</button
             ><button type="button" class="rh-v25-action" @click="$emit('resend', guest)">
               Resend ticket
             </button>
           </div>
         </div>
         <section class="rh-v25-arrival-card" aria-label="Guest arrival">
-          <div class="rh-v25-card-header"><h3>Has this guest arrived?</h3></div>
+          <div class="rh-v25-card-header rh-card-heading rh-card-heading--plain">
+            <h3><img class="icon" :src="pngIconUrl('door')" alt="" />Check-in status</h3>
+          </div>
           <div
             class="rh-v25-arrival-status"
-            :class="{ 'is-inside': model.inside(guest.id), 'is-left': state === 'Has left' }"
+            :class="{ 'is-inside': model.inside(guest.id), 'is-left': state === 'Checked out' }"
             role="status"
           >
             <span
@@ -81,16 +105,23 @@ const stamp = (visit) =>
           </div>
           <div class="rh-v25-arrival-facts">
             <div>
-              <span>Latest loaded ticket entry</span
-              ><strong>{{ stamp(lastEntry) || 'Not yet' }}</strong>
+              <span>Latest check-in shown</span
+              ><strong>{{
+                stamp(lastEntry) ||
+                (guest.entries > 0 ? 'View check-in history for the time' : 'No check-in recorded')
+              }}</strong>
             </div>
             <div>
-              <span>Last left</span><strong>{{ stamp(lastExit) || 'No exit recorded yet' }}</strong>
+              <span>Latest check-out shown</span
+              ><strong>{{ stamp(lastExit) || 'No check-out shown on this history page' }}</strong>
             </div>
           </div>
           <div class="rh-v25-actions rh-v25-arrival-actions">
+            <button v-if="door" type="button" class="rh-v25-action" @click="$emit('scan')">
+              Scan ticket for entry or exit
+            </button>
             <a class="rh-v25-action" :href="historyHref" @click.prevent="$emit('history', guest)"
-              >See entry history</a
+              >View check-in history</a
             >
           </div>
           <p v-if="alert && !model.everArrived(guest.id)" class="rh-v25-alert-saved">
@@ -103,3 +134,20 @@ const stamp = (visit) =>
     </article>
   </section>
 </template>
+
+<style scoped>
+.event-workspace [data-route='purchase'] .rh-door-guest .rh-purchase-guest-content {
+  grid-template-columns: minmax(0, 1fr);
+}
+.event-workspace [data-route='purchase'] .rh-door-guest .rh-v25-arrival-card {
+  padding: var(--ds-space-24) 0 0;
+  border-left: 0;
+  border-top: 1px solid var(--ds-color-border);
+}
+.rh-v25-card-header h3,
+.rh-v25-fields > div > span {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-8);
+}
+</style>

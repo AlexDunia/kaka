@@ -26,6 +26,7 @@ ticketing products such as Eventbrite.
 - Explain why an action helps when useful.
 - Use contractions naturally: “you’re”, “we’ll”, “can’t”.
 - Keep button labels specific: “Create event”, “Send reset link”, “View public page”.
+- Use familiar Nigerian ticketing language: guests **buy** tickets; organisers **sell** tickets. Use **bought**, **sold**, **purchases** and **sales**, never “book”, “booked” or “bookings” in ticket copy. For free events, use **register**, **registered** and **registrations**. Keep unpaid orders clearly labelled as orders; a pending payment is not a sale.
 - Make errors recoverable: say what happened and what the user can try next.
 - Make success messages reassuring and point to the next step.
 - Refer to customers as “attendees” or “buyers” according to context.
@@ -41,20 +42,32 @@ ticketing products such as Eventbrite.
 
 ## Examples
 
-| Instead of | Write |
-| --- | --- |
-| Login to your account | Welcome back |
-| Registration successful | You’re all set |
-| General Admission is the drag | General Admission has room to grow |
-| Do these in this order | A few things you can do next |
-| Operation failed | We couldn’t complete that. Please try again. |
-| Loading | Getting things ready… |
+| Instead of                    | Write                                        |
+| ----------------------------- | -------------------------------------------- |
+| Login to your account         | Welcome back                                 |
+| Registration successful       | You’re all set                               |
+| General Admission is the drag | General Admission has room to grow           |
+| Do these in this order        | A few things you can do next                 |
+| Operation failed              | We couldn’t complete that. Please try again. |
+| Loading                       | Getting things ready…                        |
 
 ## Tone by moment
 
+For Overview, carry the ease of Create Event into short statements about the
+organiser's own event. Let the data tell the story: tickets sold, ticket
+types, sharing links, visits and purchase times. Adapt the wording when there are
+no sales, when activity starts, and when the event is free. Keep the numbers
+easy to scan beside the explanation.
+
+Use the actual event data for personalization. Do not imply that we know a
+guest's preferences or intentions, or that a ticket type is selling faster just
+because a larger share has sold. Explain tracking limits simply. Keep unknown
+data, zero activity and hidden monetary amounts distinct. Change copy without
+changing the approved layout.
+
 - Creation: optimistic and guiding — “Let’s build your event.”
 - Dashboard: supportive and useful — “See how your event is growing.”
-- Sales: encouraging, never pressuring — “A simple offer could help more people book.”
+- Sales: encouraging, never pressuring — “A simple offer could help more people buy tickets.”
 - Event day: calm and welcoming — “You’re ready to welcome attendees.”
 - Authentication: reassuring and direct — “Welcome back. Your events are waiting.”
 - Errors: calm and actionable — “We couldn’t log you in. Check your details and try again.”

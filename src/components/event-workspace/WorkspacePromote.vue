@@ -1,5 +1,7 @@
 <script setup>
+import AuthenticatedEmoji from '@/components/AuthenticatedEmoji.vue'
 import { pngIconUrl } from '@/constants/pngIcons'
+import EventPublishedDialog from '@/components/EventPublishedDialog.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getEventShareLinks, createEventShareLink } from '@/services/dashboardShareService'
@@ -10,7 +12,7 @@ import WorkspacePromotionSkeleton from './WorkspacePromotionSkeleton.vue'
 import { useMinimumLoading } from '@/composables/useMinimumLoading'
 import WorkspacePlatformIcon from './WorkspacePlatformIcon.vue'
 import WorkspaceCopyButton from './WorkspaceCopyButton.vue'
-import { platforms, platformFor, story, mergeShareLinks } from './promotionModel'
+import { platforms, platformFor, mergeShareLinks } from './promotionModel'
 
 const props = defineProps({
   eventId: [Number, String],
@@ -30,18 +32,23 @@ const pageSkeleton = useMinimumLoading(loading)
 const selected = ref(platforms.slice(0, 6).map((p) => p.key)),
   ready = ref([])
 const createDialog = ref(null),
-  shareDialog = ref(null),
-  storyDialog = ref(null),
-  storyStep = ref(0),
-  storyNext = ref(null)
+  shareDialog = ref(null)
 const shareRecord = ref(null),
   creating = ref(false)
+const linksReady = ref(false)
 const sources = computed(() =>
   [...links.value].sort((a, b) => Number(b.buyers || 0) - Number(a.buyers || 0)),
 )
 const topLink = computed(() =>
   Number(sources.value[0]?.buyers) > 0 ? sources.value[0].label : 'No buyers yet',
 )
+const highestConverting = computed(() => {
+  const measured = links.value.filter(
+    (link) => Number(link.unique_visitors) > 0 && Number(link.conversion_percent) > 0,
+  )
+  const highest = Math.max(0, ...measured.map((link) => Number(link.conversion_percent)))
+  return measured.filter((link) => Number(link.conversion_percent) === highest)
+})
 const maxBuyers = computed(() => Math.max(1, ...links.value.map((l) => Number(l.buyers || 0))))
 let disposed = false
 const focusOrigins = new WeakMap()
@@ -51,7 +58,21 @@ function openDialog(dialog) {
   dialog.showModal()
 }
 function closed(e) {
-  focusOrigins.get(e.target)?.focus?.()
+  if (!linksReady.value) focusOrigins.get(e.target)?.focus?.()
+}
+function closeConfirmation() {
+  linksReady.value = false
+  nextTick(() => focusOrigins.get(createDialog.value)?.focus?.())
+}
+async function viewSharingLinks() {
+  closeConfirmation()
+  await nextTick()
+  document.getElementById('rh33-share-heading')?.scrollIntoView({
+    behavior: globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      ? 'instant'
+      : 'smooth',
+    block: 'start',
+  })
 }
 function backdrop(e) {
   if (e.target === e.currentTarget) {
@@ -81,7 +102,7 @@ async function loadLinks() {
 onMounted(loadLinks)
 onBeforeUnmount(() => {
   disposed = true
-  ;[createDialog, shareDialog, storyDialog].forEach((d) => d.value?.close())
+  ;[createDialog, shareDialog].forEach((d) => d.value?.close())
 })
 const sourceUrl = (link) => {
   const url = new URL(
@@ -134,7 +155,13 @@ async function generateLinks() {
     }
     if (!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
       await new Promise((resolve) => setTimeout(resolve, Math.max(0, 920 - (Date.now() - start))))
-    if (!disposed) phase.value = 'ready'
+    if (!disposed) {
+      phase.value = 'ready'
+      if (createDialog.value?.open) {
+        linksReady.value = true
+        createDialog.value.close()
+      }
+    }
   } catch {
     if (!disposed) {
       phase.value = 'choose'
@@ -206,22 +233,11 @@ const hasNativeShare = ref(false)
 onMounted(() => {
   hasNativeShare.value = typeof navigator.share === 'function'
 })
-function openStory() {
-  storyStep.value = 0
-  openDialog(storyDialog.value)
-  nextTick(() => storyNext.value?.focus())
-}
-function nextStory() {
-  if (storyStep.value < 3) storyStep.value++
-  else {
-    storyDialog.value.close()
-    openCreate()
-  }
-}
 watch(
   () => [route.query.view, route.query.tab, route.query.screen],
   () => {
-    ;[createDialog, shareDialog, storyDialog].forEach((d) => d.value?.close())
+    linksReady.value = false
+    ;[createDialog, shareDialog].forEach((d) => d.value?.close())
   },
 )
 </script>
@@ -235,6 +251,17 @@ watch(
     @submit.stop
     @keydown.stop
   >
+    <Teleport to="body">
+      <EventPublishedDialog
+        v-if="linksReady"
+        variant="social-links"
+        :title="event.title"
+        :copy-value="linkText(ready)"
+        @close="closeConfirmation"
+        @promote="viewSharingLinks"
+        @view="downloadLinks(ready)"
+      />
+    </Teleport>
     <WorkspacePromotionSkeleton v-if="pageSkeleton" variant="promote" />
     <div
       v-show="!pageSkeleton"
@@ -244,81 +271,99 @@ watch(
       aria-labelledby="rh-promo-tab-promotion"
     >
       <header class="rh33-intro">
-        <h1>
-          You can bring more people to <strong>{{ event.title }}</strong
-          >.
-        </h1>
+        <span
+          class="rh-promotion-hero-art"
+          :style="{ backgroundImage: `url(${pngIconUrl('megaphone')})` }"
+          aria-hidden="true"
+        />
+        <div class="rh-promotion-hero-copy">
+          <h1>
+            <img class="rh-promotion-emoji" :src="pngIconUrl('megaphone')" alt="" />
+            Bring more guests to your event
+          </h1>
+          <p>Create sharing links and help more guests find your event.</p>
+        </div>
+        <div class="rh-promotion-hero-action">
+          <button
+            class="rh33-action secondary"
+            type="button"
+            :disabled="loading || !!loadError"
+            @click="openCreate"
+            :aria-busy="loading"
+          >
+            {{ links.length ? 'Add sharing links' : 'Create sharing links' }}
+          </button>
+        </div>
       </header>
-      <div v-if="links.length" class="rh35-quick" aria-label="Promotion at a glance">
+      <div
+        v-if="links.length"
+        class="rh35-quick rh-promotion-summary"
+        aria-label="Promotion at a glance"
+      >
         <article class="rh35-summary">
-          <span>Social links</span><strong>{{ links.length }}</strong>
+          <span
+            ><img class="rh-promotion-emoji" :src="pngIconUrl('link')" alt="" />Social links</span
+          ><strong>{{ links.length }}</strong>
         </article>
         <article class="rh35-summary">
-          <span>Top social link</span><strong class="rh36-top-platform">{{ topLink }}</strong>
+          <span
+            ><img class="rh-promotion-emoji" :src="pngIconUrl('chart')" alt="" />Top social
+            link</span
+          ><strong class="rh36-top-platform">{{ topLink }}</strong>
+        </article>
+        <article class="rh35-summary">
+          <span
+            ><img class="rh-promotion-emoji" :src="pngIconUrl('chart')" alt="" />Highest
+            converting</span
+          >
+          <strong>{{
+            highestConverting.length
+              ? highestConverting.map((link) => link.label).join(', ')
+              : 'No tracked purchases yet'
+          }}</strong>
+          <small v-if="highestConverting.length"
+            >{{ Number(highestConverting[0].conversion_percent) }}% of tracked visitors bought
+            tickets</small
+          >
         </article>
       </div>
       <section class="rh33-section rh33-card" aria-labelledby="rh33-share-heading">
         <div class="rh33-card-pad">
-          <div class="rh33-share-layout">
-            <div class="rh33-main-copy">
-              <div class="rh33-section-heading">
-                <div>
-                  <h2 id="rh33-share-heading">See sales from social media.</h2>
-                  <p>
-                    Create a link for each app. See which brings buyers once live tracking is
-                    available.
-                  </p>
-                </div>
-              </div>
-              <div class="rh-story-actions">
-                <button class="rh33-action secondary" type="button" @click="openStory">
-                  See how it works</button
-                ><button
-                  class="rh33-action"
-                  type="button"
-                  :disabled="loading || !!loadError"
-                  @click="openCreate"
-                  :aria-busy="loading"
-                >
-                  {{ links.length ? 'Add sharing links' : 'Create sharing links' }}
-                </button>
-              </div>
-              <p v-if="loading" class="rh33-status" role="status">Getting your sharing links…</p>
+          <header class="rh-sharing-header rh-card-heading rh-card-heading--inset">
+            <div class="rh-sharing-header-copy">
+              <h2 id="rh33-share-heading">
+                <img class="rh-promotion-emoji" :src="pngIconUrl('link')" alt="" />Your sharing
+                links
+              </h2>
+              <p class="rh-sharing-description">Copy each link and share it on its matching app.</p>
+              <p v-if="loading" class="rh-sharing-status" role="status">
+                Getting your sharing links...
+              </p>
               <div v-else-if="loadError" class="promo-error" role="alert">
                 {{ loadError }}
                 <button class="rh33-action secondary" type="button" @click="loadLinks">
                   Try again
                 </button>
               </div>
-              <p v-else class="rh33-status" role="status">
-                {{
-                  links.length
-                    ? `${links.length} sharing link${links.length === 1 ? '' : 's'} ready`
-                    : 'You haven’t created any sharing links yet.'
-                }}
+              <p v-else-if="!links.length" class="rh-sharing-status" role="status">
+                You haven't created any sharing links yet.
               </p>
             </div>
-          </div>
-          <div v-if="links.length" class="rh33-links-area">
-            <div class="rh33-links-head">
-              <div>
-                <h3>Your social links</h3>
-                <p class="rh38-share-reminder">
-                  Copy a link and share it with your audience. Each link helps you see where buyers
-                  find your event.
-                </p>
-              </div>
-              <div class="rh33-tool-row">
-                <WorkspaceCopyButton
-                  button-class="rh33-tool-copy"
-                  compact
-                  text="Copy all"
-                  :value="linkText(links)"
-                  label="Copy all sharing links"
-                  @notify="$emit('notify', $event)"
-                /><button type="button" @click="downloadLinks()">Download links</button>
-              </div>
+            <div v-if="links.length" class="rh-sharing-tools">
+              <WorkspaceCopyButton
+                button-class="rh33-action secondary"
+                compact
+                text="Copy all"
+                :value="linkText(links)"
+                label="Copy all sharing links"
+                @notify="$emit('notify', $event)"
+              />
+              <button class="rh33-action" type="button" @click="downloadLinks()">
+                Download links
+              </button>
             </div>
+          </header>
+          <div v-if="links.length" class="rh33-links-area rh-sharing-list-area">
             <div class="rh33-link-list">
               <div v-for="link in links" :key="link.source_code" class="rh33-link-entry">
                 <WorkspacePlatformIcon :platform="platformFor(link).key" />
@@ -353,10 +398,16 @@ watch(
           </div>
         </div>
       </section>
-      <section v-if="links.length" class="rh33-section" aria-labelledby="rh33-sources-heading">
-        <div class="rh33-section-heading">
+      <section
+        v-if="links.length"
+        class="rh33-section rh-sharing-sources"
+        aria-labelledby="rh33-sources-heading"
+      >
+        <div class="rh33-section-heading rh-card-heading rh-card-heading--plain">
           <div>
-            <h2 id="rh33-sources-heading">Which links bring more buyers?</h2>
+            <h2 id="rh33-sources-heading">
+              <AuthenticatedEmoji name="link" />Which links bring more buyers?
+            </h2>
             <p>See how your sharing links help people find your event and buy tickets.</p>
           </div>
         </div>
@@ -379,54 +430,6 @@ watch(
     </div>
 
     <dialog
-      ref="storyDialog"
-      class="rh-story-dialog"
-      aria-labelledby="rh-story-heading"
-      @close="closed"
-      @click="backdrop"
-    >
-      <div class="rh-story-shell">
-        <div class="rh-story-photo">
-          <img :src="story[storyStep].image" :alt="story[storyStep].alt" /><span
-            class="rh-story-tag"
-            >Rushhour · Sharing links</span
-          >
-        </div>
-        <div class="rh-story-content">
-          <button
-            class="rh-story-close"
-            type="button"
-            aria-label="Close walkthrough"
-            @click="storyDialog.close()"
-          >
-            ×</button
-          ><span class="rh-story-count">{{ storyStep + 1 }} of 4</span>
-          <h2 id="rh-story-heading" aria-live="polite">{{ story[storyStep].title }}</h2>
-          <p>{{ story[storyStep].text }}</p>
-          <div class="rh-story-dots" aria-hidden="true">
-            <i v-for="i in 4" :key="i" :class="{ active: i === storyStep + 1 }" />
-          </div>
-          <div class="rh-story-buttons">
-            <button class="rh33-action tertiary" type="button" @click="storyDialog.close()">
-              Skip
-            </button>
-            <div class="rh-story-next">
-              <button
-                v-if="storyStep"
-                class="rh33-action secondary"
-                type="button"
-                @click="storyStep--"
-              >
-                Back</button
-              ><button ref="storyNext" class="rh33-action" type="button" @click="nextStory">
-                {{ storyStep === 3 ? 'Create sharing links' : 'Next' }}
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </dialog>
-    <dialog
       ref="createDialog"
       class="rh33-modal"
       aria-labelledby="rh33-create-title"
@@ -435,7 +438,7 @@ watch(
     >
       <div class="rh33-modal-header">
         <div>
-          <h2 id="rh33-create-title">Create social links</h2>
+          <h2 id="rh33-create-title"><AuthenticatedEmoji name="link" />Create social links</h2>
           <p>Choose the apps you want links for. Each link leads to your event page.</p>
         </div>
         <button
@@ -494,58 +497,6 @@ watch(
             <span>Choose platforms</span><span>Create links</span><span>Ready to share</span>
           </div>
         </div>
-        <div v-else>
-          <div class="rh38-success" role="status">
-            <span class="rh38-success-symbol" aria-hidden="true"
-              ><svg
-                width="1em"
-                height="1em"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-                focusable="false"
-                style="vertical-align: middle"
-              >
-                <image :href="pngIconUrl('check')" width="24" height="24" /></svg
-            ></span>
-            <div>
-              <h3>Your links are ready.</h3>
-              <p>Share each link on its matching app. Your links are saved below.</p>
-            </div>
-          </div>
-          <div class="rh33-ready-list">
-            <div v-for="link in ready" :key="link.source_code" class="rh33-ready-row">
-              <span
-                ><WorkspacePlatformIcon :platform="platformFor(link).key" />{{ link.label }}</span
-              >
-              <div class="rh33-link-actions">
-                <WorkspaceCopyButton
-                  button-class="rh33-action secondary small"
-                  compact
-                  text="Copy"
-                  :value="sourceUrl(link)"
-                  :label="`Copy ${link.label} link`"
-                  @notify="$emit('notify', $event)"
-                /><button class="rh33-action tertiary small" type="button" @click="openShare(link)">
-                  Share
-                </button>
-              </div>
-            </div>
-          </div>
-          <div class="rh33-modal-actions">
-            <WorkspaceCopyButton
-              button-class="rh33-action"
-              compact
-              text="Copy all"
-              :value="linkText(ready)"
-              label="Copy all generated links"
-              @notify="$emit('notify', $event)"
-            /><button class="rh33-action secondary" type="button" @click="downloadLinks(ready)">
-              Download links</button
-            ><button class="rh33-action tertiary" type="button" @click="createDialog.close()">
-              Done
-            </button>
-          </div>
-        </div>
       </div>
     </dialog>
     <dialog
@@ -557,7 +508,7 @@ watch(
     >
       <div class="rh33-modal-header">
         <div>
-          <h2 id="rh33-share-title">Share this link</h2>
+          <h2 id="rh33-share-title"><AuthenticatedEmoji name="link" />Share this link</h2>
           <p>Choose an app to share this link, or copy it to share yourself.</p>
         </div>
         <button

@@ -1,4 +1,5 @@
 <script setup>
+import AuthenticatedEmoji from '@/components/AuthenticatedEmoji.vue'
 import { pngIconUrl } from '@/constants/pngIcons'
 import { computed } from 'vue'
 import { useAuthStore } from '@/stores/auth'
@@ -87,13 +88,16 @@ function datePart(event, options) {
     <section class="rh29-home-hero">
       <div class="rh29-home-inner rh29-hero-layout">
         <div class="rh29-home-hero-copy">
-          <span class="rh29-home-eyebrow"><i aria-hidden="true" />Your events, in one place</span>
-          <h1 id="rh29-home-title">Welcome back{{ firstName ? `, ${firstName}` : '' }}.</h1>
+          <h1 id="rh29-home-title">
+            <AuthenticatedEmoji name="calendar" /> Hello<span v-if="firstName"
+              >, <span class="rh29-greeting-name">{{ firstName }}</span></span
+            >.
+          </h1>
           <p>
             {{
               firstEvent
                 ? 'Create your first event to start welcoming attendees.'
-                : 'Choose an event to manage its details, tickets and guests.'
+                : 'Your events are ready for you. Check your tickets, welcome your attendees and plan what’s next.'
             }}
           </p>
           <div class="rh29-home-hero-actions">
@@ -116,72 +120,49 @@ function datePart(event, options) {
             </button>
           </div>
         </div>
-        <a
-          v-if="featured"
-          class="rh29-featured-event"
-          :href="href(featured)"
-          :aria-label="`Open ${featured.title} overview`"
-          @click.prevent="open(featured)"
-        >
-          <div class="rh29-featured-cover mini-cover" :style="cover(featured)" />
-          <div class="rh29-featured-overlay">
-            <span
-              >{{ phase(featured) }} <i aria-hidden="true" />{{
-                datePart(featured, { day: 'numeric', month: 'short' })
-              }}</span
-            ><strong>{{ featured.title }}</strong
-            ><small
-              >Open event
-              <svg aria-hidden="true" viewBox="0 0 24 24">
-                <image
-                  :href="pngIconUrl('next')"
-                  width="24"
-                  height="24"
-                  preserveAspectRatio="xMidYMid meet"
-                /></svg
-            ></small>
-          </div>
-        </a>
       </div>
     </section>
     <div id="rh29-dashboard-content" class="rh29-home-inner rh29-home-content">
       <div v-if="events.length" class="rh29-home-sectiontop">
         <div>
           <span class="rh29-overline">At a glance</span>
-          <h2>Your event sales</h2>
+          <h2><AuthenticatedEmoji name="info" />See how your events are doing</h2>
         </div>
       </div>
-      <div
-        v-if="events.length"
-        class="rh29-overall-kpis"
-        aria-label="Performance for listed events"
-      >
+      <div v-if="events.length" class="rh29-overall-kpis" aria-label="Your event overview">
         <article class="rh29-kpi">
-          <span>Upcoming events on this page</span><strong>{{ number(upcoming.length) }}</strong
+          <span class="rh29-kpi-label"
+            ><img :src="pngIconUrl('calendar')" width="24" height="24" alt="" />Your upcoming
+            events</span
+          ><strong>{{ number(upcoming.length) }}</strong
           ><small>{{
             upcoming.length === 1
-              ? 'One event coming up'
-              : `${number(upcoming.length)} events coming up`
+              ? 'You have one event coming up in this list'
+              : `You have ${number(upcoming.length)} events coming up in this list`
           }}</small>
         </article>
         <article class="rh29-kpi">
-          <span>Tickets sold</span><strong>{{ totals ? number(totals.sold) : '—' }}</strong
-          ><small>Across your events</small>
+          <span class="rh29-kpi-label"
+            ><img :src="pngIconUrl('ticket')" width="24" height="24" alt="" />Your tickets
+            sold</span
+          ><strong>{{ totals ? number(totals.sold) : '—' }}</strong
+          ><small>Open your events to see what you’ve sold</small>
         </article>
         <article class="rh29-kpi">
-          <span>Tickets remaining</span
+          <span><AuthenticatedEmoji name="ticket" />Your tickets remaining</span
           ><strong>{{ totals ? number(totals.available) : '—' }}</strong
           ><small>{{
             totals
-              ? `Of ${number(totals.capacity)} tickets available`
-              : 'Open an event to see its tickets'
+              ? `You have ${number(totals.capacity)} tickets available`
+              : 'Open your event to see your available tickets'
           }}</small>
         </article>
       </div>
       <div id="rh29-your-events" class="rh29-home-sectiontop rh29-events-section-heading">
         <div>
-          <span class="rh29-overline">My events</span>
+          <span class="rh29-overline">Made by you</span>
           <h2>
+            <AuthenticatedEmoji name="calendar" />
             {{ firstEvent ? 'Your first event starts here' : 'Your events' }}
             <span v-if="!firstEvent" class="rh29-event-counter">{{
               dashboard.eventsTotal || events.length
@@ -191,7 +172,7 @@ function datePart(event, options) {
             {{
               firstEvent
                 ? 'Add your event details, choose your tickets and publish when you’re ready.'
-                : 'Open an event to manage its tickets, guests and sales.'
+                : 'Choose your event to see your sales, manage your tickets and get ready for your attendees.'
             }}
           </p>
         </div>
@@ -209,7 +190,7 @@ function datePart(event, options) {
           </div>
           <div class="rh29-event-card-body">
             <div class="rh29-event-title-row">
-              <h3>{{ event.title }}</h3>
+              <h3><AuthenticatedEmoji name="calendar" />{{ event.title }}</h3>
               <span class="rh29-card-open" aria-hidden="true"
                 ><svg viewBox="0 0 24 24">
                   <image
@@ -242,7 +223,7 @@ function datePart(event, options) {
             </p>
             <div v-if="eventSales(event)" class="rh29-event-progress">
               <div>
-                <span>Tickets sold</span
+                <span>Your tickets sold</span
                 ><strong
                   >{{ number(eventSales(event).units_sold) }} of
                   {{ number(eventSales(event).capacity_units) }}</strong
@@ -257,7 +238,7 @@ function datePart(event, options) {
               </div>
             </div>
             <span class="rh29-event-card-cta"
-              >View event details
+              >View your event details
               <svg aria-hidden="true" viewBox="0 0 24 24">
                 <image
                   :href="pngIconUrl('next')"
@@ -271,20 +252,22 @@ function datePart(event, options) {
         <button class="rh29-new-event-card" type="button" @click="emit('create')">
           <span class="rh29-plus-circle"></span
           ><strong>{{ firstEvent ? 'Create your first event' : 'Create a new event' }}</strong
-          ><span>Start with the event name and date.</span>
+          ><span>Start with your event name and date.</span>
         </button>
       </div>
       <div v-if="featured" class="rh29-dashboard-bottom-grid">
         <section class="rh29-activity-card" aria-labelledby="rh29-activity-title">
-          <div class="rh29-section-card-head">
+          <div class="rh29-section-card-head rh-card-heading">
             <div>
-              <h2 id="rh29-activity-title">Recent ticket purchases</h2>
-              <p>Open an event to view its purchase records.</p>
+              <h2 id="rh29-activity-title">
+                <AuthenticatedEmoji name="document" />Your latest ticket purchases
+              </h2>
+              <p>Open your event to see your guests and ticket sales.</p>
             </div>
             <a
               :href="href(featured, { view: 'attendees' })"
               @click.prevent="open(featured, { view: 'attendees' })"
-              >See attendees</a
+              >See your attendees</a
             >
           </div>
           <a
@@ -307,11 +290,13 @@ function datePart(event, options) {
                 preserveAspectRatio="xMidYMid meet"
               /></svg
           ></a>
-          <p v-if="!recent.length" class="rh-note">Recent ticket purchases will appear here.</p>
+          <p v-if="!recent.length" class="rh-note">
+            You can find your latest ticket purchases inside each event.
+          </p>
         </section>
         <section class="rh29-next-card" aria-labelledby="rh29-next-title">
           <span class="rh29-overline">{{ phase(featured) }}</span>
-          <h2 id="rh29-next-title">{{ featured.title }}</h2>
+          <h2 id="rh29-next-title"><AuthenticatedEmoji name="calendar" />{{ featured.title }}</h2>
           <div class="rh29-next-date">
             <strong>{{ datePart(featured, { day: 'numeric' }) }}</strong
             ><span
@@ -319,9 +304,9 @@ function datePart(event, options) {
               ><small>{{ datePart(featured, { weekday: 'long', year: 'numeric' }) }}</small></span
             >
           </div>
-          <p>View event details and ticket sales.</p>
+          <p>See how your event is coming along and check your ticket sales.</p>
           <a class="rh29-next-link" :href="href(featured)" @click.prevent="open(featured)"
-            >Open event overview
+            >Open your event overview
             <svg aria-hidden="true" viewBox="0 0 24 24">
               <image
                 :href="pngIconUrl('next')"
@@ -335,3 +320,103 @@ function datePart(event, options) {
     </div>
   </section>
 </template>
+
+<style>
+#app .event-workspace [data-route='events'] .rh29-home-hero {
+  width: var(--rh-auth-page-width);
+  max-width: var(--ds-rhythm-page-max);
+  margin: 0 auto;
+  background: var(--ds-color-brand-soft);
+  color: var(--ds-color-text);
+  border: 0;
+  border-radius: var(--ds-radius-overlay);
+}
+#app .event-workspace [data-route='events'] .rh29-home-hero::before {
+  content: none;
+}
+#app .event-workspace [data-route='events'] .rh29-hero-layout {
+  box-sizing: border-box;
+  width: 100% !important;
+  max-width: none !important;
+  min-height: 0;
+  display: block;
+  padding: var(--ds-space-32);
+}
+#app .event-workspace [data-route='events'] .rh29-home-hero h1 {
+  color: var(--ds-color-text);
+  font-size: clamp(28px, 3vw, 36px);
+  letter-spacing: -0.5px;
+  margin-bottom: var(--ds-space-12);
+  overflow-wrap: anywhere;
+}
+#app .event-workspace [data-route='events'] .rh29-greeting-name {
+  color: var(--ds-color-brand);
+}
+#app .event-workspace [data-route='events'] .rh29-home-hero p {
+  color: var(--ds-color-text-secondary);
+  font-size: var(--ds-size-body);
+}
+#app .event-workspace [data-route='events'] .rh29-home-hero-actions {
+  margin-top: var(--ds-space-24);
+}
+#app .event-workspace [data-route='events'] .rh29-hero-primary {
+  background: var(--ds-color-action);
+  color: var(--ds-color-on-action);
+  border-color: var(--ds-color-action);
+  gap: var(--ds-space-12);
+}
+#app
+  .event-workspace
+  [data-route='events']
+  :is(.rh29-kpi, .rh29-event-card, .rh29-activity-card, .rh29-next-card) {
+  background: var(--ds-color-surface);
+  border: 1px solid var(--ds-color-border-card);
+  border-radius: var(--ds-radius-card);
+  box-shadow: var(--ds-shadow-card);
+}
+#app .event-workspace [data-route='events'] .rh29-kpi {
+  padding: var(--ds-rhythm-card-padding);
+  gap: var(--ds-space-12);
+  min-width: 0;
+}
+#app .event-workspace [data-route='events'] .rh29-kpi-label {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-12);
+  color: var(--ds-color-text-secondary);
+  font-size: var(--ds-size-body);
+}
+#app .event-workspace [data-route='events'] .rh29-kpi-label img {
+  flex-shrink: 0;
+  object-fit: contain;
+}
+#app .event-workspace [data-route='events'] .rh29-kpi > strong {
+  font-size: var(--ds-size-metric);
+  margin: 0;
+  letter-spacing: normal;
+}
+#app .event-workspace [data-route='events'] .rh29-kpi > small {
+  color: var(--ds-color-text-muted);
+  font-size: var(--ds-size-small);
+}
+#app
+  .event-workspace
+  [data-route='events']
+  :is(.rh29-event-date, .rh29-event-venue, .rh29-event-card-cta, .rh29-next-link) {
+  gap: var(--ds-space-12);
+}
+#app .event-workspace [data-route='events'] .rh29-event-card-body {
+  padding: var(--ds-space-32);
+}
+@media (max-width: 800px) {
+  #app .event-workspace [data-route='events'] .rh29-hero-layout {
+    padding: var(--ds-space-32) var(--ds-space-24);
+  }
+  #app .event-workspace [data-route='events'] .rh29-overall-kpis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #app .event-workspace [data-route='events'] :is(.rh29-kpi, .rh29-event-card-body) {
+    padding: var(--ds-rhythm-card-padding-mobile);
+  }
+}
+</style>

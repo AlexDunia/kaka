@@ -1,4 +1,5 @@
 <script setup>
+import AuthenticatedEmoji from '@/components/AuthenticatedEmoji.vue'
 import AuthenticatedPageSkeleton from '@/components/AuthenticatedPageSkeleton.vue'
 import { usePageLoading } from '@/composables/usePageLoading'
 import { computed, inject, nextTick, onMounted, onUnmounted, ref } from 'vue'
@@ -385,15 +386,15 @@ onUnmounted(() => {
       <div class="sb-stats">
         <div class="stat-block">
           <div class="stat-val" id="statWin">{{ statWin }}</div>
-          <div class="stat-lbl">Win %</div>
+          <div class="stat-lbl"><AuthenticatedEmoji name="chart" />Win %</div>
         </div>
         <div class="stat-block">
           <div class="stat-val" id="statTotal">{{ notes.length }}</div>
-          <div class="stat-lbl">Trades</div>
+          <div class="stat-lbl"><AuthenticatedEmoji name="document" />Trades</div>
         </div>
         <div class="stat-block">
           <div class="stat-val" id="statPnl" :class="statPnlClass">{{ statPnl }}</div>
-          <div class="stat-lbl">P&amp;L</div>
+          <div class="stat-lbl"><AuthenticatedEmoji name="wallet" />P&amp;L</div>
         </div>
       </div>
     </div>

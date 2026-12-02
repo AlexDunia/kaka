@@ -85,7 +85,7 @@ const router = createRouter({
       component: () => import('../pages/Register.vue'),
       meta: {
         title: 'Create account',
-        description: 'Create a new account to book tickets and manage your events.',
+        description: 'Create a new account to buy tickets and manage your events.',
       },
     },
     {
@@ -106,8 +106,7 @@ const router = createRouter({
         publicSite: true,
         discoveryCategory: 'music',
         title: 'Music Events',
-        description:
-          'Find and book tickets for the best music events, concerts, and performances near you.',
+        description: 'Find and buy tickets for music events, concerts, and performances near you.',
         disableRouteSkeleton: true,
       },
     },
@@ -120,8 +119,7 @@ const router = createRouter({
         publicSite: true,
         discoveryCategory: 'movies',
         title: 'Movie Events',
-        description:
-          'Find and book tickets for the latest movie screenings, premieres, and film festivals.',
+        description: 'Find and buy tickets for movie screenings, premieres, and film festivals.',
         disableRouteSkeleton: true,
       },
     },
@@ -135,7 +133,7 @@ const router = createRouter({
         discoveryCategory: 'theatre',
         title: 'Theatre & Comedy Events',
         description:
-          'Find and book tickets for theatre shows, plays, musicals, and comedy performances.',
+          'Find and buy tickets for theatre shows, plays, musicals, and comedy performances.',
         disableRouteSkeleton: true,
       },
     },
@@ -149,7 +147,7 @@ const router = createRouter({
         discoveryCategory: 'sports',
         title: 'Sports Events',
         description:
-          'Find and book tickets for sports events, matches, tournaments, and competitions.',
+          'Find and buy tickets for sports events, matches, tournaments, and competitions.',
         disableRouteSkeleton: true,
       },
     },
@@ -162,8 +160,7 @@ const router = createRouter({
         publicSite: true,
         discoveryCategory: 'festivals',
         title: 'Festivals',
-        description:
-          'Find and book tickets for the best festivals, celebrations, and cultural events.',
+        description: 'Find and buy tickets for festivals, celebrations, and cultural events.',
         disableRouteSkeleton: true,
       },
     },
@@ -234,7 +231,7 @@ const router = createRouter({
       props: true,
       meta: {
         title: 'Event details',
-        description: 'View details and book tickets for this event.',
+        description: 'View details and buy tickets for this event.',
         disableRouteSkeleton: true,
       },
     },
@@ -248,7 +245,7 @@ const router = createRouter({
       }),
       meta: {
         title: 'Event details',
-        description: 'View details and book tickets for this event.',
+        description: 'View details and buy tickets for this event.',
         disableRouteSkeleton: true,
       },
     },

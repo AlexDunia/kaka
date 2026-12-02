@@ -1,87 +1,88 @@
 <script setup>
 import { computed } from 'vue'
-import { useRoute } from 'vue-router'
 import WorkspaceCopyButton from './WorkspaceCopyButton.vue'
 import WorkspaceDiscountIcon from './WorkspaceDiscountIcon.vue'
+import WorkspaceDiscountGuests from './WorkspaceDiscountGuests.vue'
 const props = defineProps({
   item: Object,
+  eventId: [String, Number],
   codeStatus: Function,
   eligibleLabels: Function,
   amount: Function,
 })
-defineEmits(['back', 'action', 'notify'])
-const route = useRoute()
-const labels = {
-  available: 'Available',
-  paused: 'Paused',
-  scheduled: 'Scheduled',
-  expired: 'Expired',
-  'used-up': 'Used up',
-}
-const actions = {
-  available: 'Pause code',
-  paused: 'Resume code',
-  scheduled: 'Start now',
-  expired: 'Reactivate',
-  'used-up': 'Increase limit',
-}
+defineEmits(['action', 'notify', 'navigate'])
 const state = computed(() => (props.item ? props.codeStatus(props.item) : ''))
 const used = computed(() => Math.max(0, Number(props.item?.used) || 0))
-const limit = computed(() => Math.max(1, Number(props.item?.limit) || 1))
-const remaining = computed(() => Math.max(0, limit.value - used.value))
-const progress = computed(() => Math.min(100, (used.value / limit.value) * 100))
+const reserved = computed(() => Math.max(0, Number(props.item?.reserved) || 0))
+const remaining = computed(() =>
+  Math.max(0, Number(props.item?.limit || 0) - used.value - reserved.value),
+)
+const status = {
+  available: ['Ready for guests', 'Guests can use your code when they buy tickets.'],
+  paused: ['Paused for now', 'Your code is saved, but guests cannot use it while paused.'],
+  scheduled: ['Starting later', 'Your code will open on the date you chose.'],
+  expired: ['Offer ended', 'The end date for your code has passed.'],
+  'used-up': ['All uses taken', 'Your code has reached the limit you set.'],
+}
+const statusText = computed(() =>
+  state.value === 'available' && remaining.value === 0 && reserved.value > 0
+    ? ['Checkout in progress', 'Your remaining uses are held while guests finish checkout.']
+    : status[state.value],
+)
 </script>
-
 <template>
   <section
     class="rh-screen rh35-detail"
     data-route="discount-detail"
     aria-labelledby="rh35-detail-title"
   >
-    <div class="rh35-detail-intro">
-      <a class="rh35-back" :href="`${route.path}?view=promo`" @click.prevent="$emit('back')"
-        >Back to discount codes</a
-      >
-      <h1 id="rh35-detail-title">
-        <WorkspaceDiscountIcon name="discount" :size="28" />{{
-          item ? item.name || item.code : 'Discount not found'
-        }}
-      </h1>
-      <p id="rh35-detail-intro-copy">
-        {{
-          item
-            ? `Code: ${item.code} · ${amount(item)} · ${eligibleLabels(item.eligible)}`
-            : 'This code was not found.'
-        }}
-      </p>
-    </div>
     <div v-if="item" id="rh35-detail-content">
-      <div class="rh35-code-hero">
+      <div class="rh35-code-hero rh-discount-identity">
         <div>
-          <span class="rh35-label">DISCOUNT CODE</span>
-          <h2>{{ item.code }}</h2>
-          <p>{{ amount(item) }} for {{ eligibleLabels(item.eligible) }}</p>
+          <h1 id="rh35-detail-title">
+            <WorkspaceDiscountIcon name="discount" />{{ item.name || item.code }}
+          </h1>
+          <p v-if="item.partner" class="rh-discount-partner">With {{ item.partner }}</p>
+          <div class="rh-discount-code-line">
+            <strong>{{ item.code }}</strong>
+            <WorkspaceCopyButton
+              compact
+              button-class="rh35-copy-code"
+              text="Copy code"
+              :value="item.code"
+              label="Copy discount code"
+              @notify="$emit('notify', $event)"
+            />
+          </div>
+          <p>
+            Your code gives guests {{ amount(item) }} on
+            {{
+              item.eligible.includes('all') ? 'all ticket types' : eligibleLabels(item.eligible)
+            }}.
+          </p>
         </div>
         <div class="rh35-code-hero-actions">
-          <WorkspaceCopyButton
-            compact
-            button-class="rh35-copy-code"
-            text="Copy code"
-            :value="item.code"
-            label="Copy discount code"
-            @notify="$emit('notify', $event)"
-          /><button type="button" @click="$emit('action', item)">{{ actions[state] }}</button>
+          <button type="button" @click="$emit('action', item)">Edit discount</button>
         </div>
       </div>
       <div class="rh35-detail-stats">
         <article>
-          <span><WorkspaceDiscountIcon name="chart" />Used so far</span><strong>{{ used }}</strong
-          ><small>orders used this code</small>
+          <span><WorkspaceDiscountIcon name="chart" />Purchases with your code</span
+          ><strong>{{ used }}</strong
+          ><small>{{
+            used === 0
+              ? 'Your first purchase with this code will appear here.'
+              : `${used} ${used === 1 ? 'order used' : 'orders used'} your discount.`
+          }}</small>
         </article>
         <article>
-          <span><WorkspaceDiscountIcon name="ticket" />Uses left</span
+          <span><WorkspaceDiscountIcon name="ticket" />Uses left for your code</span
           ><strong>{{ remaining }}</strong
-          ><small>of {{ limit }} allowed</small>
+          ><small>{{
+            reserved
+              ? `${reserved} ${reserved === 1 ? 'use is' : 'uses are'} held while checkout finishes.`
+              : 'Before your code reaches its limit.'
+          }}</small>
         </article>
         <article>
           <span
@@ -95,62 +96,66 @@ const progress = computed(() => Math.min(100, (used.value / limit.value) * 100))
                   'used-up': 'minus',
                 }[state] || 'info'
               "
-            />Status</span
-          ><strong class="rh35-stat-word">{{ labels[state] }}</strong
-          ><small>{{
-            {
-              available: 'Ready to use',
-              paused: 'Code is off',
-              scheduled: 'Starts later',
-              expired: 'End date passed',
-              'used-up': 'Usage limit reached',
-            }[state]
-          }}</small>
+            />Your code right now</span
+          ><strong class="rh35-stat-word">{{ statusText?.[0] }}</strong
+          ><small>{{ statusText?.[1] }}</small>
         </article>
       </div>
+      <WorkspaceDiscountGuests
+        :event-id="eventId"
+        :discount="item"
+        @navigate="$emit('navigate', $event)"
+      />
       <section class="rh35-detail-panel">
-        <h2><WorkspaceDiscountIcon name="chart" />How many times was it used?</h2>
-        <p>{{ used }} of {{ limit }} orders used {{ item.code }}.</p>
-        <div class="rh35-used-track" role="img" :aria-label="`${used} of ${limit} uses`">
-          <span :style="{ width: `${progress}%` }" />
+        <div class="rh-card-heading rh-card-heading--stacked rh-card-heading--inset">
+          <h2><WorkspaceDiscountIcon name="info" />How your discount is set up</h2>
         </div>
-        <div class="rh35-used-legend">
-          <span><i />{{ used }} used</span><span><i />{{ remaining }} left</span>
-        </div>
-      </section>
-      <section class="rh35-detail-panel">
-        <h2><WorkspaceDiscountIcon name="info" />About this discount</h2>
         <dl class="rh35-facts">
           <div>
-            <dt>Offer name</dt>
-            <dd>{{ item.name || item.code }}</dd>
-          </div>
-          <div>
-            <dt>Code</dt>
-            <dd>{{ item.code }}</dd>
-          </div>
-          <div v-if="item.partner">
-            <dt>Creator or partner</dt>
-            <dd>{{ item.partner }}</dd>
-          </div>
-          <div>
-            <dt>Saving</dt>
+            <dt>Your guests save</dt>
             <dd>{{ amount(item) }}</dd>
           </div>
           <div>
-            <dt>Tickets</dt>
+            <dt>Tickets they can use it for</dt>
             <dd>{{ eligibleLabels(item.eligible) }}</dd>
           </div>
           <div>
-            <dt>Starts</dt>
-            <dd>{{ item.start || 'Immediately' }}</dd>
+            <dt>Guests can use this code from</dt>
+            <dd>{{ item.start || 'Available immediately' }}</dd>
           </div>
           <div>
-            <dt>Ends</dt>
-            <dd>{{ item.end || 'No end date' }}</dd>
+            <dt>Last day to use it</dt>
+            <dd>{{ item.end || 'No end date set' }}</dd>
           </div>
         </dl>
       </section>
     </div>
+    <p v-else class="rh-note" role="alert">
+      We couldn't find this discount. Return to Discounts and try again.
+    </p>
   </section>
 </template>
+<style scoped>
+.rh-discount-identity h1 {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-8);
+  margin: 0;
+  font-size: var(--ds-size-h3);
+  font-weight: var(--ds-weight-semibold);
+}
+.rh-discount-identity .rh-discount-partner {
+  margin: var(--ds-space-8) 0;
+}
+.rh-discount-code-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ds-space-12);
+  margin: var(--ds-space-12) 0;
+}
+.rh-discount-code-line > strong {
+  font-size: var(--ds-size-h4);
+  overflow-wrap: anywhere;
+}
+</style>

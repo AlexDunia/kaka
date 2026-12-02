@@ -1,4 +1,5 @@
 <script setup>
+import AuthenticatedEmoji from '@/components/AuthenticatedEmoji.vue'
 import { usePageLoading } from '@/composables/usePageLoading'
 import { fieldIconStyle } from '@/constants/pngIcons'
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
@@ -1672,6 +1673,7 @@ const isStepLoading = usePageLoading({
           @click="setStep(index + 1)"
         >
           <span class="ce-step-number">{{ index + 1 }}</span>
+          <AuthenticatedEmoji :name="['calendar', 'edit', 'ticket', 'people'][index]" />
           <span>{{ step }}</span>
         </button>
       </nav>
@@ -1760,7 +1762,7 @@ const isStepLoading = usePageLoading({
             <div v-if="!embedded" class="screen-head">
               <h1>
                 Let's build your<br /><em>event.</em>
-                <SparklesIcon class="headline-icon" aria-hidden="true" />
+                <AuthenticatedEmoji name="sparkles" />
               </h1>
               <p>Start with the basics. You can update these details later.</p>
             </div>
@@ -2267,7 +2269,7 @@ const isStepLoading = usePageLoading({
 
           <div v-if="embedded ? editorSection === 'details' : currentStep === 2" class="screen">
             <div v-if="!embedded" class="screen-head">
-              <h1>Make it<br /><em>unforgettable.</em></h1>
+              <h1><AuthenticatedEmoji name="art" />Make it<br /><em>unforgettable.</em></h1>
               <p>Events with great photos and descriptions get more sign-ups.</p>
             </div>
 
@@ -2508,7 +2510,7 @@ const isStepLoading = usePageLoading({
 
           <div v-if="embedded ? editorSection === 'tickets' : currentStep === 3" class="screen">
             <div v-if="!embedded" class="screen-head">
-              <h1>Set up your<br /><em>tickets.</em></h1>
+              <h1><AuthenticatedEmoji name="ticket" />Set up your<br /><em>tickets.</em></h1>
               <p>Choose free entry or set ticket prices.</p>
             </div>
 
@@ -2776,7 +2778,7 @@ const isStepLoading = usePageLoading({
 
           <div v-if="embedded ? editorSection === 'checkout' : currentStep === 4" class="screen">
             <div v-if="!embedded" class="screen-head">
-              <h1>Who's<br /><em>registering?</em></h1>
+              <h1><AuthenticatedEmoji name="people" />Who's<br /><em>registering?</em></h1>
               <p>Ask only for the details you need.</p>
             </div>
 

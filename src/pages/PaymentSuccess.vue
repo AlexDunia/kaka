@@ -1,4 +1,5 @@
 ﻿<script setup>
+import AuthenticatedEmoji from '@/components/AuthenticatedEmoji.vue'
 import AuthenticatedPageSkeleton from '@/components/AuthenticatedPageSkeleton.vue'
 import { usePageLoading } from '@/composables/usePageLoading'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
@@ -93,14 +94,14 @@ window.addEventListener('focus', refreshVisible)
     <p v-if="copyMessage" role="status">{{ copyMessage }}</p>
     <AuthenticatedPageSkeleton v-if="pageSkeleton" variant="order" />
     <section v-else-if="error">
-      <h1>We couldn't open this order</h1>
+      <h1><AuthenticatedEmoji name="info" />We couldn't open this order</h1>
       <p>{{ error }}</p>
       <button @click="router.push({ name: 'order-recovery', query: { order: orderId } })">
         Recover your order</button
       ><button @click="router.push('/')">Back to events</button>
     </section>
     <section v-else-if="review">
-      <h1>Your payment needs review</h1>
+      <h1><AuthenticatedEmoji name="info" />Your payment needs review</h1>
       <p>
         We need to review this order. Your payment and tickets aren’t confirmed. Don’t pay again.
       </p>
@@ -108,7 +109,7 @@ window.addEventListener('focus', refreshVisible)
     </section>
     <template v-else-if="paid"
       ><section>
-        <h1>You're in.</h1>
+        <h1><AuthenticatedEmoji name="check" />You're in.</h1>
         <p>
           {{
             order.status === 'partially_refunded'
@@ -120,7 +121,7 @@ window.addEventListener('focus', refreshVisible)
         </p>
       </section>
       <section v-for="group in groups" :key="group.event_id">
-        <h2>{{ group.event_title }}</h2>
+        <h2><AuthenticatedEmoji name="ticket" />{{ group.event_title }}</h2>
         <article v-for="item in group.items" :key="item.id">
           <p v-if="item.refunded_quantity">
             {{ item.refunded_quantity }} units refunded or voided.
@@ -152,15 +153,15 @@ window.addEventListener('focus', refreshVisible)
         </article></section
     ></template>
     <section v-else-if="['cancelled', 'refunded'].includes(order?.status)">
-      <h1>This order is {{ order.status }}</h1>
+      <h1><AuthenticatedEmoji name="ticket" />This order is {{ order.status }}</h1>
       <p>Tickets from this order are no longer available.</p>
     </section>
     <section v-else-if="order?.status === 'payment_failed'">
-      <h1>Payment wasn’t completed</h1>
+      <h1><AuthenticatedEmoji name="info" />Payment wasn’t completed</h1>
       <p>Payment failed. Check ticket availability before trying again.</p>
     </section>
     <section v-else-if="order?.status === 'expired'">
-      <h1>Your reservation has expired</h1>
+      <h1><AuthenticatedEmoji name="clock" />Your reservation has expired</h1>
       <p>
         If you completed payment, check again. We’ll confirm ticket availability before issuing
         tickets.
@@ -168,7 +169,7 @@ window.addEventListener('focus', refreshVisible)
       <button @click="load">Check payment</button>
     </section>
     <section v-else>
-      <h1>Waiting for payment confirmation</h1>
+      <h1><AuthenticatedEmoji name="clock" />Waiting for payment confirmation</h1>
       <p>Already paid? Check again. You won’t be charged again.</p>
       <button @click="load">Check again</button>
     </section>

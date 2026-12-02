@@ -1,5 +1,6 @@
 <script setup>
 import { nextTick, ref } from 'vue'
+import { pngIconUrl } from '@/constants/pngIcons'
 defineProps({ selected: String })
 const emit = defineEmits(['navigate'])
 const buttons = ref([])
@@ -18,55 +19,33 @@ async function keys(event, index) {
 }
 </script>
 <template>
-  <div class="rh-tabbar rh-promo-tabs" role="tablist" aria-label="Promote sections">
-    <button
-      v-for="(tab, index) in tabs"
-      :key="tab"
-      :ref="
-        (el) => {
-          buttons[index] = el
-        }
-      "
-      :id="`rh-promo-tab-${tab}`"
-      class="rh-tab"
-      role="tab"
-      type="button"
-      :aria-selected="selected === tab"
-      :tabindex="selected === tab ? 0 : -1"
-      @click="select(tab)"
-      @keydown="keys($event, index)"
-    >
-      {{ tab === 'promotion' ? 'Promotion' : 'Discounts' }}
-    </button>
-  </div>
+  <header class="rh-promotion-header">
+    <div class="rh-tabbar rh-promo-tabs rh-hero-tabs" role="tablist" aria-label="Promote sections">
+      <button
+        v-for="(tab, index) in tabs"
+        :key="tab"
+        :ref="
+          (el) => {
+            buttons[index] = el
+          }
+        "
+        :id="`rh-promo-tab-${tab}`"
+        class="rh-tab"
+        role="tab"
+        type="button"
+        :aria-selected="selected === tab"
+        :tabindex="selected === tab ? 0 : -1"
+        @click="select(tab)"
+        @keydown="keys($event, index)"
+      >
+        <img
+          class="rh-promotion-tab-emoji"
+          :src="pngIconUrl(tab === 'promotion' ? 'megaphone' : 'discount')"
+          alt=""
+        />
+        {{ tab === 'promotion' ? 'Promotions' : 'Discounts' }}
+        <span class="rh-promotion-tab-line" aria-hidden="true" />
+      </button>
+    </div>
+  </header>
 </template>
-
-<style scoped>
-#app .event-workspace .rh-tabbar.rh-promo-tabs {
-  gap: var(--rh-auth-tab-gap);
-  margin: 0 0 var(--rh-auth-section-gap) !important;
-  border-bottom: 0;
-}
-
-#app .event-workspace .rh-promo-tabs .rh-tab {
-  flex: none;
-  min-height: 44px;
-  padding: 12px 0;
-  border-bottom: 1px solid transparent;
-  font-size: 14px;
-  font-weight: var(--ds-weight-medium);
-}
-
-#app .event-workspace .rh-promo-tabs .rh-tab[aria-selected='true'] {
-  color: var(--rh-color-brand-accent);
-  border-bottom-color: currentColor;
-  font-weight: var(--ds-weight-semibold);
-}
-
-@media (max-width: 760px) {
-  #app .event-workspace .rh-tabbar.rh-promo-tabs {
-    gap: var(--rh-auth-tab-gap);
-    margin-bottom: var(--rh-auth-section-gap) !important;
-  }
-}
-</style>

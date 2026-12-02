@@ -1,7 +1,9 @@
 <script setup>
+import AuthenticatedEmoji from '@/components/AuthenticatedEmoji.vue'
 import { pngIconUrl } from '@/constants/pngIcons'
 import { computed, ref } from 'vue'
 import { overviewStage } from './overviewModel'
+import { formatMoneyMinor } from '@/utils/dashboardFormat'
 const props = defineProps({ event: Object, overview: Object, page: String, eventType: String })
 const emit = defineEmits(['navigate', 'open-change'])
 const panel = ref(null),
@@ -119,7 +121,19 @@ const pending = computed(() =>
 )
 const locked = computed(() => tasks.value.filter((t) => !t.done && t.from > stageIndex.value))
 const completed = computed(() => tasks.value.filter((t) => t.done))
-const updates = computed(() => props.overview?.notifications || [])
+const updates = computed(() => {
+  const title = props.event?.title
+  const discounts = props.overview?.promotion_performance?.discounts || []
+  const summaries = title
+    ? discounts.map((discount) => ({
+        id: `discount-sales:${discount.id}:${discount.purchases}:${discount.revenue_minor}`,
+        icon: 'ticket',
+        title: `Your event, ${title}`,
+        text: `Has made ${formatMoneyMinor(discount.revenue_minor, props.overview.revenue?.currency || 'NGN')} from ${discount.purchases} completed ${discount.purchases === 1 ? 'purchase' : 'purchases'} with ${discount.partner ? `${discount.partner}’s discount code` : `discount code ${discount.code}`}.`,
+      }))
+    : []
+  return [...(props.overview?.notifications || []), ...summaries]
+})
 const unread = computed(() => updates.value.filter((u) => !read.value.includes(u.id)).length)
 const showReminder = computed(
   () =>
@@ -206,7 +220,7 @@ defineExpose({ toggle, pending })
     @click="closeFromBackdrop"
   >
     <div class="np-head">
-      <h2 id="nx-panel-title">Notifications</h2>
+      <h2 id="nx-panel-title"><AuthenticatedEmoji name="bell" />Notifications</h2>
       <button class="np-close" aria-label="Close notifications" @click="close">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <image
@@ -222,7 +236,8 @@ defineExpose({ toggle, pending })
       <section class="np-sec">
         <div class="np-sec-top">
           <h3>
-            To do <span v-if="pending.length" class="np-count">{{ pending.length }}</span>
+            <AuthenticatedEmoji name="bell" /> To do
+            <span v-if="pending.length" class="np-count">{{ pending.length }}</span>
           </h3>
         </div>
         <p class="np-sub">A few things you can do for your event.</p>
@@ -286,7 +301,8 @@ defineExpose({ toggle, pending })
       <section class="np-sec">
         <div class="np-sec-top">
           <h3>
-            Updates <span v-if="unread" class="np-count">{{ unread }}</span>
+            <AuthenticatedEmoji name="calendar" /> Updates
+            <span v-if="unread" class="np-count">{{ unread }}</span>
           </h3>
           <button v-if="unread" class="np-markall" @click="markAllRead">Mark all as read</button>
         </div>

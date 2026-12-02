@@ -11,6 +11,7 @@ const props = defineProps({
   overview: Object,
   codes: Array,
   codeStatus: Function,
+  eventId: [String, Number],
 })
 const emit = defineEmits(['notify', 'navigate'])
 const route = useRoute()
@@ -34,6 +35,7 @@ const tickets = computed(() =>
     label: ticket.name,
   })),
 )
+const topDiscount = computed(() => props.overview.promotion_performance?.discounts?.[0])
 const eligibleLabels = (values) =>
   values?.includes('all')
     ? 'All ticket types'
@@ -160,11 +162,12 @@ function exportCodes() {
   <WorkspaceDiscountDetails
     v-if="detailPage"
     :item="detail"
+    :event-id="eventId"
     :code-status="codeStatus"
     :eligible-labels="eligibleLabels"
     :amount="amount"
-    @back="$emit('navigate', { view: 'promo' })"
-    @action="codeAction"
+    @action="openEditor"
+    @navigate="$emit('navigate', $event)"
     @notify="notify"
   />
   <section
@@ -177,7 +180,12 @@ function exportCodes() {
     @keydown.stop
   >
     <div class="rh-page-heading rh-d13-page-heading">
-      <div>
+      <span
+        class="rh-discount-hero-art"
+        :style="{ backgroundImage: `url(${pngIconUrl('discount')})` }"
+        aria-hidden="true"
+      />
+      <div class="rh-discount-hero-copy">
         <span class="rh-eyebrow">GROW SALES / DISCOUNT CODES</span>
         <h1 id="rh-discounts-title" class="rh-d13-icon-heading">
           <WorkspaceDiscountIcon name="discount" :size="28" /><span
@@ -195,7 +203,10 @@ function exportCodes() {
         Create discount code
       </button>
     </div>
-    <div aria-label="Discount code summary" class="rh-summary-grid rh-d13-metrics">
+    <div
+      aria-label="Discount code summary"
+      class="rh-summary-grid rh-d13-metrics rh-promotion-summary"
+    >
       <article class="rh-summary-card">
         <span class="rh-d13-metric-label"
           ><img
@@ -205,8 +216,7 @@ function exportCodes() {
             alt=""
             aria-hidden="true"
           />Codes you've created</span
-        ><strong id="rh-code-total">{{ codes.length }}</strong
-        ><small>Discount codes on this page</small>
+        ><strong id="rh-code-total">{{ codes.length }}</strong>
       </article>
       <article class="rh-summary-card">
         <span class="rh-d13-metric-label"
@@ -214,8 +224,7 @@ function exportCodes() {
           ready to use</span
         ><strong id="rh-code-active">{{
           codes.filter((code) => codeStatus(code) === 'available').length
-        }}</strong
-        ><small>Available codes on this page</small>
+        }}</strong>
       </article>
       <article class="rh-summary-card">
         <span class="rh-d13-metric-label"
@@ -223,26 +232,26 @@ function exportCodes() {
           used</span
         ><strong id="rh-code-uses">{{
           codes.reduce((sum, code) => sum + Number(code.used || 0), 0)
-        }}</strong
-        ><small>Uses recorded for codes on this page</small>
+        }}</strong>
       </article>
     </div>
-    <div class="rh-module rh-d13-list">
-      <div class="rh-module-title rh-d13-list-head">
+    <p v-if="topDiscount" class="rh-note">
+      Most purchases:
+      <strong>{{
+        topDiscount.partner ? `${topDiscount.partner}’s discount code` : topDiscount.name
+      }}</strong>
+      ({{ topDiscount.code }}) brought {{ topDiscount.purchases }} completed
+      {{ topDiscount.purchases === 1 ? 'purchase' : 'purchases' }}.
+    </p>
+    <section class="rh-module rh-d13-list" aria-labelledby="rh-discount-list-title">
+      <header class="rh-module-title rh-d13-list-head rh-card-heading">
         <div>
-          <h2><WorkspaceDiscountIcon name="discount" />Your discount codes</h2>
-          <p>Your codes are listed here with their usage and current status.</p>
+          <h2 id="rh-discount-list-title">
+            <WorkspaceDiscountIcon name="discount" />Your discount codes
+          </h2>
         </div>
-        <button
-          class="rh-button rh-button-outline rh-d13-export"
-          id="rh-d13-export"
-          @click="exportCodes"
-          type="button"
-        >
-          Download codes
-        </button>
-      </div>
-      <div class="rh-d13-tools">
+      </header>
+      <div class="rh-d13-tools" role="group" aria-label="Discount code tools">
         <label class="rh-d13-search"
           ><span class="rh-d13-sr">Search codes</span
           ><svg
@@ -278,9 +287,17 @@ function exportCodes() {
             <option value="used-up">Used up</option>
           </select></label
         >
+        <button
+          class="rh-button rh-button-outline rh-d13-export"
+          id="rh-d13-export"
+          @click="exportCodes"
+          type="button"
+        >
+          Download codes
+        </button>
       </div>
-      <div class="rh-d13-mobile-hint" hidden>
-        Swipe sideways to see each code’s status and actions
+      <div class="rh-d13-mobile-hint">
+        Scroll to see all columns.
         <span aria-hidden="true"
           ><svg
             width="1em"
@@ -293,16 +310,24 @@ function exportCodes() {
             <image :href="pngIconUrl('next')" width="24" height="24" /></svg
         ></span>
       </div>
-      <div class="rh-table-scroll rh-d13-table-scroll">
-        <table class="rh-data-table rh-d13-table" role="table" aria-label="Your discount codes">
+      <div
+        class="rh-table-scroll rh-d13-table-scroll"
+        role="region"
+        aria-labelledby="rh-discount-list-title"
+        tabindex="0"
+      >
+        <table class="rh-data-table rh-d13-table" aria-labelledby="rh-discount-list-title">
+          <caption class="rh-d13-sr">
+            Discount codes, offers, usage and status on this page
+          </caption>
           <thead>
             <tr>
-              <th>Code</th>
-              <th>Offer</th>
-              <th>Eligible tickets</th>
-              <th>Orders used / limit</th>
-              <th>Status</th>
-              <th class="rh-th-action">Actions</th>
+              <th scope="col">Code</th>
+              <th scope="col">Offer</th>
+              <th scope="col">Eligible tickets</th>
+              <th scope="col">Uses / limit</th>
+              <th scope="col">Status</th>
+              <th scope="col" class="rh-th-action">Actions</th>
             </tr>
           </thead>
           <tbody id="rh-code-rows">
@@ -375,7 +400,7 @@ function exportCodes() {
           {{ codes.length === 1 ? 'code' : 'codes' }}</span
         >
       </div>
-    </div>
+    </section>
     <div class="rh-d13-footer-note">
       <svg
         aria-hidden="true"
@@ -499,6 +524,149 @@ function exportCodes() {
   </section>
 </template>
 <style>
+#app .event-workspace [data-route='discounts'] .rh-d13-list {
+  --discount-table-gutter: var(--ds-space-32);
+  padding: 0;
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-card);
+  background: var(--ds-color-surface);
+  overflow: hidden;
+}
+#app .event-workspace [data-route='discounts'] .rh-d13-list-head {
+  display: block;
+  padding: var(--ds-space-24) var(--discount-table-gutter);
+  margin: 0 !important;
+  border-bottom: 1px solid var(--ds-color-border);
+  background: color-mix(in srgb, var(--ds-color-surface-subtle) 55%, var(--ds-color-surface));
+}
+#app .event-workspace [data-route='discounts'] .rh-d13-list-head h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-8);
+  color: var(--ds-color-text);
+  font-weight: var(--ds-weight-semibold);
+}
+#app .event-workspace [data-route='discounts'] .rh-d13-list-head p {
+  margin: 0;
+  color: var(--ds-color-text-secondary);
+}
+#app .event-workspace [data-route='discounts'] .rh-d13-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 180px auto;
+  align-items: center;
+  gap: var(--ds-space-16);
+  margin: 0;
+  padding: var(--ds-space-24) var(--discount-table-gutter);
+  border-bottom: 1px solid var(--ds-color-border);
+  background: var(--ds-color-surface);
+}
+#app .event-workspace [data-route='discounts'] :is(.rh-d13-search, .rh-d13-filter) {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  height: 44px;
+  margin: 0;
+  box-sizing: border-box;
+  border-color: var(--ds-color-border-control);
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-color-surface);
+}
+#app .event-workspace [data-route='discounts'] :is(.rh-d13-search input, .rh-d13-filter select) {
+  min-height: 42px;
+  margin: 0;
+  color: var(--ds-color-text);
+  font: inherit;
+  font-size: var(--ds-size-body);
+  box-shadow: none;
+}
+#app .event-workspace [data-route='discounts'] .rh-d13-tools .rh-d13-export {
+  align-self: stretch;
+  min-height: 44px;
+  padding: var(--ds-space-8) var(--ds-space-16);
+  margin: 0;
+  border: 1px solid var(--ds-color-border-control);
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-color-surface);
+  color: var(--ds-color-text);
+  font-weight: var(--ds-weight-medium);
+}
+#app .event-workspace [data-route='discounts'] .rh-d13-tools .rh-d13-export:hover {
+  background: var(--ds-color-surface-subtle);
+}
+#app .event-workspace [data-route='discounts'] .rh-d13-table {
+  width: 100%;
+  min-width: 800px;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+#app .event-workspace [data-route='discounts'] .rh-d13-table :is(th, td) {
+  padding: var(--ds-space-20) var(--ds-space-16);
+  border-color: var(--ds-color-border);
+  overflow-wrap: anywhere;
+}
+#app .event-workspace [data-route='discounts'] .rh-d13-table :is(th, td):first-child {
+  width: 22%;
+  padding-left: var(--discount-table-gutter);
+}
+#app .event-workspace [data-route='discounts'] .rh-d13-table :is(th, td):nth-child(2) {
+  width: 10%;
+}
+#app .event-workspace [data-route='discounts'] .rh-d13-table :is(th, td):nth-child(3) {
+  width: 21%;
+}
+#app .event-workspace [data-route='discounts'] .rh-d13-table :is(th, td):nth-child(4) {
+  width: 15%;
+}
+#app .event-workspace [data-route='discounts'] .rh-d13-table :is(th, td):nth-child(5) {
+  width: 12%;
+}
+#app .event-workspace [data-route='discounts'] .rh-d13-table :is(th, td):last-child {
+  width: 20%;
+  padding-right: var(--discount-table-gutter);
+}
+#app .event-workspace [data-route='discounts'] .rh-d13-table thead th {
+  padding-block: var(--ds-space-16);
+  border-top: 0;
+  border-radius: 0;
+  background: var(--ds-color-surface);
+  color: var(--ds-color-text-secondary);
+  font-size: var(--ds-size-small);
+  font-weight: var(--ds-weight-medium);
+  text-transform: none;
+  letter-spacing: normal;
+  white-space: normal;
+}
+#app .event-workspace [data-route='discounts'] .rh-d13-list-foot {
+  padding: var(--ds-space-16) var(--discount-table-gutter);
+  border-top: 1px solid var(--ds-color-border);
+  background: var(--ds-color-surface);
+}
+#app .event-workspace [data-route='discounts'] .rh-d13-table-scroll:focus-visible {
+  outline: 2px solid var(--ds-color-brand);
+  outline-offset: -2px;
+}
+#app .event-workspace [data-route='discounts'] .rh-d13-mobile-hint {
+  display: none;
+}
+@media (max-width: 760px) {
+  #app .event-workspace [data-route='discounts'] .rh-d13-list {
+    --discount-table-gutter: var(--ds-space-24);
+  }
+  #app .event-workspace [data-route='discounts'] .rh-d13-tools {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  #app .event-workspace [data-route='discounts'] .rh-d13-search {
+    grid-column: 1 / -1;
+  }
+  #app .event-workspace [data-route='discounts'] .rh-d13-mobile-hint {
+    display: flex;
+    align-items: center;
+    gap: var(--ds-space-8);
+    padding: var(--ds-space-12) var(--discount-table-gutter);
+    margin: 0;
+    color: var(--ds-color-text-secondary);
+  }
+}
 .event-workspace .rh-d13-icon-heading {
   display: flex;
   align-items: baseline;

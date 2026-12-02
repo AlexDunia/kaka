@@ -1,4 +1,5 @@
 <script setup>
+import AuthenticatedEmoji from '@/components/AuthenticatedEmoji.vue'
 import AuthenticatedPageSkeleton from '@/components/AuthenticatedPageSkeleton.vue'
 import SkeletonTableRows from '@/components/SkeletonTableRows.vue'
 import { usePageLoading } from '@/composables/usePageLoading'
@@ -8,15 +9,10 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } 
 import { useRoute } from 'vue-router'
 
 import { formatMoneyMinor } from '@/utils/dashboardFormat'
-import {
-  arrivalWords,
-  channelNames,
-  useWorkspaceAttendees,
-  visitDate,
-  visitSessions,
-} from './attendeesModel'
+import { useWorkspaceAttendees, visitDate, visitSessions } from './attendeesModel'
 import WorkspaceCopyButton from './WorkspaceCopyButton.vue'
 import WorkspaceGuestCard from './WorkspaceGuestCard.vue'
+import { getPurchaseSources, operationsError } from '@/services/eventOperationsService'
 
 const props = defineProps({
   page: String,
@@ -24,13 +20,14 @@ const props = defineProps({
   eventId: [Number, String],
   context: String,
 })
-const emit = defineEmits(['navigate', 'notify'])
+const emit = defineEmits(['navigate', 'notify', 'scan'])
 const route = useRoute()
 const model = useWorkspaceAttendees(props.eventId, props.overview.event?.ticket_mode)
 const { guests, orders, mode, photos } = model
 const pageSkeleton = usePageLoading({
   pending: () =>
     model.loading.value ||
+    model.purchaseDetailLoading.value ||
     (props.page === 'purchase' && model.purchasesLoading.value) ||
     (props.page === 'checkin' && model.historyLoading.value),
   key: () => [props.page, route.query.order, route.query.history, route.query.ticket].join(':'),
@@ -46,6 +43,55 @@ const search = ref(''),
   attendeeCode = ref(''),
   attendeeChannel = ref('')
 const searchInput = ref(null)
+const sourceChoices = ref([])
+const sourceChoicePage = ref(0)
+const sourceChoiceLastPage = ref(1)
+const sourceChoicesLoading = ref(false)
+const sourceChoicesError = ref('')
+let sourceChoiceRequest = 0
+async function loadSourceChoices(page = 1) {
+  const kind = attendeeSource.value
+  const request = ++sourceChoiceRequest
+  if (kind === 'all') return
+  sourceChoicesLoading.value = true
+  sourceChoicesError.value = ''
+  try {
+    const result = await getPurchaseSources(props.eventId, { kind, page })
+    if (request !== sourceChoiceRequest) return
+    sourceChoices.value = page === 1 ? result.data : [...sourceChoices.value, ...result.data]
+    sourceChoicePage.value = result.current_page
+    sourceChoiceLastPage.value = result.last_page
+  } catch (failure) {
+    if (request === sourceChoiceRequest) {
+      if ([401, 403].includes(failure.response?.status)) sourceChoices.value = []
+      sourceChoicesError.value = operationsError(
+        failure,
+        "We couldn't load these filters. Please try again.",
+      )
+    }
+  } finally {
+    if (request === sourceChoiceRequest) sourceChoicesLoading.value = false
+  }
+}
+watch(
+  () => [props.eventId, attendeeSource.value],
+  () => {
+    sourceChoices.value = []
+    sourceChoicePage.value = 0
+    sourceChoicesLoading.value = false
+    void loadSourceChoices()
+  },
+  { immediate: true },
+)
+onBeforeUnmount(() => {
+  sourceChoiceRequest++
+})
+function chooseSource(value) {
+  navigate('attendees', {
+    source: attendeeSource.value,
+    ...(value ? (attendeeSource.value === 'discount' ? { code: value } : { channel: value }) : {}),
+  })
+}
 watch(
   () => [props.page, route.query.source, route.query.code, route.query.channel, route.query.tier],
   () => {
@@ -67,20 +113,7 @@ watch(
   { immediate: true },
 )
 const weeklyOnly = computed(() => route.query.period === 'week')
-const sourceOrders = computed(() =>
-  orders.value.filter(() => {
-    const source = {}
-    return (
-      attendeeSource.value === 'all' ||
-      (attendeeSource.value === 'discount' &&
-        source.code &&
-        (!attendeeCode.value || source.code === attendeeCode.value)) ||
-      (attendeeSource.value === 'social' &&
-        source.channel &&
-        (!attendeeChannel.value || source.channel === attendeeChannel.value))
-    )
-  }),
-)
+const sourceOrders = computed(() => orders.value)
 const filteredOrders = computed(() => sourceOrders.value)
 const shownTickets = computed(() => [
   ...new Map(
@@ -99,38 +132,51 @@ const hasFilters = computed(() =>
       weeklyOnly.value,
   ),
 )
-const title = computed(() =>
-  attendeeSource.value === 'discount'
-    ? attendeeCode.value
-      ? `These guests used ${attendeeCode.value} to buy their tickets.`
-      : 'These guests bought tickets using a discount code.'
-    : attendeeSource.value === 'social'
-      ? attendeeChannel.value
-        ? `These guests ${free.value ? 'registered' : 'bought tickets'} through your ${channelNames[attendeeChannel.value] || attendeeChannel.value} link.`
-        : `These guests ${free.value ? 'registered' : 'bought tickets'} through your tracked social links.`
-      : `This is your ${free.value ? 'registration' : 'guest'} list for ${event.value.title}. Find a guest and see who has arrived.`,
-)
 const ticketTypes = computed(() => [
   ...new Set([
     ...(props.overview.ticket_types || []).map((t) => t.name),
     ...guests.value.map((t) => t.type),
   ]),
 ])
-const selectedOrder = computed(() => orders.value.find((order) => order.id === route.query.order))
+const selectedOrder = computed(() =>
+  model.purchaseDetail.value?.id === route.query.order ? model.purchaseDetail.value : null,
+)
+const paymentStatus = computed(
+  () =>
+    ({
+      paid: 'Paid',
+      registered: 'Registered',
+      pending: 'Pending',
+      failed: 'Failed',
+      expired: 'Expired',
+      cancelled: 'Cancelled',
+      partially_refunded: 'Partially refunded',
+      refunded: 'Refunded',
+      review: 'Under review',
+    })[selectedOrder.value?.payment] || 'Not available',
+)
 const purchaseGuests = computed(() => model.ticketsFor(selectedOrder.value))
-const historyGuest = computed(() => guests.value.find((guest) => guest.id === route.query.history))
+const doorGuest = computed(() =>
+  purchaseGuests.value.find(
+    (guest) => guest.id === String(route.query.guest || route.query.doorGuest),
+  ),
+)
+const historyGuest = computed(() => model.findGuest(route.query.history))
 const sessions = computed(() => visitSessions(model.visits(historyGuest.value?.id)).reverse())
 const receiptFacts = computed(() =>
   selectedOrder.value
     ? [
         [free.value ? 'Registration number' : 'Order number', selectedOrder.value.id],
-        [free.value ? 'Registered on' : 'Bought on', selectedOrder.value.purchased],
-        ['Loaded guest records', String(purchaseGuests.value.length)],
+        [
+          free.value ? 'Date registered' : 'Date ordered',
+          visitDate(selectedOrder.value.purchased, event.value.timezone),
+        ],
+        ['Guests', String(model.purchaseGuestPage.value.total)],
         ...(free.value && props.context === 'door'
           ? []
           : [
               [
-                'Purchase items total',
+                'Order total for this event',
                 free.value ? 'Free' : money(model.orderTotal(selectedOrder.value)),
               ],
             ]),
@@ -142,6 +188,9 @@ const money = (value) =>
     value,
     selectedOrder.value?.currency || props.overview.revenue?.currency || 'NGN',
   )
+function loadReceipt(page = 1, itemPage = 1) {
+  return model.loadPurchase(String(route.query.order), { page, item_page: itemPage })
+}
 const initials = (name) =>
   String(name)
     .split(/\s+/)
@@ -151,7 +200,20 @@ const initials = (name) =>
     .slice(0, 2)
 const notify = (text) => emit('notify', text)
 function navigationQuery(view, query = {}) {
-  if (props.context !== 'door') return { view, ...query }
+  if (props.context !== 'door') {
+    if (view === 'attendees' && route.query.returnDiscount)
+      return {
+        view: 'share',
+        tab: 'discounts',
+        screen: 'discount',
+        code: String(route.query.returnDiscount),
+      }
+    return {
+      view,
+      ...(route.query.returnDiscount ? { returnDiscount: route.query.returnDiscount } : {}),
+      ...query,
+    }
+  }
   const back = route.query.returnEntrance ? { returnEntrance: route.query.returnEntrance } : {}
   if (view === 'attendees')
     return {
@@ -174,10 +236,6 @@ function navigate(view, query = {}) {
   emit('navigate', navigationQuery(view, query))
 }
 function selectSource(source) {
-  if (source !== 'all') {
-    notify('Source filtering is not available for guest records yet.')
-    return
-  }
   if (free.value && source === 'discount') return
   attendeeSource.value = source
   attendeeCode.value = ''
@@ -225,7 +283,11 @@ function matchingGuests(order) {
     .join(', ')
 }
 function sourceText(order) {
-  return order.sourceLabel || ''
+  if (attendeeSource.value === 'discount') return order.discount?.code || 'No code recorded'
+  return (
+    (order.socialSources || []).map((source) => source.label || source.code).join(', ') ||
+    'No link recorded'
+  )
 }
 function progress(order) {
   const tickets = model.ticketsFor(order),
@@ -238,20 +300,11 @@ function openPurchase(order) {
 function openHistory(guest) {
   navigate('checkin', {
     history: guest.id,
-    ...{ ticket: guest.ticketPublicId, attendeePage: model.attendeePage.value.current_page },
+    ticket: guest.ticketPublicId,
+    order: selectedOrder.value?.id,
+    attendeePage: model.attendeePage.value.current_page,
   })
 }
-function historyBack() {
-  const owner = model.orderFor(historyGuest.value?.id)
-  if (owner) navigate('purchase', { order: owner.id, guest: historyGuest.value.id })
-  else navigate('attendees')
-}
-const historyBackHref = computed(() => {
-  const owner = model.orderFor(historyGuest.value?.id)
-  return owner
-    ? destination('purchase', { order: owner.id, guest: historyGuest.value.id })
-    : destination('attendees')
-})
 const editDialog = ref(null),
   alertDialog = ref(null),
   editing = ref(null),
@@ -305,10 +358,10 @@ function saveArrivalAlert() {
 async function resend(guest) {
   {
     try {
-      const result = await model.resend(guest.ticketPublicId)
-      notify(result.message)
+      await model.resend(guest.ticketPublicId)
+      notify('The ticket email is queued for the original buyer.')
     } catch {
-      notify('The ticket link was not queued. Please try again.')
+      notify('We couldn’t resend the ticket. Please try again.')
     }
     return
   }
@@ -324,23 +377,6 @@ function closeFromBackdrop(event) {
     event.clientY > r.bottom
   )
     dialog.close()
-}
-async function exportGuests() {
-  {
-    try {
-      const blob = await model.exportGuests(search.value.trim())
-      const url = URL.createObjectURL(blob),
-        link = document.createElement('a')
-      link.href = url
-      link.download = `event-${props.eventId}-attendees.csv`
-      link.click()
-      URL.revokeObjectURL(url)
-      notify('Guest list exported.')
-    } catch {
-      notify('The guest list could not be exported. Please try again.')
-    }
-    return
-  }
 }
 const printing = ref(false)
 async function printReceipt() {
@@ -358,7 +394,7 @@ const selectedGuest = ref(''),
   guestTooltip = ref(null)
 function syncSticky() {
   guestTooltip.value = null
-  if (props.page !== 'purchase') {
+  if (props.page !== 'purchase' || purchaseGuests.value.length < 2) {
     sticky.value = false
     return
   }
@@ -383,6 +419,7 @@ function syncSticky() {
   }
 }
 function jumpToGuest(id, smooth = true) {
+  if (props.context === 'door') return
   selectedGuest.value = id
   guestTooltip.value = null
   const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -415,7 +452,10 @@ function historyUpdates(guest) {
       label: 'Guest details updated',
       time: `${visitDate(v.at, event.value.timezone)}, ${visitDate(v.at, event.value.timezone, true)}`,
     })),
-    { label: free.value ? 'Guest registered' : 'Ticket purchased', time: guest.purchased },
+    {
+      label: free.value ? 'Guest registered' : 'Ticket ordered',
+      time: `${visitDate(guest.purchased, event.value.timezone)}, ${visitDate(guest.purchased, event.value.timezone, true)}`,
+    },
   ]
 }
 watch(
@@ -434,18 +474,43 @@ watch(
   },
 )
 let searchTimer
+function listFilters() {
+  return {
+    q: search.value.trim() || undefined,
+    ...(attendeeSource.value === 'all' ? {} : { source: attendeeSource.value }),
+    ...(attendeeCode.value ? { code: attendeeCode.value } : {}),
+    ...(attendeeChannel.value ? { channel: attendeeChannel.value } : {}),
+  }
+}
 {
   watch(search, () => {
     clearTimeout(searchTimer)
     searchTimer = setTimeout(() => {
-      void model.loadAttendees({ page: 1, q: search.value.trim() || undefined })
-      void model.loadPurchases({ page: 1, q: search.value.trim() || undefined })
+      if (props.page === 'attendees') void model.setListFilters(listFilters())
     }, 300)
   })
   watch(
-    () => route.query.order,
-    (id) => {
-      if (id) void model.loadPurchases({ page: 1, q: String(id) })
+    () => [
+      props.page,
+      route.query.order,
+      route.query.guest,
+      route.query.history,
+      route.query.source,
+      route.query.code,
+      route.query.channel,
+    ],
+    () => {
+      if (['purchase', 'checkin'].includes(props.page) && route.query.order) {
+        void model.loadPurchase(
+          String(route.query.order),
+          route.query.guest || route.query.history
+            ? { attendee_id: route.query.guest || route.query.history }
+            : {},
+        )
+      } else if (props.page === 'attendees') {
+        model.leavePurchase()
+        void model.setListFilters(listFilters())
+      }
     },
     { immediate: true },
   )
@@ -454,12 +519,17 @@ let searchTimer
   watch(
     () => route.query.history,
     (id) => {
-      const ticket = route.query.ticket || guests.value.find((g) => g.id === id)?.ticketPublicId
+      const ticket = route.query.ticket || model.findGuest(id)?.ticketPublicId
       if (ticket) void model.loadHistory({ page: 1, ticket_public_id: String(ticket) })
     },
     { immediate: true },
   )
 }
+watch([purchaseGuests, pageSkeleton], async () => {
+  if (props.page !== 'purchase' || pageSkeleton.value || !route.query.guest) return
+  await nextTick()
+  if (typeof window !== 'undefined') jumpToGuest(String(route.query.guest), false)
+})
 onMounted(() => {
   window.addEventListener('scroll', syncSticky, { passive: true })
   window.addEventListener('resize', syncSticky)
@@ -479,6 +549,17 @@ onBeforeUnmount(() => {
 <template>
   <AuthenticatedPageSkeleton
     v-if="pageSkeleton"
+    :aria-label="
+      page === 'attendees'
+        ? free
+          ? 'Loading registrations…'
+          : 'Loading purchases…'
+        : page === 'purchase'
+          ? free
+            ? 'Loading registration details…'
+            : 'Loading purchase details…'
+          : 'Loading check-in history…'
+    "
     :variant="
       page === 'attendees' ? 'attendees' : page === 'purchase' ? 'purchase' : 'guest-history'
     "
@@ -495,7 +576,7 @@ onBeforeUnmount(() => {
       v-show="page === 'attendees'"
       data-route="attendees"
       class="rh-screen rh-v19-attendees"
-      aria-labelledby="rh-attendees-title"
+      aria-label="Attendees"
     >
       <div
         class="rh-attendee-source-tabs"
@@ -518,6 +599,11 @@ onBeforeUnmount(() => {
           :tabindex="attendeeSource === source ? 0 : -1"
           @click="selectSource(source)"
         >
+          <AuthenticatedEmoji
+            :name="
+              { all: free ? 'people' : 'document', discount: 'discount', social: 'link' }[source]
+            "
+          />
           {{ label }}
         </button>
       </div>
@@ -525,48 +611,51 @@ onBeforeUnmount(() => {
         {{ model.error.value }}
         <button type="button" class="rh-row-button" @click="model.retry">Try again</button>
       </p>
-      <div class="rh-page-heading">
-        <div>
-          <span class="rh-eyebrow" aria-hidden="true">Main / Attendees</span>
-          <h1 id="rh-attendees-title">{{ title }}</h1>
-        </div>
-        <div class="rh-attendee-heading-actions">
-          <button
-            id="rh-export-attendees"
-            type="button"
-            class="rh-button rh-button-outline"
-            @click="exportGuests"
-          >
-            ↧ Export guest list
-          </button>
-        </div>
-      </div>
-
       <div class="rh-summary-grid rh-v19-summary">
         <article class="rh-summary-card">
-          <span id="rh-attendee-bookings-label">{{
-            free ? 'Registrations' : 'Purchases made'
-          }}</span
+          <span id="rh-attendee-bookings-label"
+            ><AuthenticatedEmoji :name="free ? 'people' : 'document'" />{{
+              attendeeSource === 'discount'
+                ? 'Purchases with a discount'
+                : attendeeSource === 'social'
+                  ? free
+                    ? 'Registrations through your links'
+                    : 'Purchases through your links'
+                  : free
+                    ? 'Registrations'
+                    : 'Ticket purchases'
+            }}</span
           ><strong id="rh-v19-bookings-total">{{ filteredOrders.length }}</strong>
         </article>
         <article class="rh-summary-card">
-          <span id="rh-attendee-tickets-label">{{ 'Guest records on this page' }}</span
-          ><strong id="rh-v19-tickets-total">{{ shownTickets.length }}</strong
-          ><small>For the selected list</small>
+          <span id="rh-attendee-tickets-label"
+            ><AuthenticatedEmoji name="people" />{{
+              attendeeSource === 'social'
+                ? 'Guests from your links'
+                : attendeeSource === 'discount'
+                  ? 'Guests'
+                  : 'Your guests'
+            }}</span
+          ><strong id="rh-v19-tickets-total">{{ model.attendeePage.value.total }}</strong>
         </article>
         <article class="rh-summary-card">
-          <span>Guests who have arrived</span
-          ><strong id="rh-v19-checked-total">{{ arrived }} of {{ shownTickets.length }}</strong
-          ><small>For the guest list shown</small>
+          <span><AuthenticatedEmoji name="door" />Guests who've arrived</span
+          ><strong id="rh-v19-checked-total">{{ arrived }} of {{ shownTickets.length }}</strong>
         </article>
       </div>
-      <div class="rh-v19-table-heading">
-        <h2 id="rh-purchases-heading">{{ free ? 'Registrations' : 'Purchases and guests' }}</h2>
+      <div
+        class="rh-v19-table-heading rh-card-heading rh-card-heading--plain rh-card-heading--stacked"
+      >
+        <h2 id="rh-purchases-heading">
+          <AuthenticatedEmoji name="document" />{{
+            free ? 'Registrations' : 'Purchases and guests'
+          }}
+        </h2>
         <p id="rh-attendee-list-description">
           {{
             free
-              ? 'Registered guests and their arrival status.'
-              : 'Each row is a purchase. Open one to see its receipt and the people whose tickets were bought together.'
+              ? 'Registration and arrival counts cover this page. Your guest total includes everyone matching your filters.'
+              : 'Purchase and arrival counts cover this page. Your guest total includes everyone matching your filters. Purchases can include unpaid orders.'
           }}
         </p>
       </div>
@@ -592,7 +681,8 @@ onBeforeUnmount(() => {
                   </div>
                   <div class="rh-purchase-search">
                     <label class="rh-field rh-search-field"
-                      ><span class="rh-sr">Search guests and registrations</span
+                      ><span class="rh-sr"
+                        >Search from the start of a name, email or order number</span
                       ><input
                         id="rh-attendee-search"
                         maxlength="100"
@@ -601,11 +691,9 @@ onBeforeUnmount(() => {
                         type="search"
                         autocomplete="off"
                         :placeholder="
-                          true
-                            ? 'Start of guest name, email or order reference'
-                            : free
-                              ? 'Search name, email or registration'
-                              : 'Search name, email or ticket code'
+                          free
+                            ? 'Name, email or registration number'
+                            : 'Name, email or order number'
                         " /></label
                     ><button
                       v-show="hasFilters"
@@ -614,15 +702,15 @@ onBeforeUnmount(() => {
                       type="button"
                       @click="clearFilters"
                     >
-                      Reset filters
+                      Clear filters
                     </button>
                   </div>
                 </th>
                 <th class="rh-purchase-ticket-head" scope="col">
                   <div class="rh-purchase-column-label">
-                    {{ free ? 'Guests' : 'Tickets bought' }}
+                    {{ free ? 'Guests' : 'Tickets' }}
                   </div>
-                  <label class="rh-field rh-compact-select"
+                  <label v-if="attendeeSource === 'all'" class="rh-field rh-compact-select"
                     ><span class="rh-sr">Ticket type</span
                     ><select
                       id="rh-attendee-tier"
@@ -630,7 +718,7 @@ onBeforeUnmount(() => {
                       v-model="tier"
                       aria-label="Filter by ticket type"
                     >
-                      <option value="all">{{ free ? 'All passes' : 'All ticket types' }}</option>
+                      <option value="all">{{ free ? 'All passes' : 'All tickets' }}</option>
                       <option v-for="type in ticketTypes" :key="type" :value="type">
                         {{ type }}
                       </option>
@@ -638,8 +726,8 @@ onBeforeUnmount(() => {
                   >
                 </th>
                 <th class="rh-purchase-arrival-head" scope="col">
-                  <div class="rh-purchase-column-label">Guest arrivals</div>
-                  <label class="rh-field rh-compact-select"
+                  <div class="rh-purchase-column-label">Who's arrived</div>
+                  <label v-if="attendeeSource === 'all'" class="rh-field rh-compact-select"
                     ><span class="rh-sr">Arrival</span
                     ><select
                       id="rh-attendee-arrival"
@@ -647,7 +735,7 @@ onBeforeUnmount(() => {
                       v-model="arrival"
                       aria-label="Filter by arrival status"
                     >
-                      <option value="all">All arrival statuses</option>
+                      <option value="all">All guests</option>
                       <option value="checked">At least one guest arrived</option>
                       <option value="pending">No guests arrived yet</option>
                       <option value="complete">All guests arrived</option>
@@ -656,8 +744,81 @@ onBeforeUnmount(() => {
                 </th>
                 <th class="rh-purchase-date-head" scope="col">
                   <div class="rh-purchase-column-label">
-                    {{ free ? 'Registered on' : 'Date bought' }}
+                    {{
+                      attendeeSource === 'discount'
+                        ? 'Discount code'
+                        : attendeeSource === 'social'
+                          ? 'Social link'
+                          : free
+                            ? 'Registered on'
+                            : 'Date ordered'
+                    }}
                   </div>
+                  <template v-if="attendeeSource !== 'all'">
+                    <label class="rh-field rh-compact-select">
+                      <span class="rh-sr">{{
+                        attendeeSource === 'discount'
+                          ? 'Filter by discount code'
+                          : 'Filter by social link'
+                      }}</span>
+                      <select
+                        :value="attendeeSource === 'discount' ? attendeeCode : attendeeChannel"
+                        :disabled="sourceChoicesLoading && !sourceChoices.length"
+                        @change="chooseSource($event.target.value)"
+                      >
+                        <option value="">
+                          {{
+                            attendeeSource === 'discount'
+                              ? 'All discount codes'
+                              : 'All social links'
+                          }}
+                        </option>
+                        <option
+                          v-if="
+                            (attendeeCode || attendeeChannel) &&
+                            !sourceChoices.some(
+                              (choice) =>
+                                (choice.code || choice.source_code) ===
+                                (attendeeCode || attendeeChannel),
+                            )
+                          "
+                          :value="attendeeCode || attendeeChannel"
+                        >
+                          {{ attendeeCode || attendeeChannel }}
+                        </option>
+                        <option
+                          v-for="choice in sourceChoices"
+                          :key="choice.id"
+                          :value="choice.code || choice.source_code"
+                          :class="{
+                            'rh-source-unavailable': choice.status && choice.status !== 'available',
+                          }"
+                        >
+                          {{
+                            choice.code
+                              ? `${choice.code}${choice.partner ? ` · ${choice.partner}` : ''}${choice.status !== 'available' ? ` (${choice.status})` : ''}`
+                              : choice.label
+                          }}
+                        </option>
+                      </select>
+                    </label>
+                    <small v-if="sourceChoicesLoading" role="status">Loading filters...</small>
+                    <button
+                      v-else-if="sourceChoicesError"
+                      type="button"
+                      @click="loadSourceChoices(sourceChoicePage || 1)"
+                    >
+                      Retry filters
+                    </button>
+                    <button
+                      v-else-if="sourceChoicePage < sourceChoiceLastPage"
+                      type="button"
+                      @click="loadSourceChoices(sourceChoicePage + 1)"
+                    >
+                      Load more filters
+                    </button>
+                    <small v-if="sourceChoicesError" role="alert">{{ sourceChoicesError }}</small>
+                  </template>
                 </th>
                 <th class="rh-th-action rh-purchase-details-head" scope="col">
                   <div class="rh-purchase-column-label">
@@ -669,7 +830,7 @@ onBeforeUnmount(() => {
             <SkeletonTableRows v-if="recordsSkeleton" :columns="5" />
             <tbody v-show="!recordsSkeleton" id="rh-attendee-rows">
               <tr v-for="order in filteredOrders" :key="order.id" class="rh-v19-booking-row">
-                <td :data-label="free ? 'Registered by' : 'Buyer'" class="rh-v19-buyer-cell">
+                <td :data-label="free ? 'Registered by' : 'Ticket buyer'" class="rh-v19-buyer-cell">
                   <div class="rh-table-person">
                     <span class="rh-initial">{{ initials(order.buyer) }}</span>
                     <div class="rh-person-copy rh-table-entity">
@@ -681,20 +842,18 @@ onBeforeUnmount(() => {
                           compact
                           :value="order.email"
                           :label="`Copy email for ${order.buyer}`"
-                          @notify="notify"
+                          @notify="
+                            notify($event === 'Copied to your clipboard.' ? 'Email copied' : $event)
+                          "
                         />
                       </div>
                       <small v-if="matchingGuests(order)" class="rh-v19-guest-match"
                         >Guest: {{ matchingGuests(order) }}</small
-                      ><small
-                        v-if="attendeeSource !== 'all' && sourceText(order)"
-                        class="rh-attendee-source-tag"
-                        >{{ sourceText(order) }}</small
                       >
                     </div>
                   </div>
                 </td>
-                <td :data-label="free ? 'Guests' : 'Tickets bought'">
+                <td :data-label="free ? 'Guests' : 'Tickets'">
                   <strong
                     >{{ order.quantity }}
                     {{
@@ -708,31 +867,63 @@ onBeforeUnmount(() => {
                     }}</strong
                   ><small class="rh-attendee-ticket-types">{{ typeSummary(order) }}</small>
                 </td>
-                <td data-label="Arrival">
+                <td data-label="Who's arrived">
                   <span class="rh-v19-progress" :class="progress(order)"
                     ><span class="rh-v19-progress-dot" aria-hidden="true" />{{
-                      false
-                        ? arrivalWords(model.ticketsFor(order), model.everArrived)
-                        : `${model.ticketsFor(order).filter((guest) => model.everArrived(guest.id)).length} of ${model.ticketsFor(order).length} loaded guest records arrived`
+                      `${model.ticketsFor(order).filter((guest) => model.everArrived(guest.id)).length} of ${model.ticketsFor(order).length} arrived`
                     }}</span
                   >
                 </td>
-                <td :data-label="free ? 'Registered' : 'Purchased'">{{ order.purchased }}</td>
+                <td
+                  :data-label="
+                    attendeeSource === 'discount'
+                      ? 'Discount code'
+                      : attendeeSource === 'social'
+                        ? 'Social link'
+                        : free
+                          ? 'Registered'
+                          : 'Date ordered'
+                  "
+                >
+                  <template v-if="attendeeSource !== 'all'">
+                    <strong>{{ sourceText(order) }}</strong>
+                    <small v-if="attendeeSource === 'discount' && order.discount?.partner"
+                      >{{ order.discount.partner_is_historical ? 'Creator' : 'Current creator' }}:
+                      {{ order.discount.partner }}</small
+                    >
+                  </template>
+                  <template v-else
+                    >{{ visitDate(order.purchased, event.timezone) }} ·
+                    {{ visitDate(order.purchased, event.timezone, true) }}</template
+                  >
+                </td>
                 <td data-label="Details" class="rh-v19-action-cell">
                   <a
                     class="rh-v19-detail-button rh-v22-view-btn"
                     :href="destination('purchase', { order: order.id })"
-                    :aria-label="`Open ${recordWord} for ${order.buyer}`"
+                    :aria-label="`View ${recordWord} for ${order.buyer}`"
                     @click.prevent="openPurchase(order)"
-                    >Open {{ recordWord }}</a
+                    >View {{ recordWord }}</a
                   >
                 </td>
               </tr>
-              <tr v-if="!filteredOrders.length">
+              <tr v-if="!filteredOrders.length && !model.error.value">
                 <td colspan="5" class="rh-v19-empty">
-                  <template
-                    >No purchases on this page. Try another email or order reference.</template
-                  >
+                  <template>{{
+                    search
+                      ? "We couldn't find anyone matching your search."
+                      : tier !== 'all' || arrival !== 'all' || weeklyOnly
+                        ? 'No purchases match your filters.'
+                        : attendeeSource === 'discount'
+                          ? 'No purchases with a discount code to show.'
+                          : attendeeSource === 'social'
+                            ? free
+                              ? 'No registrations through your links to show.'
+                              : 'No purchases through your links to show.'
+                            : free
+                              ? 'No registrations to show.'
+                              : 'No ticket purchases to show.'
+                  }}</template>
                 </td>
               </tr>
             </tbody>
@@ -755,10 +946,8 @@ onBeforeUnmount(() => {
             </button>
             <span
               >Page {{ model.purchasePage.value.current_page }} of
-              {{ model.purchasePage.value.last_page }} ({{
-                model.purchasePage.value.total
-              }}
-              purchase items)</span
+              {{ model.purchasePage.value.last_page }} ({{ model.purchasePage.value.total }} ticket
+              {{ model.purchasePage.value.total === 1 ? 'item' : 'items' }})</span
             >
             <button
               class="rh-button rh-button-outline"
@@ -779,22 +968,25 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <section class="rh-module">
-        <h2>Guest records</h2>
-        <p class="rh-note">
-          Search by the first letters of a guest’s name or email. Guests and purchases have separate
-          pages.
-        </p>
+        <div class="rh-card-heading rh-card-heading--stacked">
+          <h2><AuthenticatedEmoji name="people" />Your guest list</h2>
+          <p class="rh-note">
+            Search from the start of a guest’s name or email using the search box above. Purchase
+            and guest lists have separate page controls.
+          </p>
+        </div>
         <div class="rh-table-scroll">
           <table class="rh-data-table">
             <thead>
               <tr>
                 <th>Guest</th>
                 <th>Ticket</th>
-                <th>Arrival</th>
+                <th>Check-in</th>
                 <th>Details</th>
               </tr>
             </thead>
-            <tbody>
+            <SkeletonTableRows v-if="model.attendeesLoading.value" :columns="4" :rows="3" />
+            <tbody v-else>
               <tr v-for="guest in guests" :key="guest.id">
                 <td>
                   {{ guest.name }}<small>{{ guest.email }}</small>
@@ -804,9 +996,23 @@ onBeforeUnmount(() => {
                 </td>
                 <td>{{ model.guestState(guest.id) }}</td>
                 <td>
-                  <button class="rh-row-button" @click="openEdit(guest)">Update guest</button
-                  ><button class="rh-row-button" @click="openHistory(guest)">Entry history</button
+                  <button class="rh-row-button" @click="openEdit(guest)">Edit guest details</button
+                  ><button class="rh-row-button" @click="openHistory(guest)">
+                    Check-in history</button
                   ><button class="rh-row-button" @click="resend(guest)">Resend ticket</button>
+                </td>
+              </tr>
+              <tr v-if="!guests.length && !model.error.value">
+                <td colspan="4">
+                  {{
+                    search
+                      ? "We couldn't find anyone matching your search."
+                      : hasFilters
+                        ? 'No guests match your filters.'
+                        : event.phase === 'ended'
+                          ? 'There are no guests to show for this event.'
+                          : "You don't have any guests yet."
+                  }}
                 </td>
               </tr>
             </tbody>
@@ -847,45 +1053,70 @@ onBeforeUnmount(() => {
     </section>
 
     <section
-      v-if="page === 'purchase'"
+      v-if="page === 'purchase' && context === 'door'"
+      data-route="purchase"
+      class="rh-screen rh-v25-page"
+      aria-label="Guest details"
+    >
+      <p v-if="model.error.value" role="alert" class="rh-note">
+        {{ model.error.value }}
+        <button class="rh-row-button" @click="loadReceipt()">Try again</button>
+      </p>
+      <WorkspaceGuestCard
+        v-if="doorGuest"
+        :guest="doorGuest"
+        :order="selectedOrder"
+        :model="model"
+        :free="free"
+        :timezone="event.timezone"
+        door
+        :history-href="
+          destination('checkin', {
+            history: doorGuest.id,
+            ticket: doorGuest.ticketPublicId,
+            order: selectedOrder.id,
+          })
+        "
+        @edit="openEdit"
+        @resend="resend"
+        @history="openHistory"
+        @notify="notify"
+        @scan="$emit('scan')"
+      />
+      <p v-else-if="!model.error.value" class="rh-note">
+        This guest’s details aren’t available. Go back and choose the guest again.
+      </p>
+    </section>
+    <section
+      v-if="page === 'purchase' && context !== 'door'"
       data-route="purchase"
       class="rh-screen rh-v22-purchase-page rh-v25-page"
       aria-labelledby="rh-v22-purchase-title"
     >
+      <p v-if="model.error.value" class="rh-note" role="alert">
+        {{ model.error.value }}
+        <button class="rh-row-button" @click="loadReceipt()">Try again</button>
+      </p>
       <div class="rh-v25-heading rh-v26-purchase-heading rh28-purchase-hero">
         <div class="rh28-purchase-copy">
-          <a
-            class="rh-v26-back"
-            :href="destination('attendees')"
-            :aria-label="context === 'door' ? 'Back to door check-in' : 'Back to attendees'"
-            @click.prevent="navigate('attendees')"
-            ><svg aria-hidden="true" viewBox="0 0 24 24">
-              <image
-                :href="pngIconUrl('back')"
-                width="24"
-                height="24"
-                preserveAspectRatio="xMidYMid meet"
-              /></svg
-            >{{ context === 'door' ? 'Door check-in' : 'Attendees' }}</a
-          >
           <h1 id="rh-v22-purchase-title">
+            <AuthenticatedEmoji name="ticket" />
             {{
               selectedOrder
-                ? `${free ? 'Registration summary' : 'Purchase details'} for ${selectedOrder.buyer}`
-                : `We couldn’t find this ${recordWord}`
+                ? free
+                  ? 'Registration details'
+                  : 'Purchase details'
+                : model.error.value
+                  ? free
+                    ? 'Registration details unavailable'
+                    : 'Purchase details unavailable'
+                  : `We couldn’t find this ${recordWord}`
             }}
           </h1>
-          <p v-if="selectedOrder && false" id="rh-v25-heading-description">
-            {{
-              free
-                ? `${selectedOrder.buyer} registered ${purchaseGuests.length} ${purchaseGuests.length === 1 ? 'guest' : 'guests'}${purchaseGuests.length > 1 ? ', including themselves' : ''}.`
-                : 'The receipt below shows what was bought. You’ll also find the details and arrival status for each guest.'
-            }}
-          </p>
-          <p v-else-if="!selectedOrder">Go back to Attendees and choose a {{ recordWord }}.</p>
+          <p v-if="!selectedOrder">Try again, or go back and choose a {{ recordWord }}.</p>
           <p v-else class="rh-note">
-            This receipt shows the purchase items on the current page. Guest records are paginated
-            separately; the buyer is not automatically assigned to a seat.
+            Details for {{ selectedOrder.buyer }}. Amounts cover this event. Use the page controls
+            to see more tickets and guests.
           </p>
         </div>
         <div v-if="selectedOrder" class="rh28-photo-wrap">
@@ -918,43 +1149,39 @@ onBeforeUnmount(() => {
           :aria-label="free ? 'Registration details' : 'Purchase receipt'"
         >
           <div class="rh-v24-receipt-top">
-            <h2>{{ free ? 'Registration details' : 'Purchase receipt' }}</h2>
+            <h2>
+              <img class="icon" :src="pngIconUrl('document')" alt="" />{{
+                free ? 'Registration details' : 'Purchase details'
+              }}
+            </h2>
             <button
               id="rh-v24-print-purchase"
               class="rh-v24-print-btn"
               type="button"
               @click="printReceipt"
             >
-              <span>{{ free ? 'Print registration' : 'Print receipt' }}</span>
+              <img class="icon" :src="pngIconUrl('printer')" alt="" /><span>{{
+                free ? 'Print registration' : 'Print receipt'
+              }}</span>
             </button>
           </div>
           <div class="rh-v22-purchase-lead-main">
             <div>
               <h2>
-                {{ selectedOrder.buyer }} {{ free ? 'registered' : 'bought' }}
-                {{ purchaseGuests.length }}
-                {{
-                  free
-                    ? purchaseGuests.length === 1
-                      ? 'guest'
-                      : 'guests'
-                    : purchaseGuests.length === 1
-                      ? 'ticket'
-                      : 'tickets'
-                }}{{ free && purchaseGuests.length > 1 ? ', including themselves' : '' }}
+                <AuthenticatedEmoji name="ticket" /> {{ selectedOrder.buyer }}’s
+                {{ recordWord }} covers {{ selectedOrder.people }}
+                {{ selectedOrder.people === 1 ? 'guest' : 'guests' }}.
               </h2>
               <div class="rh-v22-buyer-contact">
                 <span class="rh-v26-receipt-buyer">{{ selectedOrder.email }}</span
                 ><WorkspaceCopyButton
                   :value="selectedOrder.email"
                   :label="`Copy ${selectedOrder.buyer}’s email address`"
-                  @notify="notify"
+                  @notify="notify($event === 'Copied to your clipboard.' ? 'Email copied' : $event)"
                 />
               </div>
             </div>
-            <span class="rh-v22-paid">{{
-              false ? (free ? 'Free' : 'Paid') : selectedOrder.payment.replaceAll('_', ' ')
-            }}</span>
+            <span class="rh-v22-paid">{{ paymentStatus }}</span>
           </div>
           <div class="rh-v22-receipt-facts">
             <div
@@ -962,14 +1189,28 @@ onBeforeUnmount(() => {
               :key="label"
               :class="{ 'rh-v24-metric': index > 1 }"
             >
-              <span>{{ label }}</span>
+              <span
+                ><img
+                  class="icon"
+                  :src="pngIconUrl(['document', 'calendar', 'people', 'wallet'][index])"
+                  alt=""
+                />{{ label }}</span
+              >
               <div class="rh28-email-line rh-compact-copy">
                 <strong>{{ value }}</strong
                 ><WorkspaceCopyButton
                   v-if="index === 0"
                   :value="value"
                   :label="`Copy ${free ? 'registration' : 'order'} number`"
-                  @notify="notify"
+                  @notify="
+                    notify(
+                      $event === 'Copied to your clipboard.'
+                        ? free
+                          ? 'Registration number copied'
+                          : 'Order number copied'
+                        : $event,
+                    )
+                  "
                 />
               </div>
             </div>
@@ -979,10 +1220,10 @@ onBeforeUnmount(() => {
               free
                 ? purchaseGuests.length === 1
                   ? 'Registered guest'
-                  : 'Guests included in this registration'
+                  : 'Guests shown on this page'
                 : purchaseGuests.length === 1
                   ? 'This ticket is for'
-                  : 'These tickets are for'
+                  : 'Guests shown on this page'
             }}</span>
             <div>
               <span v-for="guest in purchaseGuests" :key="guest.id" class="rh-v24-guest-name">{{
@@ -997,6 +1238,124 @@ onBeforeUnmount(() => {
             ><span>{{ free ? 'Registration details' : 'Purchase details' }}</span>
           </div>
         </section>
+        <section class="rh-module rh-booking-items" aria-labelledby="booking-items-heading">
+          <div class="rh-card-heading rh-card-heading--stacked">
+            <h2 id="booking-items-heading">
+              <img class="icon" :src="pngIconUrl('ticket')" alt="" />{{
+                free ? 'Registrations' : 'Tickets ordered'
+              }}
+            </h2>
+            <p>Ticket details from this {{ recordWord }}.</p>
+          </div>
+          <p v-if="selectedOrder.discount">
+            They used <strong>{{ selectedOrder.discount.code }}</strong> and saved
+            {{ money(selectedOrder.discountMinor) }}.
+          </p>
+          <div class="rh-table-scroll">
+            <table class="rh-data-table">
+              <thead>
+                <tr>
+                  <th>Ticket type</th>
+                  <th>Quantity</th>
+                  <th>Discount</th>
+                  <th>Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="line in selectedOrder.lines" :key="line.id">
+                  <td>{{ line.ticket_name }}</td>
+                  <td>{{ line.quantity }}</td>
+                  <td>{{ money(line.discount_minor || 0) }}</td>
+                  <td>{{ money(line.line_total_minor - (line.discount_minor || 0)) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p v-if="selectedOrder.refundedMinor">
+            {{ money(selectedOrder.refundedMinor) }} has been refunded for this event.
+          </p>
+          <nav
+            v-if="model.purchaseItemPage.value.last_page > 1"
+            class="rh-form-actions"
+            aria-label="Ticket pages"
+          >
+            <button
+              class="rh-button rh-button-outline"
+              :disabled="
+                model.purchaseDetailLoading.value || model.purchaseItemPage.value.current_page <= 1
+              "
+              @click="
+                loadReceipt(
+                  model.purchaseGuestPage.value.current_page,
+                  model.purchaseItemPage.value.current_page - 1,
+                )
+              "
+            >
+              Previous tickets
+            </button>
+            <span
+              >Page {{ model.purchaseItemPage.value.current_page }} of
+              {{ model.purchaseItemPage.value.last_page }}</span
+            >
+            <button
+              class="rh-button rh-button-outline"
+              :disabled="
+                model.purchaseDetailLoading.value ||
+                model.purchaseItemPage.value.current_page >= model.purchaseItemPage.value.last_page
+              "
+              @click="
+                loadReceipt(
+                  model.purchaseGuestPage.value.current_page,
+                  model.purchaseItemPage.value.current_page + 1,
+                )
+              "
+            >
+              Next tickets
+            </button>
+          </nav>
+        </section>
+        <nav
+          v-if="model.purchaseGuestPage.value.last_page > 1"
+          class="rh-form-actions"
+          :aria-label="free ? 'Guests in this registration' : 'Guests in this purchase'"
+        >
+          <button
+            class="rh-button rh-button-outline"
+            :disabled="
+              model.purchaseDetailLoading.value || model.purchaseGuestPage.value.current_page <= 1
+            "
+            @click="
+              loadReceipt(
+                model.purchaseGuestPage.value.current_page - 1,
+                model.purchaseItemPage.value.current_page,
+              )
+            "
+          >
+            Previous guests
+          </button>
+          <span
+            >Page {{ model.purchaseGuestPage.value.current_page }} of
+            {{ model.purchaseGuestPage.value.last_page }} ·
+            {{ model.purchaseGuestPage.value.total }}
+            {{ model.purchaseGuestPage.value.total === 1 ? 'guest' : 'guests' }} in this
+            {{ recordWord }}</span
+          >
+          <button
+            class="rh-button rh-button-outline"
+            :disabled="
+              model.purchaseDetailLoading.value ||
+              model.purchaseGuestPage.value.current_page >= model.purchaseGuestPage.value.last_page
+            "
+            @click="
+              loadReceipt(
+                model.purchaseGuestPage.value.current_page + 1,
+                model.purchaseItemPage.value.current_page,
+              )
+            "
+          >
+            Next guests
+          </button>
+        </nav>
         <div id="rh-v25-receipt-end" aria-hidden="true" />
         <div id="rh-v25-primary-guest">
           <WorkspaceGuestCard
@@ -1006,7 +1365,13 @@ onBeforeUnmount(() => {
             :model="model"
             :free="free"
             :timezone="event.timezone"
-            :history-href="destination('checkin', { history: purchaseGuests[0].id })"
+            :history-href="
+              destination('checkin', {
+                history: purchaseGuests[0].id,
+                ticket: purchaseGuests[0].ticketPublicId,
+                order: selectedOrder.id,
+              })
+            "
             @edit="openEdit"
             @resend="resend"
             @alert="openAlert"
@@ -1026,7 +1391,7 @@ onBeforeUnmount(() => {
                 free ? 'Also in this registration' : 'Also on this purchase'
               }}</span>
               <h2 id="rh-v25-other-heading">
-                {{ purchaseGuests.length - 1 }} more
+                <AuthenticatedEmoji name="document" /> {{ purchaseGuests.length - 1 }} more
                 {{ purchaseGuests.length === 2 ? 'guest' : 'guests' }}
               </h2>
               <p>
@@ -1051,7 +1416,13 @@ onBeforeUnmount(() => {
               :model="model"
               :free="free"
               :timezone="event.timezone"
-              :history-href="destination('checkin', { history: guest.id })"
+              :history-href="
+                destination('checkin', {
+                  history: guest.id,
+                  ticket: guest.ticketPublicId,
+                  order: selectedOrder.id,
+                })
+              "
               @edit="openEdit"
               @resend="resend"
               @alert="openAlert"
@@ -1071,28 +1442,21 @@ onBeforeUnmount(() => {
     >
       <div id="rh-v26-history-only">
         <div class="rh-v26-history-heading">
-          <a class="rh-v26-back" :href="historyBackHref" @click.prevent="historyBack"
-            ><svg aria-hidden="true" viewBox="0 0 24 24">
-              <image
-                :href="pngIconUrl('back')"
-                width="24"
-                height="24"
-                preserveAspectRatio="xMidYMid meet"
-              /></svg
-            >Back to {{ context === 'door' ? 'guest details' : 'tickets' }}</a
-          >
           <h1 id="rh-v26-history-title">
+            <AuthenticatedEmoji name="ticket" />
             {{
               historyGuest
                 ? historyGuest.name + '’s visits'
                 : route.query.ticket
-                  ? 'Ticket movement history'
+                  ? 'Ticket check-in history'
                   : 'We couldn’t find this guest'
             }}
           </h1>
-          <p>
-            Ticket movement history includes counted entries and exits. A table credential can cover
-            several guests.
+          <p :role="model.error.value ? 'alert' : undefined">
+            {{
+              model.error.value ||
+              'This history shows check-ins and check-outs for the ticket. One table ticket can cover several guests.'
+            }}
           </p>
         </div>
         <template v-if="historyGuest || route.query.ticket"
@@ -1105,7 +1469,11 @@ onBeforeUnmount(() => {
             ><span>{{ model.guestState(historyGuest.id) }}</span>
           </div>
           <section class="rh-module rh-v26-visit-card" aria-labelledby="rh-v26-visits-heading">
-            <h2 id="rh-v26-visits-heading">Ticket entries and exits</h2>
+            <div class="rh-card-heading rh-card-heading--stacked rh-card-heading--inset">
+              <h2 id="rh-v26-visits-heading">
+                <AuthenticatedEmoji name="ticket" />Check-ins and check-outs
+              </h2>
+            </div>
             <template
               ><div
                 v-for="movement in model.movements.value"
@@ -1113,16 +1481,16 @@ onBeforeUnmount(() => {
                 class="rh-v26-visit"
               >
                 <strong
-                  >{{ movement.kind === 'in' ? 'Entered' : 'Left' }}:
-                  {{ movement.count }} admission(s)</strong
+                  >{{ movement.kind === 'in' ? 'Checked in' : 'Checked out' }}:
+                  {{ movement.count }} {{ movement.count === 1 ? 'guest' : 'guests' }}</strong
                 ><span>{{ movement.entrance }}</span
                 ><time
                   >{{ visitDate(movement.at, event.timezone) }}
                   {{ visitDate(movement.at, event.timezone, true) }}</time
                 >
               </div>
-              <p v-if="!model.movements.value.length" class="rh-note">
-                No entries or exits on this page.
+              <p v-if="!model.movements.value.length && !model.error.value" class="rh-note">
+                No check-ins or check-outs to show on this page.
               </p>
               <nav class="rh-form-actions" aria-label="Ticket history pages">
                 <button
@@ -1186,7 +1554,11 @@ onBeforeUnmount(() => {
             class="rh-module rh-v26-activity-card"
             aria-labelledby="rh-v26-activity-heading"
           >
-            <h2 id="rh-v26-activity-heading">Recent updates</h2>
+            <div class="rh-card-heading rh-card-heading--stacked rh-card-heading--inset">
+              <h2 id="rh-v26-activity-heading">
+                <AuthenticatedEmoji name="calendar" />Recent updates
+              </h2>
+            </div>
             <ul class="rh-v25-updates-list">
               <li v-for="(item, index) in historyUpdates(historyGuest)" :key="index">
                 <span class="rh-v25-update-dot" aria-hidden="true" /><span
@@ -1202,30 +1574,23 @@ onBeforeUnmount(() => {
     </section>
 
     <div
-      v-if="page === 'purchase' && sticky && selectedOrder"
+      v-if="
+        page === 'purchase' &&
+        context !== 'door' &&
+        sticky &&
+        selectedOrder &&
+        purchaseGuests.length > 1
+      "
       id="rh-v21-sticky"
       class="rh-v21-sticky rh-v22-sticky"
       :style="stickyStyle"
     >
       <div class="main-inner rh-v21-sticky-inner">
-        <a
-          class="rh-sticky-attendees-back"
-          :href="destination('attendees')"
-          @click.prevent="navigate('attendees')"
-          ><svg aria-hidden="true" viewBox="0 0 24 24">
-            <image
-              :href="pngIconUrl('back')"
-              width="24"
-              height="24"
-              preserveAspectRatio="xMidYMid meet"
-            /></svg
-          >{{ context === 'door' ? 'Door check-in' : 'Attendees' }}</a
-        >
         <div class="rh-v21-sticky-title">
           <div>
             <small>Viewing guest</small
             ><strong id="rh-v21-sticky-name">{{
-              guests.find((g) => g.id === selectedGuest)?.name || selectedOrder.buyer
+              purchaseGuests.find((g) => g.id === selectedGuest)?.name || selectedOrder.buyer
             }}</strong>
           </div>
         </div>
@@ -1287,7 +1652,7 @@ onBeforeUnmount(() => {
     >
       <form id="rh-v25-edit-form" @submit.prevent="saveGuest">
         <div class="rh-v25-dialog-top">
-          <h2 id="rh-v25-edit-title">Update guest details</h2>
+          <h2 id="rh-v25-edit-title"><AuthenticatedEmoji name="people" />Edit guest details</h2>
           <button
             type="button"
             class="rh-v25-dialog-close"
@@ -1306,7 +1671,7 @@ onBeforeUnmount(() => {
             </svg>
           </button>
         </div>
-        <p>Ticket {{ editing?.id }}</p>
+        <p>Guest number: {{ editing?.id }}</p>
         <label class="rh-field"
           ><span>Full name</span
           ><input
@@ -1323,7 +1688,7 @@ onBeforeUnmount(() => {
             "
             maxlength="200" /></label
         ><label class="rh-field"
-          ><span>Email for this ticket</span
+          ><span>Email address</span
           ><input
             v-model="edit.email"
             :disabled="
@@ -1341,17 +1706,17 @@ onBeforeUnmount(() => {
         /></label>
         <div class="rh-v26-edit-readonly">
           <div>
-            <span>Ticket type</span><strong>{{ editing?.type }}</strong>
+            <span>Ticket</span><strong>{{ editing?.type }}</strong>
           </div>
           <div>
-            <span>Ticket code</span><strong>{{ editing?.id }}</strong>
+            <span>Guest number</span><strong>{{ editing?.id }}</strong>
           </div>
         </div>
         <p class="rh-v26-edit-note">
           {{
             free
-              ? 'This updates the guest’s name and email. The registration contact, ticket type and code stay the same.'
-              : 'This updates the guest’s name and email. The buyer’s account, receipt and ticket details stay the same.'
+              ? 'Update the guest’s details here. The registration contact stays the same.'
+              : 'Update the guest’s details here. The ticket buyer’s details stay the same.'
           }}
         </p>
         <p v-if="editError" class="rh-error" role="alert">{{ editError }}</p>
@@ -1380,7 +1745,7 @@ onBeforeUnmount(() => {
               :required="field.required"
               maxlength="2000" /></label
         ></template>
-        <p>Changes are saved to this event. Historical purchase details stay the same.</p>
+        <p>Your changes apply to this event. The original {{ recordWord }} stays the same.</p>
       </form>
     </dialog>
     <dialog
@@ -1392,7 +1757,9 @@ onBeforeUnmount(() => {
     >
       <form id="rh-v22-alert-form" @submit.prevent="saveArrivalAlert">
         <div class="rh-v22-dialog-heading">
-          <h2 id="rh-v22-alert-heading">Notify me when this guest arrives</h2>
+          <h2 id="rh-v22-alert-heading">
+            <AuthenticatedEmoji name="bell" />Notify me when this guest arrives
+          </h2>
           <button
             class="rh-v22-dialog-x"
             aria-label="Close"
@@ -1431,7 +1798,7 @@ onBeforeUnmount(() => {
             type="email"
         /></label>
         <p class="rh-v22-small-note">
-          Your alert choice stays in this browser. Email alerts aren’t available yet.
+          Arrival alerts aren’t available yet. Your choices won’t be saved.
         </p>
         <p v-if="alertError" class="rh-error" role="alert">{{ alertError }}</p>
         <div class="rh-v22-dialog-buttons">
@@ -1450,38 +1817,47 @@ onBeforeUnmount(() => {
             ><span class="rh-wordmark-tickets">Tickets</span></span
           ><span>{{ free ? 'Registration summary' : 'Purchase receipt' }}</span>
         </div>
-        <h1>{{ free ? 'Registration summary' : 'Purchase items' }}</h1>
+        <h1>
+          <AuthenticatedEmoji name="document" />{{
+            free ? 'Registration summary' : 'Purchase details'
+          }}
+        </h1>
         <p>
-          Status: {{ selectedOrder.payment }}. This printout contains the purchase items loaded on
-          this page.
+          Payment status: {{ paymentStatus }}. This printout shows tickets from this page; the total
+          covers this event.
         </p>
         <div class="rh-v24-print-summary">
           <div>
-            <span>{{ free ? 'Registered by' : 'Paid by' }}</span
+            <span>{{ free ? 'Registered by' : 'Ticket buyer' }}</span
             ><strong>{{ selectedOrder.buyer }}</strong
             ><small>{{ selectedOrder.email }}</small>
           </div>
           <div>
             <span>{{ free ? 'Registration number' : 'Order number' }}</span
             ><strong>{{ selectedOrder.id }}</strong
-            ><small>{{ free ? 'Registered' : 'Purchased' }} {{ selectedOrder.purchased }}</small>
+            ><small
+              >{{ free ? 'Registered' : 'Ordered' }}
+              {{ visitDate(selectedOrder.purchased, event.timezone) }} ·
+              {{ visitDate(selectedOrder.purchased, event.timezone, true) }}</small
+            >
           </div>
         </div>
         <h2>
+          <AuthenticatedEmoji name="document" />
           {{
             free
               ? 'Guests included'
-              : `Tickets for ${purchaseGuests.length} ${purchaseGuests.length === 1 ? 'person' : 'people'}`
+              : `Tickets for ${purchaseGuests.length} ${purchaseGuests.length === 1 ? 'guest' : 'guests'} shown on this page`
           }}
         </h2>
         <table class="rh-v24-print-table">
           <thead>
             <tr>
               <th>#</th>
-              <th>Ticket product</th>
+              <th>Ticket</th>
               <th>Quantity</th>
-              <th>Admissions per unit</th>
-              <th v-if="!free || context !== 'door'">Price</th>
+              <th>Guests per ticket</th>
+              <th v-if="!free || context !== 'door'">Amount</th>
             </tr>
           </thead>
           <tbody>
@@ -1490,14 +1866,19 @@ onBeforeUnmount(() => {
               <td>{{ line.ticket_name }}</td>
               <td>{{ line.quantity }}</td>
               <td>{{ line.people_per_unit }}</td>
-              <td class="rh-v24-print-money">{{ money(line.line_total_minor) }}</td>
+              <td class="rh-v24-print-money">
+                {{ money(line.line_total_minor - (line.discount_minor || 0)) }}
+              </td>
             </tr>
           </tbody>
         </table>
         <div class="rh-v24-print-totals">
-          <span>{{ purchaseGuests.length }} {{ free ? 'guests' : 'tickets' }}</span>
+          <span
+            >{{ purchaseGuests.length }}
+            {{ purchaseGuests.length === 1 ? 'guest' : 'guests' }} shown on this page</span
+          >
           <div v-if="!free || context !== 'door'">
-            <small>{{ free ? 'Amount paid' : 'Total' }}</small
+            <small>{{ free ? 'Amount paid' : 'Order total for this event' }}</small
             ><strong>{{ free ? 'Free' : money(model.orderTotal(selectedOrder)) }}</strong>
           </div>
         </div>
@@ -1505,3 +1886,37 @@ onBeforeUnmount(() => {
     >
   </div>
 </template>
+
+<style scoped>
+.rh-compact-select option {
+  color: var(--ds-color-text);
+}
+.rh-compact-select option.rh-source-unavailable {
+  color: var(--ds-color-text-muted);
+}
+@media (max-width: 760px) {
+  .rh-v19-table .rh-purchase-date-head:has(select) {
+    display: block !important;
+  }
+}
+.workspace-attendees .rh-data-table th,
+.workspace-attendees .rh-purchase-column-label,
+.workspace-attendees .rh-v25-section-label {
+  text-transform: none;
+}
+.rh-booking-items .rh-table-scroll {
+  margin-top: var(--ds-space-24);
+}
+.rh-booking-items h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-8);
+}
+.rh-booking-items .rh-form-actions {
+  margin-top: var(--ds-space-24);
+  flex-wrap: wrap;
+}
+.rh-v22-receipt-facts span > .icon {
+  margin-inline-end: var(--ds-space-8);
+}
+</style>

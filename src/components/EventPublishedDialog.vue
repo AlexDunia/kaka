@@ -1,8 +1,15 @@
 <script setup>
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { pngIconUrl } from '@/constants/pngIcons'
 
-const props = defineProps({ title: String, image: String, url: String })
+const props = defineProps({
+  title: String,
+  image: String,
+  url: String,
+  variant: { type: String, default: 'event' },
+  copyValue: String,
+})
+const socialLinks = computed(() => props.variant === 'social-links')
 const emit = defineEmits(['close', 'promote', 'view'])
 const dialog = ref(null)
 const copyFeedback = ref('')
@@ -22,10 +29,14 @@ function finishImage(event) {
 }
 async function copyLink() {
   try {
-    await navigator.clipboard.writeText(props.url)
-    copyFeedback.value = 'Event link copied. Ready to share.'
+    await navigator.clipboard.writeText(props.copyValue || props.url)
+    copyFeedback.value = socialLinks.value
+      ? 'Your sharing links are copied. Ready to share.'
+      : 'Event link copied. Ready to share.'
   } catch {
-    copyFeedback.value = 'We could not copy the link. Select and copy it below.'
+    copyFeedback.value = socialLinks.value
+      ? 'We could not copy your links. Use the copy buttons on your sharing links below.'
+      : 'We could not copy the link. Select and copy it below.'
   }
 }
 onMounted(() => {
@@ -41,6 +52,7 @@ onMounted(() => {
   <dialog
     ref="dialog"
     class="event-published"
+    :class="{ 'sharing-confirmation': socialLinks }"
     aria-labelledby="event-published-title"
     aria-describedby="event-published-description"
     @close="emit('close')"
@@ -49,12 +61,12 @@ onMounted(() => {
       autofocus
       type="button"
       class="publish-dismiss"
-      aria-label="Close and go to dashboard"
+      :aria-label="socialLinks ? 'Close sharing links confirmation' : 'Close and go to dashboard'"
       @click="dialog.close()"
     >
       <img :src="pngIconUrl('close')" alt="" />
     </button>
-    <div class="publish-art">
+    <div v-if="!socialLinks" class="publish-art">
       <figure :class="{ 'is-ready': !imageLoading }" :aria-busy="imageLoading">
         <div class="publish-cover-frame">
           <div v-if="imageLoading" class="publish-cover-skeleton" aria-hidden="true"></div>
@@ -78,25 +90,37 @@ onMounted(() => {
     <div class="publish-content">
       <img
         class="publish-celebration"
-        :class="{ 'is-ready': !imageLoading }"
-        :src="pngIconUrl('sparkles')"
+        :class="{ 'is-ready': socialLinks || !imageLoading }"
+        :src="pngIconUrl(socialLinks ? 'link' : 'sparkles')"
         alt=""
       />
-      <h1 id="event-published-title">Your event <em>is live.</em></h1>
+      <h1 id="event-published-title">
+        <template v-if="socialLinks">Your sharing links are ready</template>
+        <template v-else>Your event <em>is live.</em></template>
+      </h1>
       <p id="event-published-description">
-        Your event deserves to be seen.<br />Share a social link and see where ticket sales come
-        from.
+        <template v-if="socialLinks">
+          Share your event on the apps you chose. Your links are saved here whenever you need them.
+        </template>
+        <template v-else>
+          Your event deserves to be seen.<br />Share a social link and see where ticket sales come
+          from.
+        </template>
       </p>
       <div class="publish-actions">
         <button type="button" class="publish-primary" @click="emit('promote')">
-          Create social links
+          {{ socialLinks ? 'View sharing links' : 'Create social links' }}
         </button>
-        <button type="button" @click="emit('view')">View event</button>
+        <button type="button" @click="emit('view')">
+          {{ socialLinks ? 'Download links' : 'View event' }}
+        </button>
       </div>
       <p v-if="copyFeedback" role="status">{{ copyFeedback }}</p>
       <div class="publish-link">
-        <a :href="url">{{ url }}</a
-        ><button type="button" @click="copyLink">Copy link</button>
+        <a v-if="!socialLinks" :href="url">{{ url }}</a>
+        <button type="button" @click="copyLink">
+          {{ socialLinks ? 'Copy all links' : 'Copy link' }}
+        </button>
       </div>
     </div>
   </dialog>
@@ -112,10 +136,10 @@ onMounted(() => {
   margin: auto;
   padding: 0;
   overflow: auto;
-  border: 1px solid var(--ce-p4);
+  border: 1px solid var(--ce-p4, var(--ds-color-border));
   border-radius: var(--ds-radius-overlay);
-  background: var(--ce-paper);
-  color: var(--ce-ink);
+  background: var(--ce-paper, var(--ds-color-surface));
+  color: var(--ce-ink, var(--ds-color-text));
   box-shadow: var(--ds-shadow-card);
   text-align: center;
   font-family: var(--ds-font-body);
@@ -131,10 +155,10 @@ onMounted(() => {
   gap: 8px;
   min-height: 44px;
   padding: 11px 16px;
-  border: 1px solid var(--ce-p4);
+  border: 1px solid var(--ce-p4, var(--ds-color-border));
   border-radius: var(--ds-radius-control);
-  background: var(--ce-paper);
-  color: var(--ce-ink);
+  background: var(--ce-paper, var(--ds-color-surface));
+  color: var(--ce-ink, var(--ds-color-text));
   font: inherit;
   font-size: 14px;
   font-weight: 600;
@@ -147,14 +171,14 @@ onMounted(() => {
 .event-published button:hover {
   transform: translateY(-2px);
   box-shadow: var(--ds-shadow-card);
-  background: var(--ce-p3);
+  background: var(--ce-p3, var(--ds-color-surface-subtle));
 }
 .event-published button:active {
   transform: translateY(0);
 }
 .event-published button:focus-visible,
 .publish-link a:focus-visible {
-  outline: 3px solid var(--ce-acc);
+  outline: 3px solid var(--ce-acc, var(--ds-color-brand));
   outline-offset: 3px;
 }
 .event-published button img {
@@ -177,13 +201,17 @@ onMounted(() => {
 }
 .publish-art {
   padding: 40px 56px 26px;
-  background: radial-gradient(ellipse at bottom, var(--ce-acc-soft), var(--ce-p3) 80%);
+  background: radial-gradient(
+    ellipse at bottom,
+    var(--ce-acc-soft, var(--ds-color-selection-soft)),
+    var(--ce-p3, var(--ds-color-surface-subtle)) 80%
+  );
 }
 .publish-art figure {
   margin: 0;
   overflow: hidden;
   border-radius: var(--ds-radius-card);
-  background: var(--ce-paper);
+  background: var(--ce-paper, var(--ds-color-surface));
   box-shadow: var(--ds-shadow-card);
 }
 .publish-cover {
@@ -216,11 +244,11 @@ h1 {
   font-weight: 600;
 }
 h1 em {
-  color: var(--ce-acc);
+  color: var(--ce-acc, var(--ds-color-brand));
 }
 p {
   margin: 0;
-  color: var(--ce-ink3);
+  color: var(--ce-ink3, var(--ds-color-text-secondary));
   font-size: 14px;
   line-height: 1.7;
 }
@@ -232,8 +260,8 @@ p {
   margin: 22px 0 18px;
 }
 .event-published .publish-primary {
-  background: var(--ce-acc);
-  border-color: var(--ce-acc);
+  background: var(--ce-acc, var(--ds-color-brand));
+  border-color: var(--ce-acc, var(--ds-color-brand));
   color: var(--ds-color-on-brand);
 }
 .event-published .publish-primary:hover {
@@ -244,17 +272,18 @@ p {
   align-items: center;
   gap: 10px;
   padding: 5px 5px 5px 12px;
-  border: 1px solid var(--ce-p4);
+  border: 1px solid var(--ce-p4, var(--ds-color-border));
   border-radius: var(--ds-radius-control);
-  background: var(--ce-p3);
+  background: var(--ce-p3, var(--ds-color-surface-subtle));
 }
-.publish-link a {
+.publish-link a,
+.publish-link-summary {
   flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--ce-ink3);
+  color: var(--ce-ink3, var(--ds-color-text-secondary));
   font-size: 12px;
   text-align: left;
 }
@@ -271,7 +300,7 @@ p {
 .publish-cover-frame {
   position: relative;
   aspect-ratio: 16/9;
-  background: var(--ce-p3);
+  background: var(--ce-p3, var(--ds-color-surface-subtle));
   overflow: hidden;
 }
 .publish-cover {
@@ -285,7 +314,7 @@ p {
   position: absolute;
   inset: 0;
   overflow: hidden;
-  background: var(--ce-p3);
+  background: var(--ce-p3, var(--ds-color-surface-subtle));
 }
 .publish-cover-skeleton::after {
   content: '';
@@ -294,7 +323,7 @@ p {
   background: linear-gradient(
     90deg,
     transparent,
-    color-mix(in srgb, var(--ce-ink) 6%, transparent),
+    color-mix(in srgb, var(--ce-ink, var(--ds-color-text)) 6%, transparent),
     transparent
   );
   animation: publish-shimmer var(--ds-motion-page-skeleton) ease-in-out infinite;
@@ -358,6 +387,94 @@ p {
     transform: translateX(100%);
   }
 }
+.event-published.sharing-confirmation {
+  width: min(520px, calc(100% - 32px));
+  background: var(--ds-color-surface);
+  color: var(--ds-color-text);
+  border-color: var(--ds-color-border);
+}
+.sharing-confirmation .publish-content {
+  padding: var(--ds-rhythm-card-padding);
+}
+.sharing-confirmation .publish-celebration {
+  display: block;
+  width: 56px;
+  height: 56px;
+  margin: var(--ds-space-8) auto var(--ds-space-24);
+}
+.sharing-confirmation .publish-celebration.is-ready {
+  animation: sharing-link-float 3s ease-in-out var(--ds-motion-popup-enter) 3;
+}
+.sharing-confirmation h1 {
+  margin: 0 0 var(--ds-space-16);
+  font: var(--ds-weight-semibold) var(--ds-size-h1) / 1.3 var(--ds-font-heading);
+  letter-spacing: -0.025em;
+  color: var(--ds-color-text);
+}
+.sharing-confirmation p {
+  font: var(--ds-weight-regular) var(--ds-size-body) / 1.6 var(--ds-font-body);
+  color: var(--ds-color-text-secondary);
+}
+.sharing-confirmation .publish-actions {
+  gap: var(--ds-space-12);
+  margin: var(--ds-space-32) 0 var(--ds-space-16);
+}
+.sharing-confirmation button {
+  font-family: var(--ds-font-body);
+  font-size: var(--ds-size-body);
+  font-weight: var(--ds-weight-semibold);
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: normal;
+  border-color: var(--ds-color-border);
+  background: var(--ds-color-surface);
+  color: var(--ds-color-text);
+}
+.sharing-confirmation button:hover {
+  transform: none;
+  background: var(--ds-color-surface-subtle);
+}
+.sharing-confirmation .publish-primary {
+  color: var(--ds-color-on-brand);
+  background: var(--ds-color-brand);
+  border-color: var(--ds-color-brand);
+}
+.sharing-confirmation .publish-primary:hover {
+  background: var(--ds-color-brand-hover);
+}
+.sharing-confirmation .publish-dismiss {
+  top: var(--ds-space-16);
+  right: var(--ds-space-16);
+  width: 32px;
+  min-height: 32px;
+  padding: var(--ds-space-8);
+  border: 0;
+  background: var(--ds-color-surface-subtle);
+}
+.sharing-confirmation .publish-dismiss img {
+  width: 16px;
+  height: 16px;
+}
+.sharing-confirmation .publish-link {
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.sharing-confirmation .publish-link button {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ds-color-text-secondary);
+}
+@keyframes sharing-link-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0);
+  }
+  50% {
+    transform: translateY(-4px) rotate(-4deg);
+  }
+}
 @media (max-width: 480px) {
   .publish-art {
     padding: 50px 32px 24px;
@@ -371,11 +488,18 @@ p {
   .publish-link button img {
     display: none;
   }
+  .sharing-confirmation .publish-content {
+    padding: var(--ds-space-40) var(--ds-rhythm-card-padding-mobile)
+      var(--ds-rhythm-card-padding-mobile);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .publish-art figure.is-ready,
   .publish-celebration.is-ready,
   .publish-cover-skeleton::after {
+    animation: none;
+  }
+  .sharing-confirmation .publish-celebration.is-ready {
     animation: none;
   }
   .event-published button,

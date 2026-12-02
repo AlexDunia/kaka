@@ -1,6 +1,6 @@
 <script setup>
 import { fieldIconStyle, pngIconUrl } from '@/constants/pngIcons'
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { freshDiscount, validateDiscount } from './promotionModel'
 import { discountToApi } from './discountFormat'
@@ -15,6 +15,19 @@ const props = defineProps({
 })
 const emit = defineEmits(['navigate', 'notify'])
 const route = useRoute()
+const dialog = ref(null)
+let previousFocus
+let previousOverflow
+onMounted(() => {
+  previousFocus = document.activeElement
+  previousOverflow = document.body.style.overflow
+  document.body.style.overflow = 'hidden'
+  dialog.value?.showModal()
+})
+onBeforeUnmount(() => {
+  document.body.style.overflow = previousOverflow
+  previousFocus?.focus?.()
+})
 const editing = computed(() => route.query.screen === 'edit-discount')
 const offer = reactive(freshDiscount())
 const saving = ref(false)
@@ -84,11 +97,33 @@ async function saveDiscount() {
 }
 </script>
 <template>
-  <section
+  <dialog
+    ref="dialog"
     class="rh-screen rh-d13 rh-discount-form-page"
     data-route="discount-create"
-    aria-labelledby="rh35-header-title"
+    aria-labelledby="rh-discount-form-title"
+    aria-describedby="rh-discount-form-description"
+    @cancel.prevent="!saving && closeEditor()"
   >
+    <header class="rh-discount-dialog-head">
+      <div>
+        <h2 id="rh-discount-form-title">
+          {{ editing ? 'Edit your discount code' : 'Let’s create your discount code.' }}
+        </h2>
+        <p id="rh-discount-form-description">
+          Give your guests a little saving. Choose the code, offer and tickets below.
+        </p>
+      </div>
+      <button
+        class="rh-button rh-button-outline"
+        type="button"
+        :disabled="saving"
+        aria-label="Close discount code form"
+        @click="closeEditor"
+      >
+        ×
+      </button>
+    </header>
     <p v-if="loadError" role="alert" class="rh-note">
       {{ loadError }} Return to discount codes and try again.
     </p>
@@ -102,12 +137,14 @@ async function saveDiscount() {
           <div class="rh-d13-form-grid">
             <div class="rh-d13-form-main">
               <div class="rh-d13-form-section">
+                <h3 class="rh-discount-section-title">Code details</h3>
                 <label class="rh-field" for="rh35-d13-name"
                   ><span>What would you like to call it?</span
                   ><input
                     :style="fieldIconStyle('ticket')"
                     class="rh-field-icon"
                     id="rh35-d13-name"
+                    autofocus
                     v-model="offer.name"
                     maxlength="60"
                     name="name"
@@ -165,9 +202,9 @@ async function saveDiscount() {
                 /></label>
               </div>
               <div class="rh-d13-form-section">
-                <h2>Which tickets can guests use it for?</h2>
+                <h3 class="rh-discount-section-title">Tickets and uses</h3>
                 <fieldset class="rh36-ticket-picker rh36-ticket-picker-main" id="rh-d13-eligible">
-                  <legend>Choose ticket types</legend>
+                  <legend>Which tickets can guests use it for?</legend>
                   <div class="rh36-ticket-options">
                     <label
                       v-for="ticket in [{ key: 'all', label: 'All tickets' }, ...tickets]"
@@ -208,10 +245,10 @@ async function saveDiscount() {
                 >
               </div>
               <div class="rh-d13-form-section">
-                <h2>When can guests use it?</h2>
+                <h3 class="rh-discount-section-title">Dates</h3>
                 <div class="rh-d13-inline-fields">
                   <label class="rh-field" for="rh-d13-start"
-                    ><span>When should it start? <em>Optional</em></span
+                    ><span>When can guests start using it? <em>Optional</em></span
                     ><input
                       :style="fieldIconStyle('calendar')"
                       class="rh-field-icon"
@@ -222,7 +259,7 @@ async function saveDiscount() {
                     /><small>Leave blank to start immediately. Dates use UTC.</small></label
                   >
                   <label class="rh-field" for="rh-d13-end"
-                    ><span>When should it end? <em>Optional</em></span
+                    ><span>When should guests stop using it? <em>Optional</em></span
                     ><input
                       :style="fieldIconStyle('calendar')"
                       class="rh-field-icon"
@@ -256,6 +293,7 @@ async function saveDiscount() {
                 ><button
                   class="rh-button rh-button-outline"
                   id="rh-d13-cancel"
+                  :disabled="saving"
                   @click="closeEditor"
                   type="button"
                 >
@@ -267,9 +305,54 @@ async function saveDiscount() {
         </fieldset>
       </form>
     </div>
-  </section>
+  </dialog>
 </template>
 <style scoped>
+.rh-discount-form-page {
+  --rh-auth-section-gap: 24px;
+  --rh-auth-card-gap: 32px;
+  width: min(720px, calc(100vw - 32px)) !important;
+  max-width: 720px;
+  max-height: calc(100dvh - 48px);
+  margin: auto !important;
+  padding: 0 32px !important;
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-card);
+  background: var(--ds-color-surface);
+  color: var(--ds-color-text);
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+.rh-discount-form-page:not([open]) {
+  display: none !important;
+}
+.rh-discount-form-page::backdrop {
+  background: rgb(18 14 25 / 55%);
+}
+.rh-discount-dialog-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 24px;
+  padding: 32px 0 24px;
+  border-bottom: 1px solid var(--ds-color-border);
+}
+.rh-discount-dialog-head h2 {
+  margin: 0 0 12px;
+  font-size: var(--ds-size-h2);
+}
+.rh-discount-dialog-head p {
+  margin: 0;
+  color: var(--ds-color-text-secondary);
+}
+.rh-discount-dialog-head button {
+  flex: none;
+  margin-left: auto;
+}
+.rh-discount-section-title {
+  margin: 0;
+  font-size: var(--ds-size-body);
+  font-weight: 600;
+}
 .rh-discount-form-page #rh-d13-form .rh-d13-form-section:first-child {
   padding-top: var(--rh-auth-section-gap);
 }
@@ -281,7 +364,7 @@ async function saveDiscount() {
 }
 .rh-discount-form-page #rh-d13-eligible legend {
   padding: 0;
-  margin-bottom: 16px;
+  margin-bottom: var(--ds-space-8);
   font-size: var(--ds-size-label);
 }
 .rh-discount-form-page #rh-d13-eligible .rh36-ticket-options {
@@ -304,8 +387,8 @@ async function saveDiscount() {
   background: var(--ds-color-selection-soft);
 }
 .rh-discount-form-page #rh-d13-eligible input {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   flex: none;
   accent-color: var(--ds-color-brand);
 }
@@ -323,6 +406,7 @@ async function saveDiscount() {
 .rh-discount-form-page .rh-d13-editor {
   width: 100%;
   max-width: none;
+  padding: 24px 0 32px;
 }
 .rh-discount-form-page .rh-d13-form-grid {
   grid-template-columns: minmax(0, 1fr);
@@ -335,19 +419,13 @@ async function saveDiscount() {
   gap: var(--rh-auth-section-gap);
   padding: var(--rh-auth-section-gap) 0;
 }
-.rh-discount-form-page .rh-d13-form-section :is(h1, h2) {
-  margin: 0;
-}
-#app .rh-discount-form-page .rh-d13-form-section :is(h1, h2) {
-  margin: 0 !important;
-  font-size: var(--ds-size-h2) !important;
-  color: color-mix(in srgb, var(--ds-color-text) 88%, transparent);
-}
 .rh-discount-form-page #rh-d13-form .rh-field > span,
-.rh-discount-form-page #rh-d13-eligible legend {
-  font-size: var(--ds-size-body);
+.rh-discount-form-page #rh-d13-eligible legend,
+.rh-discount-form-page #rh-d13-eligible label > span {
+  font-size: var(--ds-size-label);
+  font-weight: var(--ds-weight-medium);
   line-height: 1.5;
-  color: color-mix(in srgb, var(--ds-color-text) 88%, transparent);
+  color: color-mix(in srgb, var(--ds-color-text) 80%, transparent);
 }
 .rh-discount-form-page .rh-d13-form-section > .rh-field {
   margin: 0;
@@ -374,9 +452,9 @@ async function saveDiscount() {
   max-width: none;
   min-height: 50px;
   padding: 12px 16px;
-  font-size: var(--ds-size-body);
-  color: color-mix(in srgb, var(--ds-color-text) 72%, transparent);
-  border-color: color-mix(in srgb, var(--ds-color-border-control) 14%, transparent);
+  font-size: var(--ds-size-label);
+  color: color-mix(in srgb, var(--ds-color-text) 70%, transparent);
+  border-color: color-mix(in srgb, var(--ds-color-border-control) 12%, transparent);
   background: color-mix(in srgb, var(--ds-color-surface-subtle) 14%, white);
   box-shadow: none;
   transition:
@@ -387,7 +465,7 @@ async function saveDiscount() {
 }
 .rh-discount-form-page #rh-d13-form input::placeholder {
   color: var(--ds-color-text-muted);
-  opacity: 0.55;
+  opacity: 0.5;
   transition: opacity 120ms ease;
 }
 .rh-discount-form-page #rh-d13-form :is(input:not([type='checkbox']), select):hover:not(:disabled) {

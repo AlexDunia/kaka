@@ -1,24 +1,33 @@
 ﻿import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import vm from 'node:vm'
-import { drawQrExport, qrFlyerLayout, qrPositions } from '../src/utils/eventQrExport.js'
+import { drawQrExport, qrFlyerLayout, dragQrPosition } from '../src/utils/eventQrExport.js'
 import { useSlug } from '../src/composables/useSlug.js'
 
 let placements = 0
 for (const [width, height] of [
   [1080, 1350],
   [1080, 1920],
-  [1600, 900],
-  [1500, 1000],
+  [3840, 2160],
+  [4000, 6000],
 ]) {
-  for (const position of qrPositions) {
-    for (const size of [0.16, 0.22, 0.28]) {
-      const box = qrFlyerLayout(width, height, position.key, size)
+  for (const position of [
+    { x: 0, y: 0 },
+    { x: 0.37, y: 0.63 },
+    { x: 1, y: 1 },
+    { x: -1, y: 2 },
+  ]) {
+    for (const size of [0.1, 0.22, 0.4]) {
+      const box = qrFlyerLayout(width, height, position, size)
       assert.ok(box.x >= 0 && box.y >= 0)
-      assert.ok(box.x + box.qrSize <= box.width)
-      assert.ok(box.y + box.qrSize <= box.imageHeight)
-      assert.ok(Math.abs(box.width / box.imageHeight - width / height) < 0.002)
-      assert.ok(box.height > box.imageHeight)
+      assert.ok(box.x + box.qrSize <= width)
+      assert.ok(box.y + box.qrSize <= height)
+      assert.equal(box.width, width, 'Export retains original pixels')
+      assert.equal(box.height, height, 'No cropping or added footer')
+      const moved = dragQrPosition({ x: 0.2, y: 0.3 }, 20, 30, box, 400, 500)
+      const resizedPreview = dragQrPosition({ x: 0.2, y: 0.3 }, 40, 60, box, 800, 1000)
+      assert.deepEqual(moved, resizedPreview, 'Drag placement is independent of preview scaling')
+      assert.deepEqual(dragQrPosition(position, -100000, 100000, box, 400, 500), { x: 0, y: 1 })
       placements++
     }
   }
@@ -28,28 +37,32 @@ for (const bad of [
   [NaN, 10],
   [10, -2],
   [Infinity, 5],
+  [9000, 2000],
+  [8000, 8000],
 ])
   assert.throws(() => qrFlyerLayout(...bad))
-assert.throws(() => qrFlyerLayout(100, 200, 'unknown'))
-assert.throws(() => qrFlyerLayout(100, 200, 'top-left', 9))
+assert.throws(() => qrFlyerLayout(100, 200, { x: NaN, y: 0 }))
+assert.throws(() => qrFlyerLayout(100, 200, { x: 0, y: 0 }, 9))
+assert.throws(() => dragQrPosition({ x: 0, y: 0 }, 1, 1, {}, 0, 100))
 const calls = []
-const context = {
-  drawImage: (...args) => calls.push(['image', ...args]),
-  fillRect: (...args) => calls.push(['fill', ...args]),
-  fillText: (...args) => calls.push(['text', ...args]),
-}
+const context = { drawImage: (...args) => calls.push(args) }
 const canvas = { getContext: () => context }
-const qr = { width: 600, height: 600 }
+const qr = { width: 1200, height: 1200 }
 assert.equal(drawQrExport(canvas, qr, null, { mode: 'qr' }), null)
-assert.equal(canvas.width, 600)
-assert.equal(canvas.height, 600)
+assert.equal(canvas.width, 1200)
+assert.equal(canvas.height, 1200)
 assert.equal(calls.length, 1)
 calls.length = 0
-const image = { width: 1080, height: 1350 }
-const layout = drawQrExport(canvas, qr, image, { mode: 'flyer', position: 'top-right', size: 0.22 })
-assert.deepEqual(calls[0], ['image', image, 0, 0, layout.width, layout.imageHeight])
-assert.equal(calls[2][2], layout.imageHeight)
-assert.equal(calls[3][1], 'Powered by Rush Hour Tickets')
+const image = { width: 480, height: 600, naturalWidth: 2400, naturalHeight: 3000 }
+const layout = drawQrExport(canvas, qr, image, {
+  mode: 'flyer',
+  position: { x: 0.37, y: 0.63 },
+  size: 0.22,
+})
+assert.deepEqual(calls[0], [image, 0, 0, 2400, 3000])
+assert.deepEqual(calls[1], [qr, layout.x, layout.y, layout.qrSize, layout.qrSize])
+assert.equal(context.imageSmoothingEnabled, false)
+assert.equal(calls.length, 2, 'Only the complete flyer and QR code are saved')
 assert.throws(() => drawQrExport(canvas, qr, image, { mode: 'other' }))
 
 // Run the real save handler with isolated persistence and navigation dependencies.
@@ -69,6 +82,7 @@ async function saveCase({
   const navigation = [],
     order = []
   const sandbox = {
+    props: { embedded: false },
     isEditMode: { value: edit },
     editingEventId: { value: 30 },
     isSaving: { value: saving },

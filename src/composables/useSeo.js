@@ -27,7 +27,7 @@ export function useSeo() {
     const metaDescription = document.querySelector('meta[name="description"]')
     if (metaDescription) {
       // Add location context and call-to-action for better SEO
-      const enhancedDescription = `${description} Book your tickets now on KakaWorld, Nigeria's premier event booking platform.`
+      const enhancedDescription = `${description} Buy tickets for events near you.`
       metaDescription.setAttribute('content', enhancedDescription)
     }
   }

@@ -1,4 +1,5 @@
 <script setup>
+import AuthenticatedEmoji from '@/components/AuthenticatedEmoji.vue'
 import AuthenticatedPageSkeleton from '@/components/AuthenticatedPageSkeleton.vue'
 import { usePageLoading } from '@/composables/usePageLoading'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
@@ -173,9 +174,9 @@ onBeforeUnmount(() => {
     :aria-labelledby="destinationOnly ? undefined : 'earnings-tab-payouts'"
   >
     <section class="rhe-card rhe-bank">
-      <div class="rhe-section-head">
+      <div class="rhe-section-head rh-card-heading rh-card-heading--inset">
         <div>
-          <h2>Your payout account</h2>
+          <h2><AuthenticatedEmoji name="wallet" />Your payout account</h2>
           <p>Add a Nigerian bank account in naira, in your name or your business name.</p>
         </div>
         <span class="rhe-status">{{ latest ? financeStatus(latest.status) : 'Not set up' }}</span>
@@ -258,18 +259,20 @@ onBeforeUnmount(() => {
       </nav>
     </section>
     <section v-if="!destinationOnly" class="rhe-card">
-      <h2>Payout history</h2>
-      <p>
-        Your earnings records show confirmed payouts. Individual payout statements and payment dates
-        aren’t available here yet.
-      </p>
+      <div class="rh-card-heading rh-card-heading--stacked rh-card-heading--inset">
+        <h2><AuthenticatedEmoji name="wallet" />Payout history</h2>
+        <p>
+          Your earnings records show confirmed payouts. Individual payout statements and payment
+          dates aren’t available here yet.
+        </p>
+      </div>
       <p>
         You can’t withdraw pending earnings. Payments marked for review need to be checked first.
       </p>
     </section>
     <dialog ref="bankPicker" class="bank-picker" aria-labelledby="bank-picker-title">
       <div class="bank-picker-head">
-        <h2 id="bank-picker-title">Select your bank</h2>
+        <h2 id="bank-picker-title"><AuthenticatedEmoji name="wallet" />Select your bank</h2>
         <button type="button" class="rh-button rh-button-outline" @click="bankPicker.close()">
           Close
         </button>

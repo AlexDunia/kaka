@@ -272,7 +272,7 @@ watch(
       title: meta.title
         ? `${meta.title} | Rush Hour Ticket`
         : 'Rush Hour Ticket | Find your next event',
-      description: meta.description || 'Discover and book tickets for events near you',
+      description: meta.description || 'Discover and buy tickets for events near you',
       url: window.location.href,
     })
   },

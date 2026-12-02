@@ -6,6 +6,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import WorkspaceDoorCheckin from '@/components/event-workspace/WorkspaceDoorCheckin.vue'
 import WorkspaceAttendees from '@/components/event-workspace/WorkspaceAttendees.vue'
+import { bookingHeader } from '@/components/event-workspace/bookingNavigation'
 import { getAdmissionContext, operationsError } from '@/services/eventOperationsService'
 const route = useRoute(),
   router = useRouter(),
@@ -34,6 +35,9 @@ const pageSkeleton = usePageLoading({
       route.query.order,
     ].join(':'),
 })
+const bookingNavigation = computed(() =>
+  bookingHeader(page.value, route.query, overview.value.event.ticket_mode === 'free'),
+)
 async function load() {
   const request = ++version
   context.value = null
@@ -65,9 +69,31 @@ onBeforeUnmount(() => {
       :data-page-loading="pageSkeleton || undefined"
     >
       <header class="rh-page-heading">
+        <button
+          v-if="bookingNavigation"
+          type="button"
+          class="small-circle"
+          :aria-label="bookingNavigation.backLabel"
+          @click="navigate(bookingNavigation.destination)"
+        >
+          <svg
+            class="workspace-back-arrow"
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.75"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m14 6-6 6 6 6M8 12h12" />
+          </svg>
+        </button>
         <div>
           <span class="rh-eyebrow">Event day</span>
-          <h1>{{ context?.event.title || 'Door check-in' }}</h1>
+          <h1>{{ bookingNavigation?.title || context?.event.title || 'Door check-in' }}</h1>
         </div>
         <nav class="rh-form-actions" aria-label="Event operations">
           <button class="rh-button rh-button-outline" @click="navigate({ view: 'checkin' })">

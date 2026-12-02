@@ -5,6 +5,7 @@ import { usePageLoading } from '@/composables/usePageLoading'
 import { workspaceSkeletonVariant } from './workspaceSkeleton'
 import { pngIconUrl } from '@/constants/pngIcons'
 import { isDiscountWorkspace, discountDestination } from './discountRoutes'
+import { bookingHeader } from './bookingNavigation'
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
@@ -59,7 +60,13 @@ const mobileOpen = ref(false),
 const notificationPanel = ref(null)
 const stage = computed(() => overviewStage(props.overview?.event || props.event))
 const activeView = computed(() =>
-  props.view === 'purchase' ? 'attendees' : props.view === 'event-page' ? 'overview' : props.view,
+  props.view === 'purchase'
+    ? 'attendees'
+    : props.view === 'promo'
+      ? 'share'
+      : props.view === 'event-page'
+        ? 'overview'
+        : props.view,
 )
 function navigateMobile(key) {
   if (key === 'create') emit('create')
@@ -91,8 +98,7 @@ const groups = [
   {
     name: 'Grow sales',
     items: [
-      { key: 'share', label: 'Promote', icon: 'nav-promote' },
-      { key: 'promo', label: 'Discount codes', icon: 'nav-discounts' },
+      { key: 'share', label: 'Promotions & discounts', icon: 'nav-promote' },
       { key: 'email', label: 'Message attendees', icon: 'nav-messages' },
     ],
   },
@@ -111,23 +117,28 @@ const visibleGroups = computed(() =>
     .filter((group) => group.items.length),
 )
 const discountWorkspace = computed(() => isDiscountWorkspace(props.view, route.query))
+const bookingNavigation = computed(() =>
+  bookingHeader(props.view, route.query, attendeeMode.value === 'free'),
+)
 const title = computed(() =>
   accountWorkspace.value
     ? 'Dashboard'
-    : discountWorkspace.value && route.query.screen === 'create-discount'
-      ? 'What discount would you like to give?'
-      : discountWorkspace.value && route.query.screen === 'edit-discount'
-        ? 'Edit discount code'
-        : discountWorkspace.value
-          ? 'Discount codes'
-          : props.view === 'edit'
-            ? 'Edit event'
-            : props.view === 'event-page'
-              ? 'Event preview'
-              : props.view === 'events'
-                ? 'Dashboard'
-                : groups.flatMap((g) => g.items).find((i) => i.key === activeView.value)?.label ||
-                  'Overview',
+    : bookingNavigation.value
+      ? bookingNavigation.value.title
+      : discountWorkspace.value && route.query.screen === 'create-discount'
+        ? 'Create discount code'
+        : discountWorkspace.value && route.query.screen === 'edit-discount'
+          ? 'Edit discount code'
+          : discountWorkspace.value
+            ? 'Discounts'
+            : props.view === 'edit'
+              ? 'Edit event'
+              : props.view === 'event-page'
+                ? 'Event preview'
+                : props.view === 'events'
+                  ? 'Dashboard'
+                  : groups.flatMap((g) => g.items).find((i) => i.key === activeView.value)?.label ||
+                    'Overview',
 )
 const page = computed(() =>
   accountWorkspace.value
@@ -217,7 +228,7 @@ const phase = computed(
           />
           <div class="rh-current-copy">
             <strong>{{ event?.title || 'Your event' }}</strong
-            ><span>{{ phase }}</span>
+            ><span v-if="event?.phase !== 'ended'">{{ phase }}</span>
           </div>
         </div>
       </div>
@@ -287,13 +298,32 @@ const phase = computed(
       <header class="topbar">
         <div class="main-inner">
           <button
-            v-if="page === 'discount-form'"
+            v-if="bookingNavigation || ['discount-form', 'discount-detail'].includes(page)"
             class="small-circle workspace-discount-back"
             type="button"
-            aria-label="Back to discount codes"
-            @click="$emit('navigate', discountDestination({ view: 'promo' }, view === 'share'))"
+            :aria-label="bookingNavigation?.backLabel || 'Back to Discounts'"
+            @click="
+              $emit(
+                'navigate',
+                bookingNavigation?.destination ||
+                  discountDestination({ view: 'promo' }, view === 'share'),
+              )
+            "
           >
-            <img :src="pngIconUrl('back')" width="18" height="18" alt="" aria-hidden="true" />
+            <svg
+              class="workspace-back-arrow"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m14 6-6 6 6 6M8 12h12" />
+            </svg>
           </button>
           <strong
             id="rh35-header-title"

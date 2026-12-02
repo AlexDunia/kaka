@@ -1,4 +1,5 @@
 <script setup>
+import AuthenticatedEmoji from '@/components/AuthenticatedEmoji.vue'
 import AuthenticatedPageSkeleton from '@/components/AuthenticatedPageSkeleton.vue'
 import { usePageLoading } from '@/composables/usePageLoading'
 import { useMinimumLoading } from '@/composables/useMinimumLoading'
@@ -183,11 +184,13 @@ onBeforeUnmount(() => {
     <p v-if="notice" role="status">{{ notice }}</p>
     <template v-if="!purchasesOnly">
       <section v-for="group in metrics?.by_currency || []" :key="group.currency" class="rhe-card">
-        <h2>Your earnings in {{ group.currency }}</h2>
-        <p>
-          Original purchase amounts stay unchanged. Ticket earnings and confirmed payouts are shown
-          separately.
-        </p>
+        <div class="rh-card-heading rh-card-heading--stacked rh-card-heading--inset">
+          <h2><AuthenticatedEmoji name="wallet" />Your earnings in {{ group.currency }}</h2>
+          <p>
+            Original purchase amounts stay unchanged. Ticket earnings and confirmed payouts are
+            shown separately.
+          </p>
+        </div>
         <div class="rhe-ledger">
           <div v-for="[key, label] in financialRows" :key="key">
             <span>{{ label }}</span
@@ -207,7 +210,9 @@ onBeforeUnmount(() => {
       </p>
     </template>
     <section class="rhe-card">
-      <h2>Purchase records</h2>
+      <div class="rh-card-heading rh-card-heading--stacked rh-card-heading--inset">
+        <h2><AuthenticatedEmoji name="document" />Purchase records</h2>
+      </div>
       <form class="rhe-actions" @submit.prevent="load(1)">
         <label
           >Find an order or buyer email<input
@@ -266,12 +271,14 @@ onBeforeUnmount(() => {
       </nav>
     </section>
     <form v-if="selected" class="rhe-card" @submit.prevent="refund">
-      <h2>Refund {{ selected.ticket_name }}</h2>
-      <p>
-        This refunds all {{ selected.quantity }} tickets or tables in this item, including their
-        guest places. We’ll check the amount and whether it can be refunded. Items with guests who
-        have entered can’t be refunded here. Free registrations are cancelled without a payment.
-      </p>
+      <div class="rh-card-heading rh-card-heading--stacked rh-card-heading--inset">
+        <h2><AuthenticatedEmoji name="wallet" />Refund {{ selected.ticket_name }}</h2>
+        <p>
+          This refunds all {{ selected.quantity }} tickets or tables in this item, including their
+          guest places. We’ll check the amount and whether it can be refunded. Items with guests who
+          have entered can’t be refunded here. Free registrations are cancelled without a payment.
+        </p>
+      </div>
       <label
         >Reason<textarea v-model="reason" minlength="3" maxlength="300" required :disabled="busy" />
       </label>
@@ -290,7 +297,9 @@ onBeforeUnmount(() => {
       </div>
     </form>
     <section class="rhe-card">
-      <h2>Refund history</h2>
+      <div class="rh-card-heading rh-card-heading--stacked rh-card-heading--inset">
+        <h2><AuthenticatedEmoji name="wallet" />Refund history</h2>
+      </div>
       <AuthenticatedPageSkeleton v-if="recordsSkeleton" variant="tickets" compact />
       <div
         v-show="!recordsSkeleton"

@@ -4,7 +4,9 @@
       >Getting your tickets ready…</span
     >
     <SkeletonBlock v-if="pageSkeleton" shape="heading" class="mb-6" />
-    <h1 v-show="!pageSkeleton" class="text-2xl font-bold mb-6">Your tickets</h1>
+    <h1 v-show="!pageSkeleton" class="text-2xl font-bold mb-6">
+      <AuthenticatedEmoji name="ticket" />Your tickets
+    </h1>
     <div class="bg-white rounded-lg shadow overflow-hidden">
       <table class="min-w-full divide-y divide-gray-200">
         <thead class="bg-gray-50">
@@ -50,7 +52,7 @@
           </tr>
           <tr v-else-if="!transactions.length">
             <td colspan="5" class="px-6 py-4 text-center">
-              Your tickets will appear here after you book.
+              Your tickets will appear here after you buy tickets or register for a free event.
             </td>
           </tr>
           <tr v-for="transaction in transactions" :key="transaction.id" class="hover:bg-gray-50">
@@ -95,6 +97,7 @@
 </template>
 
 <script setup>
+import AuthenticatedEmoji from '@/components/AuthenticatedEmoji.vue'
 import SkeletonTableRows from '@/components/SkeletonTableRows.vue'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
 import { usePageLoading } from '@/composables/usePageLoading'

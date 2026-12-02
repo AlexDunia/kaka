@@ -8,6 +8,9 @@ const mutate = async (method, eventId, path, payload) => {
 }
 export const getAttendees = (eventId, params) => read(eventId, '/attendees', params)
 export const getPurchases = (eventId, params) => read(eventId, '/purchases', params)
+export const getPurchaseSources = (eventId, params) => read(eventId, '/purchase-sources', params)
+export const getPurchase = async (eventId, publicId, params) =>
+  (await read(eventId, `/purchases/${encodeURIComponent(publicId)}`, params)).data
 export const getDiscounts = (eventId, params) => read(eventId, '/discounts', params)
 export const saveEventDiscount = async (eventId, payload, id = null) =>
   (
@@ -37,10 +40,10 @@ export const saveEntrance = async (eventId, id, payload) =>
   ).data
 export const resendTicket = (eventId, id) =>
   mutate('post', eventId, `/tickets/${encodeURIComponent(id)}/resend`, {})
-export const exportAttendees = async (eventId, q) =>
+export const exportAttendees = async (eventId, filters) =>
   (
     await api.get(`${root(eventId)}/attendees/export`, {
-      params: { q: q || undefined },
+      params: typeof filters === 'string' ? { q: filters || undefined } : filters,
       responseType: 'blob',
     })
   ).data
@@ -50,12 +53,13 @@ export const registerFreeEvent = async (eventId, payload) => {
 }
 export const operationsError = (
   error,
-  fallback = 'We couldn’t load these records. Please try again.',
+  fallback = 'We couldn’t complete that. Please try again.',
 ) => {
   const status = error?.response?.status
   if (status === 401) return 'Please log in to continue.'
-  if (status === 403) return 'You don’t have access to these event records.'
-  if (status === 409) return 'This record changed on another device. Reload it before saving again.'
+  if (status === 403) return 'You don’t have access to this event information.'
+  if (status === 409)
+    return 'These details changed on another device. Reload the page before saving again.'
   if (status === 422)
     return (
       Object.values(error.response.data?.errors || {})
