@@ -1,7 +1,9 @@
 <script setup>
 import AuthenticatedEmoji from '@/components/AuthenticatedEmoji.vue'
 import { pngIconUrl } from '@/constants/pngIcons'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { getDashboardSalesWeek } from '@/services/dashboardService'
+import WorkspaceWeeklySnapshot from './WorkspaceWeeklySnapshot.vue'
 import {
   formatMoneyMinor as money,
   formatNumber as number,
@@ -24,6 +26,96 @@ const { amountsHidden: hidden, toggleAmounts } = useWorkspacePrivacy()
 const chartScroll = ref(null)
 const selectedWeek = ref('')
 const privacyStatus = ref('')
+const detailWeek = ref('')
+const weekDetails = ref(null)
+const weekLoading = ref(false)
+const weekError = ref('')
+let weekRequest
+let mounted = false
+async function openWeek(point) {
+  selectedWeek.value = point.date
+  if (detailWeek.value === point.date && (weekLoading.value || weekDetails.value)) return
+  detailWeek.value = point.date
+  weekRequest?.abort()
+  const request = new AbortController()
+  weekRequest = request
+  weekDetails.value = null
+  weekLoading.value = true
+  weekError.value = ''
+  const skeletonReady = new Promise((resolve) => setTimeout(resolve, 1000))
+  try {
+    const data = await getDashboardSalesWeek(event.value.id, point.date, { signal: request.signal })
+    await skeletonReady
+    if (weekRequest === request && !request.signal.aborted) weekDetails.value = data
+  } catch {
+    await skeletonReady
+    if (weekRequest === request && !request.signal.aborted)
+      weekError.value = 'We couldn’t load this week. Please try again.'
+  } finally {
+    if (weekRequest === request) weekLoading.value = false
+  }
+}
+const salesPeriod = ref('all')
+const periodDetails = ref(null)
+const periodLoading = ref(true)
+const periodError = ref('')
+let periodRequest
+async function openSalesPeriod(period) {
+  if (periodRequest && salesPeriod.value === period && (periodLoading.value || periodDetails.value))
+    return
+  salesPeriod.value = period
+  periodRequest?.abort()
+  const request = new AbortController()
+  periodRequest = request
+  periodDetails.value = null
+  periodLoading.value = true
+  periodError.value = ''
+  const skeletonReady = new Promise((resolve) => setTimeout(resolve, 1000))
+  try {
+    const data = await getDashboardSalesWeek(event.value.id, period, { signal: request.signal })
+    await skeletonReady
+    if (periodRequest === request && !request.signal.aborted) periodDetails.value = data
+  } catch {
+    await skeletonReady
+    if (periodRequest === request && !request.signal.aborted)
+      periodError.value = "We couldn't load your sales stats. Please try again."
+  } finally {
+    if (periodRequest === request) periodLoading.value = false
+  }
+}
+function closeWeek() {
+  weekRequest?.abort()
+  detailWeek.value = ''
+  weekDetails.value = null
+}
+watch(
+  () => props.overview.event?.id,
+  () => {
+    closeWeek()
+    selectedWeek.value = ''
+    periodRequest?.abort()
+    periodRequest = null
+    periodDetails.value = null
+    periodError.value = ''
+    salesPeriod.value = currentWeek.value || 'all'
+    if (mounted) void openSalesPeriod(currentWeek.value || 'all')
+  },
+)
+onBeforeUnmount(() => {
+  weekRequest?.abort()
+  periodRequest?.abort()
+})
+const detailPoint = computed(() => points.value.find((point) => point.date === detailWeek.value))
+const detailNumber = computed(
+  () => points.value.findIndex((point) => point.date === detailWeek.value) + 1,
+)
+const dayName = (value) =>
+  new Intl.DateTimeFormat('en-GB', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  }).format(new Date(`${value}T12:00:00Z`))
 const event = computed(() => props.overview.event || {})
 const arrivedGuests = computed(() => props.overview.metrics?.actual_attendance ?? null)
 const metricGroups = computed(() => props.overview.metrics?.by_currency || [])
@@ -108,23 +200,32 @@ const amount = (value, compact = false) =>
     : money(value, revenue.value.currency || 'NGN', { compact })
 const weeks = computed(() => weeklySales(props.overview.sales_trend?.all || []))
 const chart = computed(() => salesChart(weeks.value))
-const selectedPoint = computed(() =>
-  points.value.find((point) => point.date === selectedWeek.value),
-)
 watch(
   weeks,
-  async (value, previous) => {
-    if (!value.some((point) => point.date === selectedWeek.value))
-      selectedWeek.value = value.at(-1)?.date || ''
-    if (value.at(-1)?.date !== previous?.at(-1)?.date) {
+  async (value) => {
+    if (!value.some((point) => point.date === selectedWeek.value)) {
+      selectedWeek.value = value[0]?.date || ''
+      detailWeek.value = selectedWeek.value
       await nextTick()
-      if (chartScroll.value) chartScroll.value.scrollLeft = chartScroll.value.scrollWidth
+      if (chartScroll.value) chartScroll.value.scrollLeft = 0
+      if (mounted && value[0]) void openWeek(value[0])
     }
   },
   { immediate: true },
 )
 const points = computed(() => chart.value.points)
+onMounted(() => {
+  mounted = true
+  void openSalesPeriod(currentWeek.value || 'all')
+  if (points.value[0]) void openWeek(points.value[0])
+})
 const ceiling = computed(() => chart.value.maximum)
+const chartTicks = computed(() => Array.from({ length: 5 }, (_, i) => ceiling.value * (1 - i / 4)))
+const weeklyLine = computed(() =>
+  points.value
+    .map((point, i) => `${(i + 0.5) * 100},${180 * (1 - point.units_sold / ceiling.value)}`)
+    .join(' '),
+)
 const chartTotal = computed(() =>
   points.value.reduce((total, point) => total + point.units_sold, 0),
 )
@@ -162,10 +263,10 @@ function chartDate(value) {
       }).format(date)
     : value
 }
-function chartWeekRange(point) {
+function chartWeekRange(point, month = 'short') {
   return new Intl.DateTimeFormat('en-GB', {
     day: 'numeric',
-    month: 'short',
+    month,
     year: 'numeric',
     timeZone: 'UTC',
   }).formatRange(new Date(`${point.date}T12:00:00Z`), new Date(`${point.end_date}T12:00:00Z`))
@@ -349,101 +450,217 @@ function chartWeekRange(point) {
   </section>
   <section id="sales" class="rh-overview-section" aria-label="Ticket sales charts">
     <div class="duo">
-      <article class="panel panel-pad">
-        <div
-          class="panel-top overview-card-heading rh-card-heading rh-card-heading--inset rh-card-heading--stacked"
-        >
-          <div>
-            <h3 id="weekly-sales-title">
-              <AuthenticatedEmoji name="ticket" />{{
-                isFree ? 'When did your guests register?' : 'When did your guests buy tickets?'
-              }}
-            </h3>
-          </div>
-        </div>
-        <p v-if="points.length" class="weekly-sales-summary">
-          <strong>{{ number(chartTotal) }} {{ bookingNoun(chartTotal) }} {{ unitAction }}</strong>
-          in {{ points.length }} {{ points.length === 1 ? 'week' : 'weeks' }}
-        </p>
-        <div
-          v-if="points.length"
-          ref="chartScroll"
-          class="weekly-sales-chart"
-          role="region"
-          aria-labelledby="weekly-sales-title"
-          tabindex="0"
-        >
-          <div class="weekly-sales-bars" :class="{ 'has-many-weeks': points.length > 4 }">
-            <button
-              v-for="(point, index) in points"
-              :key="point.date"
-              type="button"
-              class="weekly-sales-column"
-              :class="{ 'is-selected': selectedWeek === point.date }"
-              :aria-pressed="selectedWeek === point.date"
-              :aria-label="`Week ${index + 1}, ${chartDate(point.date)} to ${chartDate(point.end_date)}: ${number(point.units_sold)} ${bookingNoun(point.units_sold)} ${unitAction}${point.date === currentWeek ? ', this week so far' : ''}`"
-              @click="selectedWeek = point.date"
-              @focus="selectedWeek = point.date"
-            >
-              <span class="weekly-sales-track" aria-hidden="true">
-                <span
-                  class="weekly-sales-bar"
-                  :class="{ 'is-zero': point.units_sold === 0 }"
-                  :style="{ height: `${(point.units_sold / ceiling) * 100}%` }"
-                >
-                  <span class="weekly-sales-count">{{ number(point.units_sold) }}</span>
-                </span>
-              </span>
-              <span class="weekly-sales-week">Week {{ index + 1 }}</span>
-              <span class="weekly-sales-dates">{{ chartWeekRange(point) }}</span>
-              <span v-if="point.date === currentWeek" class="weekly-sales-period">This week</span>
-            </button>
-          </div>
-        </div>
-        <p v-if="!points.length" class="rh-note">
-          {{
-            isFree
-              ? 'Your weekly registrations will appear here as guests register.'
-              : 'Your weekly sales will appear here as guests buy tickets.'
-          }}
-        </p>
-        <p v-else-if="chartTotal === 0" class="rh-note">
-          {{ isFree ? 'No registrations in these weeks.' : 'No tickets sold in these weeks.' }}
-        </p>
-        <table class="rh-data-table rh-sr">
-          <caption>
-            {{
-              isFree ? 'Your weekly registrations' : 'Your weekly ticket sales'
-            }}
-          </caption>
-          <thead>
-            <tr>
-              <th>Week</th>
-              <th>{{ isFree ? 'Places taken' : 'Tickets sold' }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="point in points" :key="point.date">
-              <td>{{ chartDate(point.date) }} to {{ chartDate(point.end_date) }}</td>
-              <td>{{ number(point.units_sold) }}</td>
-            </tr>
-          </tbody>
-        </table>
-        <p v-if="points.length > 4" class="weekly-sales-scroll-hint">
-          Scroll to compare more weeks.
-        </p>
-        <p v-if="selectedPoint" class="weekly-sales-detail" role="status" aria-live="polite">
-          {{ chartWeekRange(selectedPoint) }}:
-          <strong
-            >{{ isFree ? 'Guests registered for' : 'You sold' }}
-            {{ number(selectedPoint.units_sold) }}
-            {{ bookingNoun(selectedPoint.units_sold) }}.</strong
+      <div class="weekly-sales-layout" :class="{ 'has-week-details': Boolean(detailWeek) }">
+        <article class="panel panel-pad">
+          <div
+            class="panel-top overview-card-heading rh-card-heading rh-card-heading--inset rh-card-heading--stacked"
           >
-        </p>
-        <p v-if="overview.sales_trend?.truncated" class="rh-note">
-          Showing the most recent three years. The first week may be incomplete.
-        </p>
-      </article>
+            <div>
+              <h3 id="weekly-sales-title">
+                <AuthenticatedEmoji name="ticket" />{{
+                  isFree ? 'When did your guests register?' : 'When did your guests buy tickets?'
+                }}
+              </h3>
+            </div>
+          </div>
+          <p v-if="points.length" class="weekly-sales-summary">
+            <strong>{{ number(chartTotal) }} {{ bookingNoun(chartTotal) }} {{ unitAction }}</strong>
+            in {{ points.length }} {{ points.length === 1 ? 'week' : 'weeks' }}
+          </p>
+          <p v-if="points.length" class="weekly-sales-instruction">
+            Tap any week to see its full stats.
+          </p>
+          <div v-if="points.length" class="weekly-sales-chart">
+            <div class="weekly-sales-axis" aria-hidden="true">
+              <span v-for="tick in chartTicks" :key="tick">{{ number(tick) }}</span>
+            </div>
+            <div
+              ref="chartScroll"
+              class="weekly-sales-plot-scroll"
+              role="region"
+              aria-labelledby="weekly-sales-title"
+              tabindex="0"
+            >
+              <div
+                class="weekly-sales-bars"
+                :style="{
+                  width: `${Math.max(1, points.length / 5) * 100}%`,
+                  minWidth: `${Math.max(5, points.length) * 92}px`,
+                  gridTemplateColumns: `repeat(${Math.max(5, points.length)}, minmax(0, 1fr))`,
+                }"
+              >
+                <div class="weekly-sales-guides" aria-hidden="true">
+                  <i v-for="tick in chartTicks" :key="tick" />
+                </div>
+                <svg
+                  class="weekly-sales-line"
+                  :viewBox="`0 0 ${Math.max(5, points.length) * 100} 180`"
+                  preserveAspectRatio="none"
+                  aria-hidden="true"
+                >
+                  <polyline
+                    :points="weeklyLine"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    vector-effect="non-scaling-stroke"
+                  />
+                </svg>
+                <button
+                  v-for="(point, index) in points"
+                  :key="point.date"
+                  type="button"
+                  class="weekly-sales-column"
+                  :class="{ 'is-selected': selectedWeek === point.date }"
+                  :aria-pressed="selectedWeek === point.date"
+                  :aria-label="`Week ${index + 1}, ${chartDate(point.date)} to ${chartDate(point.end_date)}: ${number(point.units_sold)} ${bookingNoun(point.units_sold)} ${unitAction}${point.date === currentWeek ? ', this week so far' : ''}`"
+                  @click="openWeek(point)"
+                >
+                  <span class="weekly-sales-track" aria-hidden="true">
+                    <span
+                      class="weekly-sales-bar"
+                      :class="{ 'is-zero': point.units_sold === 0 }"
+                      :style="{ height: `${(point.units_sold / ceiling) * 100}%` }"
+                    >
+                      <span class="weekly-sales-count">{{ number(point.units_sold) }}</span>
+                    </span>
+                  </span>
+                  <span class="weekly-sales-week">Week {{ index + 1 }}</span>
+                  <span class="weekly-sales-dates">{{ chartWeekRange(point) }}</span>
+                  <span class="weekly-sales-week-total"
+                    >{{ number(point.units_sold) }} {{ bookingNoun(point.units_sold) }}
+                    {{ unitAction }}</span
+                  >
+                  <span v-if="point.date === currentWeek" class="weekly-sales-period"
+                    >This week</span
+                  >
+                </button>
+              </div>
+            </div>
+          </div>
+          <p v-if="!points.length" class="rh-note">
+            {{
+              isFree
+                ? 'Your weekly registrations will appear here as guests register.'
+                : 'Your weekly sales will appear here as guests buy tickets.'
+            }}
+          </p>
+          <p v-else-if="chartTotal === 0" class="rh-note">
+            {{ isFree ? 'No registrations in these weeks.' : 'No tickets sold in these weeks.' }}
+          </p>
+          <table class="rh-data-table rh-sr">
+            <caption>
+              {{
+                isFree ? 'Your weekly registrations' : 'Your weekly ticket sales'
+              }}
+            </caption>
+            <thead>
+              <tr>
+                <th>Week</th>
+                <th>{{ isFree ? 'Places taken' : 'Tickets sold' }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="point in points" :key="point.date">
+                <td>{{ chartDate(point.date) }} to {{ chartDate(point.end_date) }}</td>
+                <td>{{ number(point.units_sold) }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <p v-if="points.length > 5" class="weekly-sales-scroll-hint">
+            Scroll to compare more weeks.
+          </p>
+          <p v-if="overview.sales_trend?.truncated" class="rh-note">
+            Showing the most recent three years. The first week may be incomplete.
+          </p>
+        </article>
+        <aside
+          v-if="detailWeek"
+          class="panel weekly-sales-details"
+          aria-labelledby="week-detail-title"
+          :aria-busy="weekLoading"
+        >
+          <button
+            class="week-detail-close"
+            type="button"
+            aria-label="Close week details"
+            @click="closeWeek"
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              aria-hidden="true"
+            >
+              <path d="m6 6 12 12M18 6 6 18" />
+            </svg>
+          </button>
+          <div class="week-detail-body">
+            <p id="week-detail-title" class="week-detail-range">
+              Week {{ detailNumber
+              }}<template v-if="detailPoint"> ({{ chartWeekRange(detailPoint, 'long') }})</template>
+            </p>
+            <p v-if="weekLoading" role="status">Getting this week’s sales…</p>
+            <div v-else-if="weekError" role="alert">
+              <p>{{ weekError }}</p>
+              <button
+                type="button"
+                class="rh-button rh-button-outline"
+                @click="detailPoint && openWeek(detailPoint)"
+              >
+                Try again
+              </button>
+            </div>
+            <template v-else-if="weekDetails">
+              <h4>{{ isFree ? 'Daily registrations' : 'Daily ticket sales' }}</h4>
+              <dl class="week-detail-list">
+                <div v-for="day in weekDetails.days" :key="day.date">
+                  <dt>{{ dayName(day.date) }}</dt>
+                  <dd>{{ number(day.units_sold) }} {{ bookingNoun(day.units_sold) }}</dd>
+                </div>
+              </dl>
+              <h4>Top sharing links this week</h4>
+              <dl class="week-detail-list">
+                <div v-for="(source, index) in weekDetails.sources" :key="index">
+                  <dt>{{ source.label }}</dt>
+                  <dd>{{ number(source.units_sold) }} {{ bookingNoun(source.units_sold) }}</dd>
+                </div>
+              </dl>
+              <p v-if="!weekDetails.sources.length">
+                No sales from sharing links recorded this week.
+              </p>
+              <h4>Discount codes used this week</h4>
+              <dl class="week-detail-list">
+                <div v-for="discount in weekDetails.discounts" :key="discount.code">
+                  <dt>
+                    {{ discount.code }}<small v-if="discount.partner">{{ discount.partner }}</small>
+                  </dt>
+                  <dd>
+                    {{ number(discount.orders) }} {{ discount.orders === 1 ? 'order' : 'orders' }}
+                  </dd>
+                </div>
+              </dl>
+              <p v-if="!weekDetails.discounts.length">No discount codes used this week.</p>
+              <p class="rh-note">A sale can come through a sharing link and use a discount code.</p>
+            </template>
+          </div>
+        </aside>
+      </div>
+      <WorkspaceWeeklySnapshot
+        :points="points"
+        :selected-week="salesPeriod"
+        :current-week="currentWeek"
+        :details="periodDetails"
+        :loading="periodLoading"
+        :error="periodError"
+        :is-free="isFree"
+        @select="openSalesPeriod"
+        @create-discount="navigate('promo', { screen: 'create-discount' })"
+        @create-link="navigate('share')"
+      />
       <article id="ticket-types" class="panel">
         <div
           class="tier-head overview-card-heading overview-card-heading-flush rh-card-heading rh-card-heading--stacked"
@@ -681,8 +898,96 @@ function chartWeekRange(point) {
 </template>
 
 <style scoped>
+/* Keep overview header bands compact and understated. */
+#app .event-workspace .content .rh-overview-section .section-title h2,
+#app .event-workspace .content .rh-overview-section .rh-card-heading h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-8);
+  min-height: var(--overview-heading-row-height);
+  color: var(--ds-color-action) !important;
+  font-family: var(--ds-font-heading) !important;
+  font-size: var(--ds-size-h3) !important;
+  font-weight: var(--ds-weight-medium) !important;
+  line-height: 1.3 !important;
+  letter-spacing: -0.35px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+#app .event-workspace .content .rh-overview-section {
+  --overview-card-padding: var(--ds-space-24);
+  --overview-heading-row-height: 39px;
+  --overview-stroke: color-mix(in srgb, var(--ds-color-border) 75%, transparent);
+}
+#app
+  .event-workspace
+  .content
+  .rh-overview-section
+  :is(.panel, .metric, .mini-item, .ticket-row, .tier-footer) {
+  border-color: var(--overview-stroke);
+}
+#app .event-workspace .content :is(#rh-overview-glance, #insights) {
+  padding: var(--ds-space-24) var(--overview-card-padding);
+  border: 1px solid var(--overview-stroke);
+  border-radius: var(--ds-radius-card);
+  background: var(--ds-color-surface);
+  box-sizing: border-box;
+}
+#app .event-workspace .content #rh-overview-glance .glance-heading {
+  margin: 0 0 var(--ds-space-16) !important;
+  align-items: center;
+}
+#app .event-workspace .content .rh-overview-section .panel-pad {
+  --rh-card-heading-inset: var(--overview-card-padding);
+  padding-inline: var(--overview-card-padding) !important;
+}
+#app .event-workspace .content .rh-overview-section .overview-card-heading-flush {
+  padding-inline: var(--overview-card-padding) !important;
+}
+#app .event-workspace .content #insights .section-title {
+  margin: 0 0 var(--ds-space-16) !important;
+}
+#app .event-workspace .content #insights .mini-grid {
+  margin: 0;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+#app .event-workspace .content #rh-overview-glance .metrics-surface {
+  margin: 0 !important;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+#app .event-workspace .content .rh-overview-section .rh-card-heading,
+#app .event-workspace .content .rh-overview-section .section-title {
+  padding-block: var(--ds-space-12) !important;
+  padding-inline: var(--overview-card-padding) !important;
+  background: linear-gradient(110deg, rgb(241 242 244 / 10%) 0%, rgb(232 234 238 / 10%) 100%);
+  border-bottom: 1px solid var(--overview-stroke);
+  box-sizing: border-box;
+}
+#app .event-workspace .content .rh-overview-section .rh-card-heading {
+  --rh-card-heading-after: var(--ds-space-24);
+  border-radius: var(--ds-radius-card) var(--ds-radius-card) 0 0;
+}
+#app .event-workspace .content :is(#rh-overview-glance, #insights) > .section-title {
+  margin: 0 calc(-1 * var(--overview-card-padding)) var(--ds-space-24) !important;
+  padding-inline: var(--overview-card-padding) !important;
+  border-radius: var(--ds-radius-card) var(--ds-radius-card) 0 0;
+  width: auto;
+}
+#app .event-workspace .content .rh-overview-section .weekly-sales-summary {
+  margin-top: 0;
+}
+@media (max-width: 760px) {
+  #app .event-workspace .content .rh-overview-section {
+    --overview-card-padding: var(--ds-space-16);
+  }
+}
 #app .event-workspace #ticket-types :is(.ticket-row, .tier-footer) {
-  padding-inline: var(--ds-rhythm-card-padding);
+  padding-inline: var(--overview-card-padding);
 }
 .event-workspace #insights .small-label {
   text-transform: none;
@@ -771,27 +1076,159 @@ function chartWeekRange(point) {
   font-weight: var(--ds-weight-semibold);
 }
 .weekly-sales-chart {
-  overflow-x: auto;
-  overscroll-behavior-inline: contain;
-  scrollbar-width: thin;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
   margin-top: var(--ds-space-16);
   padding: 3px;
 }
-.weekly-sales-bars {
+.weekly-sales-layout {
   display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: var(--ds-space-12);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ds-space-24);
+  align-items: start;
 }
-.weekly-sales-bars.has-many-weeks {
-  grid-auto-columns: minmax(76px, 1fr);
+#app .event-workspace .content .weekly-sales-layout > .weekly-sales-details {
+  --ds-color-text: var(--ds-color-on-action);
+  --ds-color-text-secondary: #c3c7ce;
+  --overview-stroke: rgb(255 255 255 / 16%);
+  background: var(--ds-color-action-hover);
+  color: var(--ds-color-text);
+  border-color: var(--overview-stroke);
+}
+#app .event-workspace .content .weekly-sales-layout .week-detail-body :is(p, h4) {
+  color: var(--ds-color-text);
+}
+.weekly-sales-instruction {
+  color: var(--ds-color-text-secondary);
+  font-size: var(--ds-size-small);
+  margin-top: var(--ds-space-8);
+}
+.weekly-sales-week-total {
+  margin-top: 2px;
+  color: var(--ds-color-text);
+  font-size: var(--ds-size-small);
+  line-height: 1.3;
+}
+.weekly-sales-layout > .panel {
+  min-width: 0;
+}
+.weekly-sales-layout.has-week-details {
+  grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr);
+}
+.weekly-sales-details {
+  position: relative;
+}
+.week-detail-body {
+  padding: var(--ds-space-24) var(--overview-card-padding);
+}
+.week-detail-range {
+  padding-right: var(--ds-space-24);
+  color: var(--ds-color-text-secondary);
+}
+.week-detail-list {
+  margin: 0 0 var(--ds-space-16);
+}
+.week-detail-list > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--ds-space-12);
+  padding-block: var(--ds-space-8);
+  border-bottom: 1px solid var(--overview-stroke);
+}
+.week-detail-list dd {
+  margin: 0;
+  white-space: nowrap;
+  font-weight: var(--ds-weight-semibold);
+}
+.week-detail-list dt {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.week-detail-list small {
+  display: block;
+  color: var(--ds-color-text-secondary);
+}
+.week-detail-close {
+  position: absolute;
+  top: 16px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  min-width: 32px;
+  min-height: 32px;
+  flex: none;
+  border: 0;
+  background: transparent;
+  color: var(--ds-color-text);
+  cursor: pointer;
+}
+.week-detail-close:focus-visible {
+  outline: 2px solid var(--ds-color-brand);
+  outline-offset: 2px;
+}
+@media (max-width: 980px) {
+  .weekly-sales-layout.has-week-details {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+#app .event-workspace .content #sales .duo {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--rh-auth-section-gap);
+}
+.weekly-sales-plot-scroll {
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+  min-width: 0;
+}
+.weekly-sales-axis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 240px;
+  margin-top: 40px;
+  padding-right: 8px;
+  border-right: 1px solid var(--overview-stroke);
+  color: var(--ds-color-text-secondary);
+  font-size: var(--ds-size-small);
+  text-align: right;
+}
+.weekly-sales-axis span {
+  line-height: 0;
+}
+.weekly-sales-guides,
+.weekly-sales-line {
+  position: absolute;
+  top: 40px;
+  left: 0;
+  width: 100%;
+  height: 240px;
+  pointer-events: none;
+}
+.weekly-sales-guides {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.weekly-sales-guides i {
+  border-top: 1px solid var(--overview-stroke);
+}
+.weekly-sales-line {
+  z-index: 1;
+  overflow: visible;
+  color: var(--ds-color-brand);
+}
+.weekly-sales-bars {
+  position: relative;
+  display: grid;
+  gap: 0;
 }
 .weekly-sales-column {
   display: flex;
   flex-direction: column;
   align-items: stretch;
   min-width: 0;
-  padding: 40px 4px 12px;
+  padding: 40px 4px 8px;
   border: 0;
   border-radius: var(--ds-radius-control);
   background: transparent;
@@ -805,10 +1242,13 @@ function chartWeekRange(point) {
   background: var(--ds-color-surface-subtle);
 }
 .weekly-sales-column.is-selected {
-  background: color-mix(in srgb, var(--ds-color-brand-soft) 65%, white);
+  --ds-color-text: #343b46;
+  --ds-color-text-secondary: #59616d;
+  color: var(--ds-color-text);
+  background: linear-gradient(110deg, #f1f2f4 0%, #e8eaee 100%);
 }
 .weekly-sales-column:focus-visible,
-.weekly-sales-chart:focus-visible {
+.weekly-sales-plot-scroll:focus-visible {
   outline: 2px solid var(--ds-color-brand);
   outline-offset: 1px;
 }
@@ -816,13 +1256,13 @@ function chartWeekRange(point) {
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  height: 180px;
+  height: 240px;
   border-bottom: 1px solid var(--ds-color-border);
 }
 .weekly-sales-bar {
   position: relative;
   display: block;
-  width: min(100%, 56px);
+  width: min(100%, 28px);
   border-radius: 6px 6px 0 0;
   background: color-mix(in srgb, var(--ds-color-brand) 65%, white);
   transition:
@@ -847,13 +1287,13 @@ function chartWeekRange(point) {
   line-height: 1.2;
 }
 .weekly-sales-week {
-  margin-top: var(--ds-space-12);
+  margin-top: var(--ds-space-8);
   font-size: var(--ds-size-body);
   font-weight: var(--ds-weight-semibold);
-  line-height: 1.5;
+  line-height: 1.3;
 }
 .weekly-sales-dates {
-  margin-top: 4px;
+  margin-top: 2px;
   font-size: 11px;
   color: var(--ds-color-text-secondary);
   font-weight: var(--ds-weight-regular);
@@ -868,20 +1308,6 @@ function chartWeekRange(point) {
 .weekly-sales-scroll-hint {
   color: var(--ds-color-text-secondary);
   font-size: var(--ds-size-small);
-}
-.weekly-sales-detail {
-  margin: var(--ds-space-16) 0 0;
-  padding: var(--ds-space-16);
-  border-radius: var(--ds-radius-control);
-  background: var(--ds-color-surface-subtle);
-  color: var(--ds-color-text-secondary);
-  font-size: var(--ds-size-body);
-  line-height: 1.6;
-}
-.weekly-sales-detail strong {
-  display: block;
-  color: var(--ds-color-text);
-  font-weight: var(--ds-weight-medium);
 }
 @media (prefers-reduced-motion: reduce) {
   .weekly-sales-column,

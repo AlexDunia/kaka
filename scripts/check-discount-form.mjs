@@ -61,6 +61,109 @@ try {
     null,
   )
 
+  const { default: Caption } = await server.ssrLoadModule(
+    '/src/components/event-workspace/WorkspaceDiscountCaption.vue',
+  )
+  const { default: PublishedDialog } = await server.ssrLoadModule(
+    '/src/components/EventPublishedDialog.vue',
+  )
+  const dialogHtml = await renderToString(
+    createSSRApp(PublishedDialog, {
+      variant: 'discount',
+      title: 'Rush Hour Showcase',
+      image: '/cover.jpg',
+      url: 'https://example.com/event',
+    }),
+  )
+  assert.match(dialogHtml, /discount-confirmation/)
+  assert.doesNotMatch(dialogHtml, /<figcaption/)
+  assert.match(dialogHtml, /<svg[^>]*width="16"/)
+  assert.match(dialogHtml, /Close discount code confirmation/)
+  assert.match(dialogHtml, /Copy link/)
+  assert.match(dialogHtml, /Done/)
+  assert.match(dialogHtml, /Congratulations/)
+
+  const dateCases = [
+    ['', '', '', true],
+    ['2026-12-10', '', 'from 10 December 2026', true],
+    ['', '2026-12-20', 'until 20 December 2026', false],
+    ['2026-12-10', '2026-12-20', 'from 10 to 20 December 2026', false],
+    ['2026-12-10', '2026-12-10', 'on 10 December 2026', false],
+    ['2026-11-10', '2026-12-20', 'from 10 November to 20 December 2026', false],
+    ['2026-12-10', '2027-01-20', 'from 10 December 2026 to 20 January 2027', false],
+  ]
+  const ticketCases = [
+    [['all'], 'all tickets'],
+    [['2'], 'VIP tickets'],
+    [['1', '2'], 'General Admission and VIP tickets'],
+  ]
+  for (const partner of ['', 'Sydney Talker']) {
+    for (const [start, end, dates, noEnd] of dateCases) {
+      for (const [eligible, selection] of ticketCases) {
+        for (const limit of [1, 100]) {
+          const html = await renderToString(
+            createSSRApp(Caption, {
+              discount: { code: 'LLK', partner, value: 50, start, end, eligible, limit },
+              eventName: 'Rush Hour Showcase',
+              tickets: [
+                { key: '1', label: 'General Admission' },
+                { key: '2', label: 'VIP' },
+              ],
+            }),
+          )
+          const text = html
+            .replace(/<span class="caption-paragraph"/g, ' <span class="caption-paragraph"')
+            .replace(/<!--.*?-->/g, '')
+            .replace(/<[^>]+>/g, '')
+            .replace(/\s+/g, ' ')
+            .trim()
+          const expected = `You created discount code LLK for Rush Hour Showcase${partner ? ` with ${partner}` : ''}. Guests get 50% off ${selection}${dates ? ` ${dates}` : ''}. Only ${limit} ${limit === 1 ? 'order' : 'orders'} can use this code.${noEnd ? ' There\u2019s no end date.' : ''}`
+          assert.equal(text, expected)
+          assert.match(html, /class="caption-pink caption-semibold"[^>]*>LLK/)
+          assert.match(html, /<strong[^>]*>Rush Hour Showcase/)
+          assert.match(html, /class="caption-pink caption-semibold"[^>]*>50% off/)
+          assert.match(
+            html,
+            new RegExp(`<strong[^>]*>${limit} ${limit === 1 ? 'order' : 'orders'}`),
+          )
+        }
+      }
+    }
+  }
+  const escaped = await renderToString(
+    createSSRApp(Caption, {
+      discount: { code: '<script>', partner: '<img>', value: 50, eligible: ['all'], limit: 1 },
+      eventName: '<b>Event</b>',
+      tickets: [],
+    }),
+  )
+  assert.doesNotMatch(escaped, /<script>|<img>|<b>Event/)
+  console.log('PASS: 84 caption combinations, emphasis markup, and escaped dynamic values.')
+
+  const { validateDiscount } = await server.ssrLoadModule(
+    '/src/components/event-workspace/promotionModel.js',
+  )
+  const validOffer = {
+    name: 'Friends',
+    code: 'SAVE15',
+    value: 15,
+    type: 'percent',
+    limit: 100,
+    eligible: ['all'],
+    used: 0,
+  }
+  assert.match(
+    validateDiscount({ ...validOffer, start: '2030-01-02', end: '2030-01-01' }, []),
+    /on or after/,
+  )
+  assert.match(validateDiscount({ ...validOffer, end: '2000-01-01' }, []), /today or later/)
+  assert.match(validateDiscount({ ...validOffer, start: '2030-02-30' }, []), /valid date/)
+  assert.equal(validateDiscount({ ...validOffer, start: '2030-01-02', end: '2030-01-02' }, []), '')
+  assert.equal(
+    validateDiscount({ ...validOffer, start: '2000-01-01', end: '2000-01-02' }, [], 'SAVE15'),
+    '',
+  )
+
   const api = (await server.ssrLoadModule('/src/api/axios.js')).default
   const { default: Form } = await server.ssrLoadModule(
     '/src/components/event-workspace/WorkspaceDiscountForm.vue',
@@ -73,10 +176,12 @@ try {
   const preview = createSSRApp(Form, { eventId: 30, overview: { ticket_types: [] }, codes: [] })
   preview.use(previewRouter)
   const markup = await renderToString(preview)
-  assert.match(markup, /^<dialog[^>]*aria-labelledby="rh-discount-form-title"/)
+  assert.match(markup, /<section[^>]*aria-labelledby="rh35-header-title"/)
+  assert.doesNotMatch(markup, /<dialog[^>]*rh-discount-form-page/)
+  assert.match(markup, /Create discount code/)
   assert.match(markup, /Code details/)
   assert.match(markup, /Tickets and uses/)
-  assert.match(markup, /Close discount code form/)
+  assert.doesNotMatch(markup, /rh-discount-dialog-head|rh-discount-back/)
   // Exercise the component's real setup and save handlers without a browser DOM.
   Form.render = () => null
   const renderer = createRenderer({
@@ -108,7 +213,7 @@ try {
   app.use(router)
   app.provide(ssrContextKey, {})
   app.mount({})
-  assert.equal(document.body.style.overflow, 'hidden')
+  assert.equal(document.body.style.overflow, '')
   const state = app._instance.setupState
   await nextTick()
   state.chooseTickets('17', true)
@@ -127,6 +232,51 @@ try {
     'clearing the last ticket must not silently select all',
   )
   state.chooseTickets('all', true)
+  let sounds = 0
+  globalThis.window = {
+    AudioContext: class {
+      state = 'running'
+      currentTime = 0
+      destination = {}
+      resume() {
+        return Promise.resolve()
+      }
+      close() {
+        return Promise.resolve()
+      }
+      createOscillator() {
+        return {
+          frequency: { setValueAtTime() {} },
+          connect() {},
+          disconnect() {},
+          start() {
+            sounds++
+          },
+          stop() {},
+        }
+      }
+      createGain() {
+        return {
+          gain: {
+            setValueAtTime() {},
+            linearRampToValueAtTime() {},
+            exponentialRampToValueAtTime() {},
+          },
+          connect() {},
+          disconnect() {},
+        }
+      }
+    },
+  }
+  let spinnerOpen = false
+  state.savingDialog = {
+    showModal() {
+      spinnerOpen = true
+    },
+    close() {
+      spinnerOpen = false
+    },
+  }
   let posts = 0
   let finish
   axios.defaults.adapter = async (config) => ({
@@ -153,9 +303,19 @@ try {
   await state.saveDiscount()
   while (!finish) await new Promise((resolve) => setImmediate(resolve))
   assert.equal(posts, 1, 'double submission must produce one request')
+  assert.equal(spinnerOpen, true, 'show the spinner while saving')
+  assert.equal(sounds, 0, 'never announce success before the server confirms')
   finish()
   await saving
+  assert.equal(events.length, 0, 'success waits for confirmation dismissal')
+  assert.equal(state.created.code, 'FRIENDS15')
+  assert.equal(spinnerOpen, false)
+  assert.equal(sounds, 1, 'play one confirmation sound after success')
+  await state.saveDiscount()
+  assert.equal(posts, 1, 'confirmed code must not be submitted again')
+  state.closeEditor()
   assert.equal(events.filter(([type]) => type === 'navigate').length, 1)
+  state.created = null
   assert.equal(state.saving, false)
   for (const status of [403, 422, 500]) {
     events.length = 0
@@ -171,6 +331,8 @@ try {
     assert.ok(state.error)
     assert.equal(state.offer.name, 'Friends', 'failed saves must preserve the draft')
     assert.equal(events.length, 0, 'failed saves must not announce success or navigate')
+    assert.equal(sounds, 1, 'failed saves must not play a success sound')
+    assert.equal(spinnerOpen, false, 'failure releases the saving overlay')
     assert.equal(state.saving, false, 'failed saves must allow retry')
   }
   app.unmount()

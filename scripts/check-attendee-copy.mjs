@@ -50,7 +50,13 @@ try {
     currency: 'NGN',
     lines: [{ id: 10, ticket_name: 'General admission', quantity: 2, line_total_minor: 10000 }],
   }
-  async function capture({ page = 'attendees', query = '', free = false, seed = () => {} } = {}) {
+  async function capture({
+    page = 'attendees',
+    query = '',
+    free = false,
+    context,
+    seed = () => {},
+  } = {}) {
     const router = createRouter({
       history: createMemoryHistory(),
       routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }],
@@ -59,6 +65,7 @@ try {
     let state
     const app = createSSRApp(Attendees, {
       page,
+      context,
       eventId: 31,
       overview: {
         event: { id: 31, ticket_mode: free ? 'free' : 'paid', timezone: 'Africa/Lagos' },
@@ -178,6 +185,22 @@ try {
   assert.match(receipt.html, /Pending/)
   assert.match(receipt.html, /Edit guest details/)
   assert.match(receipt.html, /Ticket number/)
+  const door = await capture({
+    page: 'purchase',
+    context: 'door',
+    query: '&order=ORDER-1&guest=2&doorGuest=2',
+    seed: (state) => {
+      state.model.purchaseDetail.value = order
+      state.model.ticketsFor = () => [guest(1), guest(2)]
+    },
+  })
+  assert.match(door.html, /Guest 2’s details/)
+  assert.match(door.html, /rh-door-guest/)
+  assert.match(door.html, /Check-in status/)
+  assert.doesNotMatch(
+    door.html,
+    /Guest 1’s details|Purchase receipt|rh28-purchase-hero|rh-booking-items|rh-v21-sticky/,
+  )
   assert.doesNotMatch(receipt.html, /loaded history|Update guest details|Inside now/)
   const history = await capture({
     page: 'checkin',

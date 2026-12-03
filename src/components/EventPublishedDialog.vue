@@ -8,7 +8,9 @@ const props = defineProps({
   url: String,
   variant: { type: String, default: 'event' },
   copyValue: String,
+  description: String,
 })
+const discount = computed(() => props.variant === 'discount')
 const socialLinks = computed(() => props.variant === 'social-links')
 const emit = defineEmits(['close', 'promote', 'view'])
 const dialog = ref(null)
@@ -52,7 +54,7 @@ onMounted(() => {
   <dialog
     ref="dialog"
     class="event-published"
-    :class="{ 'sharing-confirmation': socialLinks }"
+    :class="{ 'sharing-confirmation': socialLinks, 'discount-confirmation': discount }"
     aria-labelledby="event-published-title"
     aria-describedby="event-published-description"
     @close="emit('close')"
@@ -61,10 +63,29 @@ onMounted(() => {
       autofocus
       type="button"
       class="publish-dismiss"
-      :aria-label="socialLinks ? 'Close sharing links confirmation' : 'Close and go to dashboard'"
+      :aria-label="
+        discount
+          ? 'Close discount code confirmation'
+          : socialLinks
+            ? 'Close sharing links confirmation'
+            : 'Close and go to dashboard'
+      "
       @click="dialog.close()"
     >
-      <img :src="pngIconUrl('close')" alt="" />
+      <svg
+        v-if="discount"
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.8"
+        stroke-linecap="round"
+        aria-hidden="true"
+      >
+        <path d="m6 6 12 12M18 6 6 18" />
+      </svg>
+      <img v-else :src="pngIconUrl('close')" alt="" />
     </button>
     <div v-if="!socialLinks" class="publish-art">
       <figure :class="{ 'is-ready': !imageLoading }" :aria-busy="imageLoading">
@@ -76,30 +97,38 @@ onMounted(() => {
             class="publish-cover"
             :class="{ 'is-loaded': !imageLoading }"
             :src="image"
-            :alt="title"
+            :alt="discount ? '' : title"
             @load="finishImage"
             @error="finishImage"
           />
           <p v-if="imageFailed || !image" class="publish-cover-fallback">
-            Your event is ready to share.
+            {{ discount ? 'Your discount code is ready.' : 'Your event is ready to share.' }}
           </p>
         </div>
-        <figcaption>{{ title }}</figcaption>
+        <figcaption v-if="!discount">{{ title }}</figcaption>
       </figure>
     </div>
     <div class="publish-content">
+      <span v-if="discount" class="discount-congratulations" role="img" aria-label="Congratulations"
+        >🎉</span
+      >
       <img
+        v-else
         class="publish-celebration"
         :class="{ 'is-ready': socialLinks || !imageLoading }"
         :src="pngIconUrl(socialLinks ? 'link' : 'sparkles')"
         alt=""
       />
       <h1 id="event-published-title">
-        <template v-if="socialLinks">Your sharing links are ready</template>
+        <template v-if="discount">Your discount code is ready</template>
+        <template v-else-if="socialLinks">Your sharing links are ready</template>
         <template v-else>Your event <em>is live.</em></template>
       </h1>
       <p id="event-published-description">
-        <template v-if="socialLinks">
+        <template v-if="discount"
+          ><slot name="description">{{ description }}</slot></template
+        >
+        <template v-else-if="socialLinks">
           Share your event on the apps you chose. Your links are saved here whenever you need them.
         </template>
         <template v-else>
@@ -108,15 +137,19 @@ onMounted(() => {
         </template>
       </p>
       <div class="publish-actions">
+        <button v-if="discount" type="button" @click="copyLink">Copy link</button>
         <button type="button" class="publish-primary" @click="emit('promote')">
-          {{ socialLinks ? 'View sharing links' : 'Create social links' }}
+          {{ discount ? 'Done' : socialLinks ? 'View sharing links' : 'Create social links' }}
         </button>
-        <button type="button" @click="emit('view')">
+        <button v-if="!discount" type="button" @click="emit('view')">
           {{ socialLinks ? 'Download links' : 'View event' }}
         </button>
       </div>
       <p v-if="copyFeedback" role="status">{{ copyFeedback }}</p>
-      <div class="publish-link">
+      <div v-if="discount && copyFeedback" class="publish-link">
+        <a :href="url">{{ url }}</a>
+      </div>
+      <div v-if="!discount" class="publish-link">
         <a v-if="!socialLinks" :href="url">{{ url }}</a>
         <button type="button" @click="copyLink">
           {{ socialLinks ? 'Copy all links' : 'Copy link' }}
@@ -491,6 +524,66 @@ p {
   .sharing-confirmation .publish-content {
     padding: var(--ds-space-40) var(--ds-rhythm-card-padding-mobile)
       var(--ds-rhythm-card-padding-mobile);
+  }
+}
+/* The discount confirmation keeps the shared dialog motion, without the cover bounce. */
+.event-published.discount-confirmation {
+  width: min(660px, calc(100% - 32px));
+  --ds-motion-popup-offset: 6px;
+  --ds-motion-popup-scale: 0.99;
+  --ds-motion-popup-ease-enter: cubic-bezier(0.2, 0, 0, 1);
+}
+.discount-confirmation .publish-art {
+  padding: 20px 52px;
+}
+.discount-confirmation .publish-art figure {
+  width: min(100%, 248px);
+  margin: 0 auto;
+  box-shadow: none;
+}
+.discount-confirmation .publish-art figure.is-ready,
+.discount-confirmation .publish-celebration.is-ready {
+  animation: none;
+}
+.discount-confirmation .publish-content {
+  padding: 16px 32px 24px;
+}
+.discount-confirmation .publish-celebration {
+  width: 24px;
+  height: 24px;
+}
+.discount-congratulations {
+  display: inline-block;
+  font-size: 28px;
+  line-height: 1.3;
+}
+.discount-confirmation h1 {
+  font-size: var(--ds-size-h1);
+  line-height: 1.3;
+}
+.discount-confirmation .publish-actions {
+  margin-bottom: 0;
+}
+.discount-confirmation .publish-dismiss {
+  width: 32px;
+  min-height: 32px;
+  padding: 8px;
+  top: 10px;
+  right: 10px;
+}
+.discount-confirmation button:hover {
+  transform: none;
+  box-shadow: none;
+}
+@media (max-width: 600px) {
+  .discount-confirmation .publish-art {
+    padding: 16px 44px;
+  }
+  .discount-confirmation .publish-art figure {
+    width: min(100%, 220px);
+  }
+  .discount-confirmation .publish-content {
+    padding: 16px 20px 24px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

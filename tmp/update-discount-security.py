@@ -1,0 +1,9 @@
+from pathlib import Path
+p=Path('C:/Users/HP/kakabackend/app/Http/Controllers/Api/EventDiscountController.php')
+s=p.read_text()
+s=s.replace("        $request->merge(['code' => strtoupper(trim((string) $request->input('code')))]);", "        if (is_string($request->input('code'))) {\n            $request->merge(['code' => strtoupper(trim($request->input('code')))]);\n        }")
+s=s.replace("'code' => ['required', 'regex:", "'code' => ['bail', 'required', 'string', 'max:20', 'regex:")
+s=s.replace("'starts_at' => ['nullable', 'date', 'regex:/T.*(?:Z|[+-][0-9]{2}:[0-9]{2})$/'], 'ends_at' => ['nullable', 'date', 'regex:/T.*(?:Z|[+-][0-9]{2}:[0-9]{2})$/', ...($request->filled('starts_at') ? ['after:starts_at'] : [])],", "'starts_at' => ['nullable', 'date_format:Y-m-d\\\\TH:i:sP'],\n            'ends_at' => ['nullable', 'date_format:Y-m-d\\\\TH:i:sP', ...($request->filled('starts_at') ? ['after_or_equal:starts_at'] : []), ...(! $discount ? ['after_or_equal:'.now('UTC')->startOfDay()->toIso8601String()] : [])],")
+s=s.replace("if (! $discount && EventDiscount::where('event_id', $event->id)->where('code', $v['code'])->exists())", "if (EventDiscount::where('event_id', $event->id)->where('code', $v['code'])->when($discount, fn ($query) => $query->whereKeyNot($discount))->exists())")
+s=s.replace("            if ($discount && app(DiscountService::class)->committed($offer->id) > $v['usage_limit']) {", "            $committed = $discount ? app(DiscountService::class)->committed($offer->id) : 0;\n            if ($committed > 0 && ($offer->code !== $v['code'] || $offer->type !== $v['type'] || (int) $offer->value !== (int) $v['value'])) {\n                throw ValidationException::withMessages(['code' => ['This code has redeemed or reserved orders. Keep its code and discount unchanged.']]);\n            }\n            if ($committed > $v['usage_limit']) {")
+p.write_text(s)

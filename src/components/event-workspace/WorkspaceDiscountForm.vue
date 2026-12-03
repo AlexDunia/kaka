@@ -1,7 +1,10 @@
 <script setup>
 import { fieldIconStyle, pngIconUrl } from '@/constants/pngIcons'
-import { computed, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import EventPublishedDialog from '@/components/EventPublishedDialog.vue'
+import WorkspaceDiscountCaption from './WorkspaceDiscountCaption.vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useSlug } from '@/composables/useSlug'
 import { freshDiscount, validateDiscount } from './promotionModel'
 import { discountToApi } from './discountFormat'
 import { saveEventDiscount, operationsError } from '@/services/eventOperationsService'
@@ -15,23 +18,67 @@ const props = defineProps({
 })
 const emit = defineEmits(['navigate', 'notify'])
 const route = useRoute()
-const dialog = ref(null)
-let previousFocus
-let previousOverflow
-onMounted(() => {
-  previousFocus = document.activeElement
-  previousOverflow = document.body.style.overflow
-  document.body.style.overflow = 'hidden'
-  dialog.value?.showModal()
-})
-onBeforeUnmount(() => {
-  document.body.style.overflow = previousOverflow
-  previousFocus?.focus?.()
-})
+const router = useRouter()
+const { generateSlug } = useSlug()
+const eventUrl = computed(
+  () =>
+    new URL(
+      router.resolve({
+        name: 'event-details',
+        params: { id: props.eventId, slug: generateSlug(props.overview.event?.title || 'event') },
+      }).href,
+      window.location.origin,
+    ).href,
+)
+const created = ref(null)
 const editing = computed(() => route.query.screen === 'edit-discount')
 const offer = reactive(freshDiscount())
 const saving = ref(false)
 const error = ref('')
+const savingDialog = ref(null)
+let soundContext
+function prepareSound() {
+  try {
+    const AudioContext = window.AudioContext || window.webkitAudioContext
+    if (AudioContext && !soundContext) soundContext = new AudioContext()
+    soundContext?.resume()?.catch(() => {})
+  } catch {
+    /* Audio support must never block saving. */
+  }
+}
+function playConfirmation() {
+  if (!soundContext || soundContext.state !== 'running') return
+  try {
+    const tone = soundContext.createOscillator()
+    const volume = soundContext.createGain()
+    const now = soundContext.currentTime
+    tone.type = 'sine'
+    tone.frequency.setValueAtTime(880, now)
+    volume.gain.setValueAtTime(0, now)
+    volume.gain.linearRampToValueAtTime(0.06, now + 0.01)
+    volume.gain.exponentialRampToValueAtTime(0.001, now + 0.24)
+    tone.connect(volume)
+    volume.connect(soundContext.destination)
+    tone.start(now)
+    tone.stop(now + 0.25)
+    tone.onended = () => {
+      tone.disconnect()
+      volume.disconnect()
+    }
+  } catch {
+    /* Confirmation stays available when sound is unavailable. */
+  }
+}
+watch(saving, async (pending) => {
+  if (pending) {
+    await nextTick()
+    if (saving.value) savingDialog.value?.showModal()
+  } else savingDialog.value?.close()
+})
+onBeforeUnmount(() => {
+  savingDialog.value?.close()
+  soundContext?.close()?.catch(() => {})
+})
 const tickets = computed(() =>
   (props.overview.ticket_types || [])
     .filter((ticket) => !ticket.is_registration)
@@ -74,18 +121,25 @@ function chooseTickets(key, checked) {
         : offer.eligible.filter((value) => value !== key)
 }
 async function saveDiscount() {
-  if (saving.value || props.loading || props.loadError || missing.value) return
+  if (created.value || saving.value || props.loading || props.loadError || missing.value) return
   if (!editing.value) offer.type = 'percent'
   offer.code = offer.code.trim().toUpperCase()
   error.value = validateDiscount(offer, props.codes, editing.value ? offer.code : null)
   if (!error.value && offer.type === 'percent' && !Number.isInteger(Number(offer.value)))
     error.value = 'Enter a whole-number percentage.'
   if (error.value) return
+  if (!editing.value) prepareSound()
   saving.value = true
   try {
     await saveEventDiscount(props.eventId, discountToApi(offer), editing.value ? offer.id : null)
-    emit('notify', editing.value ? 'Discount code updated.' : 'Discount code created.')
-    closeEditor()
+    if (editing.value) {
+      emit('notify', 'Discount code updated.')
+      closeEditor()
+    } else {
+      savingDialog.value?.close()
+      playConfirmation()
+      created.value = { ...offer }
+    }
   } catch (failure) {
     error.value = operationsError(
       failure,
@@ -97,33 +151,11 @@ async function saveDiscount() {
 }
 </script>
 <template>
-  <dialog
-    ref="dialog"
+  <section
     class="rh-screen rh-d13 rh-discount-form-page"
     data-route="discount-create"
-    aria-labelledby="rh-discount-form-title"
-    aria-describedby="rh-discount-form-description"
-    @cancel.prevent="!saving && closeEditor()"
+    aria-labelledby="rh35-header-title"
   >
-    <header class="rh-discount-dialog-head">
-      <div>
-        <h2 id="rh-discount-form-title">
-          {{ editing ? 'Edit your discount code' : 'Let’s create your discount code.' }}
-        </h2>
-        <p id="rh-discount-form-description">
-          Give your guests a little saving. Choose the code, offer and tickets below.
-        </p>
-      </div>
-      <button
-        class="rh-button rh-button-outline"
-        type="button"
-        :disabled="saving"
-        aria-label="Close discount code form"
-        @click="closeEditor"
-      >
-        ×
-      </button>
-    </header>
     <p v-if="loadError" role="alert" class="rh-note">
       {{ loadError }} Return to discount codes and try again.
     </p>
@@ -133,7 +165,7 @@ async function saveDiscount() {
     </p>
     <div v-if="!missing" class="rh-d13-editor">
       <form id="rh-d13-form" :aria-busy="saving" @submit.prevent="saveDiscount">
-        <fieldset :disabled="saving" class="rh-discount-fields">
+        <fieldset :disabled="saving || Boolean(created)" class="rh-discount-fields">
           <div class="rh-d13-form-grid">
             <div class="rh-d13-form-main">
               <div class="rh-d13-form-section">
@@ -253,6 +285,7 @@ async function saveDiscount() {
                       :style="fieldIconStyle('calendar')"
                       class="rh-field-icon"
                       id="rh-d13-start"
+                      :max="offer.end || undefined"
                       v-model="offer.start"
                       name="start"
                       type="date"
@@ -264,6 +297,11 @@ async function saveDiscount() {
                       :style="fieldIconStyle('calendar')"
                       class="rh-field-icon"
                       id="rh-d13-end"
+                      :min="
+                        editing
+                          ? offer.start || undefined
+                          : [offer.start, new Date().toISOString().slice(0, 10)].sort().at(-1)
+                      "
                       v-model="offer.end"
                       name="end"
                       type="date"
@@ -305,48 +343,76 @@ async function saveDiscount() {
         </fieldset>
       </form>
     </div>
+  </section>
+  <dialog
+    ref="savingDialog"
+    class="discount-saving"
+    aria-labelledby="discount-saving-label"
+    @cancel.prevent
+  >
+    <span class="discount-saving-spinner" aria-hidden="true"></span>
+    <p id="discount-saving-label" role="status">Saving your discount code…</p>
   </dialog>
+  <EventPublishedDialog
+    v-if="created"
+    variant="discount"
+    :title="overview.event?.title"
+    :image="overview.event?.cover_image"
+    :url="eventUrl"
+    @close="closeEditor"
+    @promote="closeEditor"
+  >
+    <template #description>
+      <WorkspaceDiscountCaption
+        :discount="created"
+        :event-name="overview.event?.title"
+        :tickets="tickets"
+      />
+    </template>
+  </EventPublishedDialog>
 </template>
 <style scoped>
+.discount-saving {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 24px;
+  border: 0;
+  background: transparent;
+  color: var(--ds-color-text);
+  text-align: center;
+}
+.discount-saving::backdrop {
+  background: rgb(255 255 255 / 65%);
+  backdrop-filter: blur(5px);
+}
+.discount-saving-spinner {
+  display: block;
+  width: 32px;
+  height: 32px;
+  margin: 0 auto 12px;
+  border: 3px solid var(--ds-color-brand-soft);
+  border-top-color: var(--ds-color-brand);
+  border-radius: 50%;
+  animation: discount-saving-spin 700ms linear infinite;
+}
+@keyframes discount-saving-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .discount-saving-spinner {
+    animation: none;
+  }
+}
 .rh-discount-form-page {
   --rh-auth-section-gap: 24px;
   --rh-auth-card-gap: 32px;
-  width: min(720px, calc(100vw - 32px)) !important;
-  max-width: 720px;
-  max-height: calc(100dvh - 48px);
-  margin: auto !important;
-  padding: 0 32px !important;
-  border: 1px solid var(--ds-color-border);
-  border-radius: var(--ds-radius-card);
-  background: var(--ds-color-surface);
+  width: 100%;
+  margin: 0 !important;
   color: var(--ds-color-text);
-  overflow-y: auto;
   box-sizing: border-box;
-}
-.rh-discount-form-page:not([open]) {
-  display: none !important;
-}
-.rh-discount-form-page::backdrop {
-  background: rgb(18 14 25 / 55%);
-}
-.rh-discount-dialog-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 24px;
-  padding: 32px 0 24px;
-  border-bottom: 1px solid var(--ds-color-border);
-}
-.rh-discount-dialog-head h2 {
-  margin: 0 0 12px;
-  font-size: var(--ds-size-h2);
-}
-.rh-discount-dialog-head p {
-  margin: 0;
-  color: var(--ds-color-text-secondary);
-}
-.rh-discount-dialog-head button {
-  flex: none;
-  margin-left: auto;
 }
 .rh-discount-section-title {
   margin: 0;

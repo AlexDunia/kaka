@@ -10,7 +10,6 @@ import WorkspaceEventLifecycle from './WorkspaceEventLifecycle.vue'
 
 import WorkspacePromote from './WorkspacePromote.vue'
 import WorkspacePromotionSkeleton from './WorkspacePromotionSkeleton.vue'
-import { useMinimumLoading } from '@/composables/useMinimumLoading'
 import WorkspaceDiscountCodes from './WorkspaceDiscountCodes.vue'
 import WorkspaceDiscountForm from './WorkspaceDiscountForm.vue'
 import WorkspacePromotionTabs from './WorkspacePromotionTabs.vue'
@@ -78,7 +77,7 @@ const drafts = ref([])
 const codes = ref([])
 const discountsError = ref('')
 const discountsLoading = ref(false)
-const discountsSkeleton = useMinimumLoading(discountsLoading)
+const discountsSkeleton = discountsLoading
 const discountsPage = ref(1)
 const discountsLastPage = ref(1)
 let discountsRequest = 0
@@ -445,7 +444,7 @@ function handleSubmit(e) {
         <button type="button" @click="loadDiscounts(discountsPage)">Try again</button>
       </p>
       <WorkspaceDiscountCodes
-        v-if="['discounts', 'discount-detail', 'discount-form'].includes(page)"
+        v-if="['discounts', 'discount-detail'].includes(page)"
         :overview="overview"
         :event-id="eventId"
         :codes="codes"

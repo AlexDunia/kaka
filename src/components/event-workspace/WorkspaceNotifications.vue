@@ -128,8 +128,8 @@ const updates = computed(() => {
     ? discounts.map((discount) => ({
         id: `discount-sales:${discount.id}:${discount.purchases}:${discount.revenue_minor}`,
         icon: 'ticket',
-        title: `Your event, ${title}`,
-        text: `Has made ${formatMoneyMinor(discount.revenue_minor, props.overview.revenue?.currency || 'NGN')} from ${discount.purchases} completed ${discount.purchases === 1 ? 'purchase' : 'purchases'} with ${discount.partner ? `${discount.partner}’s discount code` : `discount code ${discount.code}`}.`,
+        title: `Your event, ${title}, has made ${formatMoneyMinor(discount.revenue_minor, props.overview.revenue?.currency || 'NGN')} with ${discount.partner ? `${discount.partner}’s discount code` : `discount code ${discount.code}`}.`,
+        text: `From ${discount.purchases} completed ${discount.purchases === 1 ? 'purchase' : 'purchases'}, after recorded refunds.`,
       }))
     : []
   return [...(props.overview?.notifications || []), ...summaries]

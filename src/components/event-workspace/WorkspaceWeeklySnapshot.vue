@@ -1,0 +1,424 @@
+<script setup>
+import { computed } from 'vue'
+import SkeletonBlock from '@/components/SkeletonBlock.vue'
+import SkeletonTableRows from '@/components/SkeletonTableRows.vue'
+import { formatNumber as number } from '@/utils/dashboardFormat'
+
+const props = defineProps({
+  points: { type: Array, required: true },
+  selectedWeek: { type: String, default: 'all' },
+  currentWeek: String,
+  details: Object,
+  loading: Boolean,
+  error: String,
+  isFree: Boolean,
+})
+const emit = defineEmits(['select', 'create-discount', 'create-link'])
+const selectedIndex = computed(() =>
+  props.points.findIndex((point) => point.date === props.selectedWeek),
+)
+const title = computed(() => {
+  const subject = props.isFree ? 'Your registrations' : 'Your ticket sales'
+  if (props.selectedWeek === 'all') return subject
+  return props.selectedWeek === props.currentWeek
+    ? `${subject} this week`
+    : `${subject} in week ${selectedIndex.value + 1}`
+})
+const total = computed(
+  () =>
+    props.details?.units_sold ??
+    props.details?.days?.reduce((sum, day) => sum + day.units_sold, 0) ??
+    0,
+)
+const sources = computed(() =>
+  [...(props.details?.sources || [])].sort(
+    (a, b) => b.units_sold - a.units_sold || a.label.localeCompare(b.label),
+  ),
+)
+const discounts = computed(() =>
+  [...(props.details?.discounts || [])].sort(
+    (a, b) => b.orders - a.orders || a.code.localeCompare(b.code),
+  ),
+)
+const maxDiscountOrders = computed(() =>
+  Math.max(0, ...discounts.value.map((discount) => discount.orders)),
+)
+const discountWidth = (count) =>
+  `${maxDiscountOrders.value > 0 ? Math.max(0, Math.min(100, (count / maxDiscountOrders.value) * 100)) : 0}%`
+const sourceWidth = (count) =>
+  `${total.value > 0 ? Math.max(0, Math.min(100, (count / total.value) * 100)) : 0}%`
+const periodLabel = computed(() => {
+  const range = props.details?.period
+  if (!range?.from || !range?.until) return ''
+  const from = new Date(`${range.from}T12:00:00Z`)
+  const until = new Date(`${range.until}T12:00:00Z`)
+  if (!Number.isFinite(from.getTime()) || !Number.isFinite(until.getTime())) return ''
+  const format = (date, year) =>
+    new Intl.DateTimeFormat('en-GB', {
+      day: 'numeric',
+      month: 'long',
+      ...(year ? { year: 'numeric' } : {}),
+      timeZone: 'UTC',
+    }).format(date)
+  if (range.from === range.until) return format(until, true)
+  return `${format(from, from.getUTCFullYear() !== until.getUTCFullYear())} - ${format(until, true)}`
+})
+</script>
+
+<template>
+  <article
+    class="panel panel-pad weekly-snapshot"
+    aria-labelledby="weekly-snapshot-title"
+    :aria-busy="loading"
+  >
+    <header class="rh-card-heading rh-card-heading--inset snapshot-heading">
+      <h3 id="weekly-snapshot-title">{{ title }}</h3>
+      <div class="snapshot-filter">
+        <label class="snapshot-sr" for="snapshot-period">Sales period</label>
+        <select
+          id="snapshot-period"
+          class="snapshot-period"
+          :value="selectedWeek"
+          @change="emit('select', $event.target.value)"
+        >
+          <option value="all">All time</option>
+          <option v-for="(point, index) in points" :key="point.date" :value="point.date">
+            Week {{ index + 1 }}{{ point.date === currentWeek ? ' (This week)' : '' }}
+          </option>
+        </select>
+      </div>
+    </header>
+    <div v-if="error" role="alert" class="snapshot-error">
+      <p>{{ error }}</p>
+      <button
+        type="button"
+        class="rh-button rh-button-outline"
+        @click="emit('select', selectedWeek)"
+      >
+        Try again
+      </button>
+    </div>
+    <div v-else class="snapshot-cards">
+      <div class="snapshot-summary">
+        <section
+          class="panel snapshot-card snapshot-metric"
+          :aria-label="isFree ? 'Places registered' : 'Tickets sold'"
+        >
+          <SkeletonBlock v-if="loading" shape="value" />
+          <strong v-else class="snapshot-number">{{ number(total) }}</strong>
+          <p>
+            {{
+              isFree
+                ? total === 1
+                  ? 'place registered'
+                  : 'places registered'
+                : total === 1
+                  ? 'ticket sold'
+                  : 'tickets sold'
+            }}
+          </p>
+        </section>
+        <div class="snapshot-period-label">
+          <SkeletonBlock v-if="loading" shape="label" />
+          <p v-else-if="periodLabel">{{ periodLabel }}</p>
+        </div>
+      </div>
+      <section class="panel snapshot-card" aria-labelledby="snapshot-discounts-title">
+        <header class="rh-card-heading rh-card-heading--stacked snapshot-card-heading">
+          <h4 id="snapshot-discounts-title">Discount codes</h4>
+        </header>
+        <div class="snapshot-card-body">
+          <p v-if="!loading && discounts.length && !maxDiscountOrders" class="snapshot-empty-usage">
+            No discount codes used for this period.
+          </p>
+          <table
+            v-if="loading || discounts.length"
+            class="snapshot-table"
+            aria-labelledby="snapshot-discounts-title"
+          >
+            <SkeletonTableRows v-if="loading" :columns="3" :rows="3" />
+            <tbody v-else>
+              <tr v-for="discount in discounts" :key="discount.code">
+                <th scope="row" class="snapshot-row-label">
+                  {{ discount.partner || discount.code
+                  }}<small v-if="discount.partner">{{ discount.code }}</small>
+                </th>
+                <td class="snapshot-meter">
+                  <span class="snapshot-track" aria-hidden="true"
+                    ><span :style="{ width: discountWidth(discount.orders) }"></span
+                  ></span>
+                </td>
+                <td class="snapshot-count">
+                  {{ number(discount.orders) }} {{ discount.orders === 1 ? 'order' : 'orders' }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <div v-else>
+            <p>You do not have any discount codes.</p>
+            <button
+              type="button"
+              class="rh-button rh-button-outline snapshot-create"
+              @click="emit('create-discount')"
+            >
+              Create discount code
+            </button>
+          </div>
+        </div>
+      </section>
+      <section class="panel snapshot-card" aria-labelledby="snapshot-sources-title">
+        <header class="rh-card-heading rh-card-heading--stacked snapshot-card-heading">
+          <h4 id="snapshot-sources-title">
+            {{ isFree ? 'Where registrations came from' : 'Where buyers came from' }}
+          </h4>
+        </header>
+        <div class="snapshot-card-body">
+          <table
+            v-if="loading || sources.length"
+            class="snapshot-table"
+            aria-labelledby="snapshot-sources-title"
+          >
+            <SkeletonTableRows v-if="loading" :columns="3" :rows="3" />
+            <tbody v-else>
+              <tr v-for="(source, index) in sources" :key="index">
+                <th scope="row" class="snapshot-row-label">{{ source.label }}</th>
+                <td class="snapshot-meter">
+                  <span class="snapshot-track" aria-hidden="true"
+                    ><span :style="{ width: sourceWidth(source.units_sold) }"></span
+                  ></span>
+                </td>
+                <td class="snapshot-count">
+                  {{ number(source.units_sold) }}
+                  {{
+                    isFree
+                      ? source.units_sold === 1
+                        ? 'place'
+                        : 'places'
+                      : source.units_sold === 1
+                        ? 'ticket'
+                        : 'tickets'
+                  }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <div v-else>
+            <p>
+              {{
+                isFree
+                  ? 'No registrations recorded for this period.'
+                  : 'No ticket sales recorded for this period.'
+              }}
+            </p>
+            <p>Create a sharing link to see which links bring people to your event.</p>
+            <button
+              type="button"
+              class="rh-button rh-button-outline snapshot-create"
+              @click="emit('create-link')"
+            >
+              Create sharing link
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+    <p class="snapshot-sr" role="status">
+      {{
+        loading
+          ? 'Getting your sales stats...'
+          : error
+            ? ''
+            : `${title}. ${periodLabel}. ${number(total)} ${isFree ? 'places registered' : 'tickets sold'}.`
+      }}
+    </p>
+    <p v-if="!loading && !error" class="snapshot-note">
+      Sharing links show {{ isFree ? 'places' : 'tickets' }}. Discount codes show orders. An order
+      can include several {{ isFree ? 'places' : 'tickets' }} and appear in both cards.
+    </p>
+  </article>
+</template>
+
+<style scoped>
+.snapshot-heading {
+  gap: var(--ds-space-16);
+}
+.snapshot-filter {
+  flex: 0 0 auto;
+  max-width: 50%;
+}
+.snapshot-period {
+  max-width: 100%;
+  min-height: 40px;
+  padding: var(--ds-space-8) var(--ds-space-12);
+  border: 1px solid var(--ds-color-border-control);
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-color-surface);
+  color: var(--ds-color-text);
+  font: inherit;
+  font-size: var(--ds-size-small);
+  cursor: pointer;
+}
+.snapshot-period:focus-visible {
+  outline: 2px solid var(--ds-color-brand);
+  outline-offset: 2px;
+}
+.snapshot-period-label {
+  min-height: 20px;
+  margin-top: var(--ds-space-12);
+  color: var(--ds-color-text-secondary);
+  font-size: var(--ds-size-small);
+}
+.snapshot-period-label p {
+  margin: 0;
+}
+.snapshot-summary {
+  min-width: 0;
+}
+.snapshot-cards {
+  display: grid;
+  grid-template-columns: minmax(130px, 0.53fr) minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: var(--rh-auth-card-gap, var(--ds-rhythm-card-gap));
+  align-items: start;
+}
+.snapshot-card {
+  min-width: 0;
+  padding: 0;
+  border: 1px solid var(--overview-stroke, var(--ds-color-border));
+  border-radius: var(--ds-radius-card);
+  background: var(--ds-color-surface);
+  box-shadow: var(--ds-shadow-card);
+}
+.snapshot-card-heading {
+  padding-inline: var(--overview-card-padding, var(--ds-rhythm-card-padding));
+  border-radius: var(--ds-radius-card) var(--ds-radius-card) 0 0;
+}
+.snapshot-card-body {
+  padding: var(--overview-card-padding, var(--ds-rhythm-card-padding));
+}
+.weekly-snapshot .snapshot-metric {
+  --color-text: #ffffff;
+  --color-surface: #111111;
+  background: #111111;
+  color: #ffffff;
+  min-height: 140px;
+  padding: var(--overview-card-padding, var(--ds-rhythm-card-padding));
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--ds-space-8);
+}
+.snapshot-metric .snapshot-number {
+  font-size: clamp(48px, 4vw, 56px);
+  font-weight: var(--ds-weight-semibold);
+  line-height: 1.1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.snapshot-metric p {
+  color: #ffffff !important;
+  margin: 0;
+}
+.snapshot-table {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  table-layout: fixed;
+  margin: 0;
+  border-collapse: collapse;
+  font-size: var(--ds-size-small);
+}
+.snapshot-card .snapshot-row-label {
+  width: 44%;
+  color: var(--ds-color-text);
+  font: inherit;
+  font-weight: var(--ds-weight-medium);
+  text-transform: none;
+  letter-spacing: normal;
+  white-space: normal;
+}
+.snapshot-count {
+  width: 32%;
+  font-weight: var(--ds-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+}
+.snapshot-card :is(th, td) {
+  padding: var(--ds-space-12) 0;
+  box-sizing: border-box;
+  text-align: left;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--overview-stroke, var(--ds-color-border));
+  overflow-wrap: anywhere;
+}
+.snapshot-card :is(th, td):last-child {
+  padding-left: var(--ds-space-12);
+  text-align: right;
+}
+.snapshot-card tbody tr:last-child :is(th, td) {
+  border-bottom: 0;
+}
+.snapshot-card small {
+  display: block;
+  color: var(--ds-color-text-secondary);
+}
+.snapshot-card td.snapshot-meter {
+  width: 24%;
+  padding-inline: var(--ds-space-8);
+}
+.snapshot-track {
+  display: block;
+  height: 6px;
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-color-surface-subtle);
+  overflow: hidden;
+}
+.snapshot-track > span {
+  display: block;
+  height: 100%;
+  background: var(--ds-color-brand-accent);
+  border-radius: inherit;
+}
+.snapshot-create {
+  margin-top: var(--ds-space-16);
+}
+.snapshot-note {
+  margin-top: var(--ds-space-16);
+  color: var(--ds-color-text-secondary);
+  font-size: var(--ds-size-small);
+}
+.snapshot-error {
+  display: grid;
+  gap: var(--ds-space-16);
+  justify-items: start;
+}
+.snapshot-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (max-width: 1000px) {
+  .snapshot-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .snapshot-summary {
+    grid-column: 1 / -1;
+    max-width: 180px;
+  }
+}
+@media (max-width: 600px) {
+  .snapshot-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .snapshot-summary {
+    grid-column: auto;
+  }
+  .snapshot-period {
+    min-height: 44px;
+  }
+}
+</style>

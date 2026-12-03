@@ -49,6 +49,25 @@ try {
           { id: 8, name: 'Side entrance', active: true, contacts: [], aliases: [] },
         ]
         state.active = true
+        state.model.context.value = {
+          role: 'owner',
+          summary: {
+            has_entries: hasMovement,
+            latest_entry: hasMovement
+              ? {
+                  attendee_name: hasName ? 'Sample guest' : null,
+                  count: 1,
+                  occurred_at: '2026-11-30T16:10:27Z',
+                }
+              : null,
+            totals: {
+              guests: 41,
+              checked_in: hasMovement ? 1 : 0,
+              inside_now: hasMovement ? 1 : 0,
+              not_arrived: hasMovement ? 40 : 41,
+            },
+          },
+        }
         state.model.guests.value = hasName
           ? [
               {
@@ -83,9 +102,10 @@ try {
   }
   const main = await capture()
   assert.match(main.html, /Scan a guest ticket/)
-  assert.match(main.html, /Latest check-in/)
+  assert.match(main.html, /Sample guest checked in at 5:10 p.m./)
   assert.match(main.html, /Sample guest/)
-  assert.match(main.html, /30 Nov 2026, 5:10 PM/)
+  assert.match(main.html, /30 Nov 2026/)
+  assert.match(main.html, /<strong>41<\/strong>/)
   assert.doesNotMatch(
     main.html,
     /This is your door check-in|Allow re-entry after an exit|No arrivals yet/,
@@ -121,7 +141,11 @@ try {
   assert.match(unknownName.html, /A guest checked in/)
   assert.doesNotMatch(unknownName.html, /No check-ins on this history page/)
   const noArrivals = await capture('', false, false)
-  assert.match(noArrivals.html, /No check-ins on this history page/)
+  assert.match(noArrivals.html, /No one has checked in yet/)
+  assert.doesNotMatch(
+    noArrivals.html,
+    /aria-label="Check-in totals"|id="rh-dc-activity-title"|rh-dc-movements/,
+  )
   const entrances = await capture('&tab=entrances')
   assert.match(entrances.html, /Your entrances/)
   assert.match(entrances.html, /Add entrance/)

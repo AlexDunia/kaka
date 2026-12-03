@@ -9,7 +9,6 @@ import { getEventShareLinks, createEventShareLink } from '@/services/dashboardSh
 import { useSlug } from '@/composables/useSlug'
 
 import WorkspacePromotionSkeleton from './WorkspacePromotionSkeleton.vue'
-import { useMinimumLoading } from '@/composables/useMinimumLoading'
 import WorkspacePlatformIcon from './WorkspacePlatformIcon.vue'
 import WorkspaceCopyButton from './WorkspaceCopyButton.vue'
 import { platforms, platformFor, mergeShareLinks } from './promotionModel'
@@ -28,7 +27,7 @@ const links = ref([]),
   loadError = ref(''),
   phase = ref('choose'),
   linkError = ref('')
-const pageSkeleton = useMinimumLoading(loading)
+const pageSkeleton = loading
 const selected = ref(platforms.slice(0, 6).map((p) => p.key)),
   ready = ref([])
 const createDialog = ref(null),
@@ -307,8 +306,7 @@ watch(
         </article>
         <article class="rh35-summary">
           <span
-            ><img class="rh-promotion-emoji" :src="pngIconUrl('chart')" alt="" />Top social
-            link</span
+            ><img class="rh-promotion-emoji" :src="pngIconUrl('chart')" alt="" />Most buyers</span
           ><strong class="rh36-top-platform">{{ topLink }}</strong>
         </article>
         <article class="rh35-summary">
@@ -322,8 +320,8 @@ watch(
               : 'No tracked purchases yet'
           }}</strong>
           <small v-if="highestConverting.length"
-            >{{ Number(highestConverting[0].conversion_percent) }}% of tracked visitors bought
-            tickets</small
+            >{{ Number(highestConverting[0].conversion_percent) }}% of tracked visitors
+            {{ event.ticket_mode === 'free' ? 'registered' : 'bought tickets' }}</small
           >
         </article>
       </div>

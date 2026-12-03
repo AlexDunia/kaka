@@ -86,6 +86,17 @@ export function validateDiscount(offer, codes, editing = null) {
     return 'Enter a whole-number usage limit from 1 to 100,000, at least as high as its current uses.'
   if (offer.start && offer.end && offer.end < offer.start)
     return 'Choose an end date on or after the start date.'
+  for (const value of [offer.start, offer.end]) {
+    if (
+      value &&
+      (!/^\d{4}-\d{2}-\d{2}$/.test(value) ||
+        !Number.isFinite(Date.parse(`${value}T00:00:00Z`)) ||
+        new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) !== value)
+    )
+      return 'Choose a valid date.'
+  }
+  if (!editing && offer.end && offer.end < new Date().toISOString().slice(0, 10))
+    return 'Choose an end date today or later.'
   if (!offer.eligible?.length) return 'Choose at least one ticket type.'
   return ''
 }

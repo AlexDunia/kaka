@@ -78,6 +78,11 @@ const checkedIn = computed(() => totals.value?.checked_in)
 const insideNow = computed(() => totals.value?.inside_now)
 const latest = computed(() => admissionSummary.value?.latest_entry)
 const canCheckIn = computed(() => entrances.value.some((door) => door.can_check_in))
+const selectedEntranceCanCheckIn = computed(() =>
+  entrances.value.some(
+    (door) => String(door.id) === String(currentEntrance.value) && door.can_check_in,
+  ),
+)
 const stamp = (value) =>
   value
     ? `${visitDate(value, event.value.timezone)}, ${visitDate(value, event.value.timezone, true)}`
@@ -611,7 +616,7 @@ const movementSkeleton = useMinimumLoading(model.historyLoading)
             <div>
               <span
                 ><AuthenticatedEmoji :name="free ? 'people' : 'ticket'" />{{
-                  'Guests with tickets'
+                  free ? 'Registered guests' : 'Guests with tickets'
                 }}</span
               ><strong>{{ totals.guests }}</strong>
             </div>
@@ -1293,7 +1298,7 @@ const movementSkeleton = useMinimumLoading(model.historyLoading)
             v-if="scanDirection === 'in'"
             class="rh-button rh-button-dark"
             type="button"
-            :disabled="model.busy.value"
+            :disabled="model.busy.value || !selectedEntranceCanCheckIn"
             @click="record(scanGuest, 'in')"
             :aria-busy="model.busy.value"
           >
