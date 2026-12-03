@@ -272,6 +272,7 @@ watch(
       <header class="rh33-intro">
         <span
           class="rh-promotion-hero-art"
+          :class="{ 'rh-hero-art-bounce': !pageSkeleton }"
           :style="{ backgroundImage: `url(${pngIconUrl('megaphone')})` }"
           aria-hidden="true"
         />
@@ -284,7 +285,7 @@ watch(
         </div>
         <div class="rh-promotion-hero-action">
           <button
-            class="rh33-action secondary"
+            class="rh-button rh-button-dark"
             type="button"
             :disabled="loading || !!loadError"
             @click="openCreate"

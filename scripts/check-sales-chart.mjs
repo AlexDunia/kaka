@@ -252,7 +252,7 @@ try {
     }),
   )
   assert.doesNotMatch(snapshotHtml, /snapshot-day-track|<svg[^>]*viewBox="0 0 100/)
-  assert.match(snapshotHtml, /Where buyers came from/)
+  assert.match(snapshotHtml, /From your sharing links/)
   assert.doesNotMatch(snapshotHtml, /<thead|scope="col"/)
   assert.match(snapshotHtml, /scope="row"/)
   assert.doesNotMatch(
@@ -278,6 +278,27 @@ try {
   assert.match(snapshotHtml, /<td[^>]*>2 orders<\/td>/)
 
   assert.match(snapshotHtml, /appear in both cards/)
+  const limitedSnapshot = await renderToString(
+    createSSRApp(Snapshot, {
+      points: sample.state.points,
+      hasSharingLinks: true,
+      discountsHref: '/dashboard/events/31?view=share&tab=discounts',
+      sharingLinksHref: '/dashboard/events/31?view=share',
+      details: {
+        ...snapshotData,
+        sources: Array.from({ length: 6 }, (_, i) => ({ label: `Link ${i}`, units_sold: 6 - i })),
+        discounts: Array.from({ length: 6 }, (_, i) => ({ code: `CODE${i}`, orders: 6 - i })),
+      },
+    }),
+  )
+  assert.equal((limitedSnapshot.match(/scope="row"/g) || []).length, 8)
+  assert.doesNotMatch(limitedSnapshot, /Link 4|CODE4|Link 5|CODE5/)
+  assert.match(limitedSnapshot, /Go to discount codes/)
+  assert.match(limitedSnapshot, /Go to sharing links/)
+  assert.equal((limitedSnapshot.match(/<a[^>]*class="snapshot-link"/g) || []).length, 2)
+  assert.match(limitedSnapshot, /href="\/dashboard\/events\/31\?view=share/)
+  assert.doesNotMatch(limitedSnapshot, /<button[^>]*>\s*Go to/)
+
   const allTimeSnapshot = await renderToString(
     createSSRApp(Snapshot, {
       points: sample.state.points,
@@ -297,8 +318,8 @@ try {
     }),
   )
   assert.match(loadingSnapshot, /aria-busy="true"/)
-  assert.match(loadingSnapshot, /Where buyers came from/)
-  assert.match(loadingSnapshot, /Discount codes/)
+  assert.match(loadingSnapshot, /From your sharing links/)
+  assert.match(loadingSnapshot, /From your discount codes/)
   assert.equal((loadingSnapshot.match(/rh-skeleton-rows/g) || []).length, 2)
   assert.doesNotMatch(loadingSnapshot, /No sharing sources|No discount codes used|SAVE15/)
   const noCodesSnapshot = await renderToString(
@@ -308,7 +329,7 @@ try {
       details: { ...snapshotData, discounts: [] },
     }),
   )
-  assert.match(noCodesSnapshot, /You do not have any discount codes/)
+  assert.match(noCodesSnapshot, /You have no discount codes yet/)
   assert.match(noCodesSnapshot, /Create discount code/)
   const unusedCodesSnapshot = await renderToString(
     createSSRApp(Snapshot, {
@@ -319,10 +340,7 @@ try {
   )
   assert.match(unusedCodesSnapshot, /UNUSED/)
   assert.match(unusedCodesSnapshot, /<td[^>]*>0 orders<\/td>/)
-  assert.doesNotMatch(
-    unusedCodesSnapshot,
-    /You do not have any discount codes|Create discount code/,
-  )
+  assert.doesNotMatch(unusedCodesSnapshot, /You have no discount codes yet|Create discount code/)
   const zeroSnapshot = await renderToString(
     createSSRApp(Snapshot, {
       points: [],
@@ -336,8 +354,27 @@ try {
     }),
   )
   assert.doesNotMatch(zeroSnapshot, /NaN|Infinity/)
-  assert.match(zeroSnapshot, /No registrations recorded for this period/)
+  assert.match(zeroSnapshot, /No links yet. Create one to track registrations/)
+  assert.doesNotMatch(
+    zeroSnapshot,
+    /Share your links to help more people|No registrations recorded/,
+  )
+  const emptyLinksSnapshot = await renderToString(
+    createSSRApp(Snapshot, {
+      points: [],
+      hasSharingLinks: true,
+      details: { units_sold: 0, sources: [], discounts: [] },
+    }),
+  )
+  assert.match(emptyLinksSnapshot, /No sales from your links this period/)
+  assert.doesNotMatch(emptyLinksSnapshot, /No links yet|Share your links to help more people/)
+
   assert.match(zeroSnapshot, /places registered/)
+  assert.match(zeroSnapshot, /snapshot-metric--empty/)
+  assert.match(zeroSnapshot, /rh-input snapshot-period/)
+  assert.match(zeroSnapshot, /snapshot-filter-arrow/)
+  assert.doesNotMatch(snapshotHtml, /snapshot-metric--empty/)
+
   assert.match(zeroSnapshot, /Create sharing link/)
   assert.match(unusedCodesSnapshot, /No discount codes used for this period/)
   assert.ok(

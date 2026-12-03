@@ -179,7 +179,7 @@ try {
   assert.match(markup, /<section[^>]*aria-labelledby="rh35-header-title"/)
   assert.doesNotMatch(markup, /<dialog[^>]*rh-discount-form-page/)
   assert.match(markup, /Create discount code/)
-  assert.match(markup, /Code details/)
+  assert.doesNotMatch(markup, /Code details/)
   assert.match(markup, /Tickets and uses/)
   assert.doesNotMatch(markup, /rh-discount-dialog-head|rh-discount-back/)
   // Exercise the component's real setup and save handlers without a browser DOM.

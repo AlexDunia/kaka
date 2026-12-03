@@ -221,14 +221,9 @@ defineExpose({ toggle, pending })
   >
     <div class="np-head">
       <h2 id="nx-panel-title"><AuthenticatedEmoji name="bell" />Notifications</h2>
-      <button class="np-close" aria-label="Close notifications" @click="close">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <image
-            :href="pngIconUrl('close')"
-            width="24"
-            height="24"
-            preserveAspectRatio="xMidYMid meet"
-          />
+      <button type="button" class="np-close" aria-label="Close notifications" @click="close">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="m6 6 12 12M18 6 6 18" />
         </svg>
       </button>
     </div>
@@ -332,8 +327,17 @@ defineExpose({ toggle, pending })
   </dialog>
 </template>
 <style>
-.event-workspace .nx-panel:not([open]) {
+/* Close immediately: do not retain the dialog or backdrop for a discrete exit transition. */
+.event-workspace dialog.nx-panel:not([open]) {
   display: none;
+  transition: none;
+  animation: none;
+  translate: none;
+  scale: none;
+}
+.event-workspace dialog.nx-panel:not([open])::backdrop {
+  transition: none;
+  animation: none;
 }
 .event-workspace > #nx-bar .rh30-banner-action {
   border: 0;

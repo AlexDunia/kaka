@@ -249,6 +249,11 @@ function destination(view, query = {}) {
   const params = new URLSearchParams({ view, ...query })
   return `${import.meta.env.BASE_URL}dashboard/events/${encodeURIComponent(event.value.id)}?${params}`
 }
+function followOverviewLink(event, view, query = {}) {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  navigate(view, query)
+}
 function navigate(view, query = {}) {
   emit('navigate', Object.keys(query).length ? { view, ...query } : view)
 }
@@ -304,14 +309,15 @@ function chartWeekRange(point, month = 'short') {
           <a
             class="btn btn-dark"
             :href="destination('event-page')"
-            @click.prevent="navigate('event-page')"
+            data-overview-preview
+            @click="followOverviewLink($event, 'event-page')"
           >
             View event page
           </a>
           <a
             class="btn btn-quiet"
             :href="destination('edit', { tab: 'details' })"
-            @click.prevent="navigate('edit', { tab: 'details' })"
+            @click="followOverviewLink($event, 'edit', { tab: 'details' })"
           >
             Edit event
           </a>
@@ -360,7 +366,7 @@ function chartWeekRange(point, month = 'short') {
     <a
       class="rh-button rh-button-outline"
       :href="destination('attendees')"
-      @click.prevent="navigate('attendees')"
+      @click="followOverviewLink($event, 'attendees')"
       >View registrations</a
     >
   </section>
@@ -651,15 +657,24 @@ function chartWeekRange(point, month = 'short') {
       </div>
       <WorkspaceWeeklySnapshot
         :points="points"
+        :discounts-href="destination('share', { tab: 'discounts' })"
+        :sharing-links-href="destination('share')"
         :selected-week="salesPeriod"
         :current-week="currentWeek"
         :details="periodDetails"
         :loading="periodLoading"
         :error="periodError"
         :is-free="isFree"
+        :has-sharing-links="
+          (overview.sources || []).some(
+            (source) => !['direct', 'unattributed'].includes(source.source_code),
+          )
+        "
         @select="openSalesPeriod"
         @create-discount="navigate('promo', { screen: 'create-discount' })"
         @create-link="navigate('share')"
+        @view-links="navigate('share')"
+        @view-discounts="navigate('share', { journey: 'discounts' })"
       />
       <article id="ticket-types" class="panel">
         <div
@@ -727,7 +742,7 @@ function chartWeekRange(point, month = 'short') {
           <a
             class="rh-row-button"
             :href="destination('attendees')"
-            @click.prevent="$emit('navigate', 'attendees')"
+            @click="followOverviewLink($event, 'attendees')"
           >
             {{ isFree ? 'See who registered' : 'See who bought tickets' }}
           </a>

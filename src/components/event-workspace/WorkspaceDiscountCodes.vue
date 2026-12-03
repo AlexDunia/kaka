@@ -181,7 +181,7 @@ function exportCodes() {
   >
     <div class="rh-page-heading rh-d13-page-heading">
       <span
-        class="rh-discount-hero-art"
+        class="rh-discount-hero-art rh-hero-art-bounce"
         :style="{ backgroundImage: `url(${pngIconUrl('discount')})` }"
         aria-hidden="true"
       />

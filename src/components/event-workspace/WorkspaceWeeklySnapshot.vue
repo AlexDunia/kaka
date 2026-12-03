@@ -12,8 +12,22 @@ const props = defineProps({
   loading: Boolean,
   error: String,
   isFree: Boolean,
+  hasSharingLinks: Boolean,
+  discountsHref: String,
+  sharingLinksHref: String,
 })
-const emit = defineEmits(['select', 'create-discount', 'create-link'])
+const emit = defineEmits([
+  'select',
+  'create-discount',
+  'create-link',
+  'view-discounts',
+  'view-links',
+])
+function followLink(event, action) {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  emit(action)
+}
 const selectedIndex = computed(() =>
   props.points.findIndex((point) => point.date === props.selectedWeek),
 )
@@ -31,14 +45,14 @@ const total = computed(
     0,
 )
 const sources = computed(() =>
-  [...(props.details?.sources || [])].sort(
-    (a, b) => b.units_sold - a.units_sold || a.label.localeCompare(b.label),
-  ),
+  [...(props.details?.sources || [])]
+    .sort((a, b) => b.units_sold - a.units_sold || a.label.localeCompare(b.label))
+    .slice(0, 4),
 )
 const discounts = computed(() =>
-  [...(props.details?.discounts || [])].sort(
-    (a, b) => b.orders - a.orders || a.code.localeCompare(b.code),
-  ),
+  [...(props.details?.discounts || [])]
+    .sort((a, b) => b.orders - a.orders || a.code.localeCompare(b.code))
+    .slice(0, 4),
 )
 const maxDiscountOrders = computed(() =>
   Math.max(0, ...discounts.value.map((discount) => discount.orders)),
@@ -77,7 +91,7 @@ const periodLabel = computed(() => {
         <label class="snapshot-sr" for="snapshot-period">Sales period</label>
         <select
           id="snapshot-period"
-          class="snapshot-period"
+          class="rh-input snapshot-period"
           :value="selectedWeek"
           @change="emit('select', $event.target.value)"
         >
@@ -86,13 +100,25 @@ const periodLabel = computed(() => {
             Week {{ index + 1 }}{{ point.date === currentWeek ? ' (This week)' : '' }}
           </option>
         </select>
+        <svg
+          class="snapshot-filter-arrow"
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.75"
+          aria-hidden="true"
+        >
+          <path d="m6 9 6 6 6-6" />
+        </svg>
       </div>
     </header>
     <div v-if="error" role="alert" class="snapshot-error">
       <p>{{ error }}</p>
       <button
         type="button"
-        class="rh-button rh-button-outline"
+        class="rh-button rh-button-stroke"
         @click="emit('select', selectedWeek)"
       >
         Try again
@@ -102,6 +128,7 @@ const periodLabel = computed(() => {
       <div class="snapshot-summary">
         <section
           class="panel snapshot-card snapshot-metric"
+          :class="{ 'snapshot-metric--empty': !loading && total === 0 }"
           :aria-label="isFree ? 'Places registered' : 'Tickets sold'"
         >
           <SkeletonBlock v-if="loading" shape="value" />
@@ -125,9 +152,12 @@ const periodLabel = computed(() => {
       </div>
       <section class="panel snapshot-card" aria-labelledby="snapshot-discounts-title">
         <header class="rh-card-heading rh-card-heading--stacked snapshot-card-heading">
-          <h4 id="snapshot-discounts-title">Discount codes</h4>
+          <h4 id="snapshot-discounts-title">From your discount codes</h4>
         </header>
-        <div class="snapshot-card-body">
+        <div
+          class="snapshot-card-body"
+          :class="{ 'snapshot-card-body--empty': !loading && !discounts.length }"
+        >
           <p v-if="!loading && discounts.length && !maxDiscountOrders" class="snapshot-empty-usage">
             No discount codes used for this period.
           </p>
@@ -154,25 +184,34 @@ const periodLabel = computed(() => {
               </tr>
             </tbody>
           </table>
-          <div v-else>
-            <p>You do not have any discount codes.</p>
+          <div v-else class="snapshot-empty">
+            <p>You have no discount codes yet.</p>
             <button
               type="button"
-              class="rh-button rh-button-outline snapshot-create"
+              class="rh-button rh-button-stroke snapshot-create"
               @click="emit('create-discount')"
             >
               Create discount code
             </button>
           </div>
+          <a
+            v-if="!loading && discounts.length"
+            :href="discountsHref"
+            class="snapshot-link"
+            @click="followLink($event, 'view-discounts')"
+          >
+            Go to discount codes
+          </a>
         </div>
       </section>
       <section class="panel snapshot-card" aria-labelledby="snapshot-sources-title">
         <header class="rh-card-heading rh-card-heading--stacked snapshot-card-heading">
-          <h4 id="snapshot-sources-title">
-            {{ isFree ? 'Where registrations came from' : 'Where buyers came from' }}
-          </h4>
+          <h4 id="snapshot-sources-title">From your sharing links</h4>
         </header>
-        <div class="snapshot-card-body">
+        <div
+          class="snapshot-card-body"
+          :class="{ 'snapshot-card-body--empty': !loading && !sources.length }"
+        >
           <table
             v-if="loading || sources.length"
             class="snapshot-table"
@@ -202,23 +241,34 @@ const periodLabel = computed(() => {
               </tr>
             </tbody>
           </table>
-          <div v-else>
+          <div v-if="!loading && (!sources.length || !hasSharingLinks)" class="snapshot-empty">
             <p>
               {{
-                isFree
-                  ? 'No registrations recorded for this period.'
-                  : 'No ticket sales recorded for this period.'
+                hasSharingLinks
+                  ? isFree
+                    ? 'No registrations from your links this period.'
+                    : 'No sales from your links this period.'
+                  : isFree
+                    ? 'No links yet. Create one to track registrations.'
+                    : 'No links yet. Create one to track sales.'
               }}
             </p>
-            <p>Create a sharing link to see which links bring people to your event.</p>
             <button
               type="button"
-              class="rh-button rh-button-outline snapshot-create"
+              class="rh-button rh-button-stroke snapshot-create"
               @click="emit('create-link')"
             >
               Create sharing link
             </button>
           </div>
+          <a
+            v-if="!loading && sources.length && hasSharingLinks"
+            :href="sharingLinksHref"
+            class="snapshot-link"
+            @click="followLink($event, 'view-links')"
+          >
+            Go to sharing links
+          </a>
         </div>
       </section>
     </div>
@@ -243,20 +293,41 @@ const periodLabel = computed(() => {
   gap: var(--ds-space-16);
 }
 .snapshot-filter {
+  position: relative;
   flex: 0 0 auto;
   max-width: 50%;
+  color: var(--ds-color-on-action);
 }
-.snapshot-period {
-  max-width: 100%;
-  min-height: 40px;
-  padding: var(--ds-space-8) var(--ds-space-12);
-  border: 1px solid var(--ds-color-border-control);
+#app .event-workspace .weekly-snapshot .snapshot-period {
+  appearance: none;
+  min-height: var(--overview-heading-row-height, 39px);
+  padding-block: 0;
+  padding-inline-start: var(--ds-space-12);
+  border-width: 1px;
   border-radius: var(--ds-radius-control);
+  font-size: var(--ds-size-small);
+  font-weight: var(--ds-weight-medium);
+  max-width: 100%;
+  padding-inline-end: var(--ds-space-32);
+  border-color: var(--ds-color-action);
+  background: var(--ds-color-action);
+  color: var(--ds-color-on-action);
+  cursor: pointer;
+}
+#app .event-workspace .weekly-snapshot .snapshot-period:hover {
+  background: var(--ds-color-action-hover);
+  border-color: var(--ds-color-action-hover);
+}
+.snapshot-period option {
   background: var(--ds-color-surface);
   color: var(--ds-color-text);
-  font: inherit;
-  font-size: var(--ds-size-small);
-  cursor: pointer;
+}
+.snapshot-filter-arrow {
+  position: absolute;
+  right: var(--ds-space-12);
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
 }
 .snapshot-period:focus-visible {
   outline: 2px solid var(--ds-color-brand);
@@ -293,19 +364,30 @@ const periodLabel = computed(() => {
   border-radius: var(--ds-radius-card) var(--ds-radius-card) 0 0;
 }
 .snapshot-card-body {
+  display: grid;
+  justify-items: start;
+  gap: var(--ds-space-16);
   padding: var(--overview-card-padding, var(--ds-rhythm-card-padding));
 }
+.snapshot-card-body--empty {
+  padding-block: var(--ds-space-16);
+  align-content: center;
+}
 .weekly-snapshot .snapshot-metric {
-  --color-text: #ffffff;
-  --color-surface: #111111;
-  background: #111111;
-  color: #ffffff;
+  --color-text: var(--ds-color-on-action);
+  --color-surface: var(--ds-color-action);
+  background: var(--color-surface);
+  color: var(--color-text);
   min-height: 140px;
   padding: var(--overview-card-padding, var(--ds-rhythm-card-padding));
   display: flex;
   flex-direction: column;
   justify-content: center;
   gap: var(--ds-space-8);
+}
+.weekly-snapshot .snapshot-metric--empty {
+  --color-text: var(--ds-color-on-brand);
+  --color-surface: var(--ds-color-brand);
 }
 .snapshot-metric .snapshot-number {
   font-size: clamp(48px, 4vw, 56px);
@@ -316,7 +398,7 @@ const periodLabel = computed(() => {
   overflow-wrap: anywhere;
 }
 .snapshot-metric p {
-  color: #ffffff !important;
+  color: var(--color-text) !important;
   margin: 0;
 }
 .snapshot-table {
@@ -379,11 +461,30 @@ const periodLabel = computed(() => {
   background: var(--ds-color-brand-accent);
   border-radius: inherit;
 }
-.snapshot-create {
-  margin-top: var(--ds-space-16);
+.snapshot-empty {
+  display: grid;
+  justify-items: start;
+  gap: var(--ds-space-16);
 }
-.snapshot-note {
-  margin-top: var(--ds-space-16);
+#app .weekly-snapshot :is(.snapshot-card-body, .snapshot-period-label, .snapshot-metric) p {
+  margin: 0 !important;
+}
+.snapshot-link {
+  display: inline-block;
+  color: var(--ds-color-brand);
+  font-size: var(--ds-size-small);
+  font-weight: var(--ds-weight-medium);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.snapshot-link:hover {
+  color: var(--ds-color-brand-hover);
+}
+.snapshot-create {
+  margin: 0;
+}
+#app .weekly-snapshot .snapshot-note {
+  margin: var(--ds-space-16) 0 0 !important;
   color: var(--ds-color-text-secondary);
   font-size: var(--ds-size-small);
 }
@@ -417,7 +518,7 @@ const periodLabel = computed(() => {
   .snapshot-summary {
     grid-column: auto;
   }
-  .snapshot-period {
+  #app .event-workspace .weekly-snapshot .snapshot-period {
     min-height: 44px;
   }
 }

@@ -163,8 +163,8 @@
   box-sizing: border-box;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-rows: auto;
-  align-items: center;
+  grid-template-rows: 1fr auto;
+  align-items: start;
   gap: var(--ds-space-32);
   min-height: 208px;
   padding: var(--ds-space-48) var(--ds-space-32);
@@ -180,8 +180,8 @@
   position: relative;
   z-index: 1;
   grid-column: 1;
-  grid-row: 1;
-  align-self: center;
+  grid-row: 1 / 3;
+  align-self: start;
 }
 #app .event-workspace .workspace-promote .rh33-intro h1 {
   color: var(--ds-color-action);
@@ -198,29 +198,21 @@
   position: relative;
   z-index: 1;
   grid-column: 2;
-  grid-row: 1;
+  grid-row: 2;
   justify-self: end;
   margin: 0;
   display: flex;
   flex-wrap: wrap;
   gap: var(--ds-space-12);
 }
-#app .event-workspace .rh-promotion-hero-action > .rh33-action:not(.secondary) {
+#app .event-workspace .rh-promotion-hero-action > .rh-button-dark:not(:disabled) {
   background: var(--ds-color-action);
   border-color: var(--ds-color-action);
   color: var(--ds-color-on-action);
 }
-#app .event-workspace .rh-promotion-hero-action > .rh33-action.secondary {
-  background: transparent;
-  border-color: var(--ds-color-border-control);
-  color: var(--ds-color-text);
-}
-#app .event-workspace .rh-promotion-hero-action > .rh33-action:not(.secondary):hover {
+#app .event-workspace .rh-promotion-hero-action > .rh-button-dark:hover:not(:disabled) {
   background: var(--ds-color-action-hover);
   border-color: var(--ds-color-action-hover);
-}
-#app .event-workspace .rh-promotion-hero-action > .rh33-action.secondary:hover {
-  background: var(--ds-color-surface);
 }
 #app .event-workspace .rh-promotion-hero-art {
   position: absolute;
@@ -246,11 +238,8 @@
   #app .event-workspace .rh-promotion-hero-action {
     grid-column: 1;
     grid-row: 2;
-    justify-self: stretch;
+    justify-self: start;
     align-self: end;
-  }
-  #app .event-workspace .rh-promotion-hero-action > button {
-    flex: 1 1 auto;
   }
   #app .event-workspace .rh-promotion-hero-art {
     width: 180px;
@@ -364,5 +353,22 @@
   #app .event-workspace .rh-sharing-list-area .rh33-link-actions {
     grid-column: 2;
     justify-content: flex-start;
+  }
+}
+
+/* Both promotion hero artworks share the same brief entrance motion. */
+@media (prefers-reduced-motion: no-preference) {
+  #app .event-workspace .rh-hero-art-bounce {
+    animation: rh-promotion-art-bounce calc(var(--ds-motion-success) + var(--ds-motion-popup-enter))
+      ease-in-out 2;
+  }
+}
+@keyframes rh-promotion-art-bounce {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 calc(-1 * var(--ds-space-8));
   }
 }

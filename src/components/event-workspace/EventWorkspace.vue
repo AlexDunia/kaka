@@ -6,7 +6,9 @@ import { workspaceSkeletonVariant } from './workspaceSkeleton'
 import { pngIconUrl } from '@/constants/pngIcons'
 import { isDiscountWorkspace, discountDestination } from './discountRoutes'
 import { bookingHeader } from './bookingNavigation'
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { createOverviewNavigator } from './overviewNavigation'
+import designTokens from '@/design-system/tokens.json'
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import WorkspaceIcons from './WorkspaceIcons.vue'
@@ -159,6 +161,7 @@ const pageSkeleton = usePageLoading({
   key: () =>
     [
       props.view,
+      route.query.tab,
       props.event?.id,
       route.query.screen,
       route.query.order,
@@ -175,6 +178,94 @@ const pageSkeleton = usePageLoading({
       route.query.attendeePage,
     ].join(':'),
 })
+const navigationGuide = ref(null)
+let expectedOverviewRoute
+let overviewJourneyOrigin
+function matchesOverviewDestination(destination) {
+  const entries = Object.entries(destination).filter(
+    ([key, value]) => key !== 'view' && value != null,
+  )
+  return (
+    props.view === destination.view &&
+    Object.keys(route.query).length ===
+      entries.length + (destination.view === 'overview' ? 0 : 1) &&
+    entries.every(([key, value]) => String(route.query[key]) === String(value))
+  )
+}
+const overviewNavigator = createOverviewNavigator({
+  navigate(destination, { replace = false } = {}) {
+    expectedOverviewRoute = destination
+    emit('navigate', { ...destination, replace })
+  },
+  show(step) {
+    navigationGuide.value = step
+    if (!step) expectedOverviewRoute = null
+  },
+  reducedMotion: () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+  pause: (signal) =>
+    new Promise((resolve) => {
+      const finish = () => {
+        clearTimeout(timer)
+        signal.removeEventListener('abort', finish)
+        resolve()
+      }
+      const timer = setTimeout(finish, Number.parseFloat(designTokens.motion.success))
+      signal.addEventListener('abort', finish, { once: true })
+    }),
+  ready: async (destination, signal) => {
+    await nextTick()
+    if (signal.aborted) return
+    await new Promise((resolve) => {
+      const reachedDestination = () =>
+        matchesOverviewDestination(destination) && !pageSkeleton.value && !props.loading
+      let stop
+      const finish = () => {
+        stop?.()
+        clearTimeout(timer)
+        signal.removeEventListener('abort', finish)
+        resolve()
+      }
+      const timer = setTimeout(() => {
+        overviewNavigator.cancel()
+        finish()
+      }, 10000)
+      signal.addEventListener('abort', finish, { once: true })
+      stop = watch(
+        () => [props.view, route.query.tab, route.query.screen, pageSkeleton.value, props.error],
+        () => {
+          if (props.error) {
+            overviewNavigator.cancel()
+            finish()
+            return
+          }
+          if (reachedDestination()) finish()
+        },
+        { flush: 'post' },
+      )
+      if (reachedDestination()) finish()
+    })
+  },
+})
+function navigateOverview(destination) {
+  overviewJourneyOrigin = route.fullPath
+  void overviewNavigator.go(destination).catch(() => {
+    emit('notify', "We couldn't open that page. Please try the link again.")
+  })
+}
+watch(
+  () => [props.event?.id, route.fullPath],
+  (value, old) => {
+    if (!navigationGuide.value) return
+    const expected = expectedOverviewRoute
+    if (
+      value[0] !== old[0] ||
+      (expected ? !matchesOverviewDestination(expected) : route.fullPath !== overviewJourneyOrigin)
+    )
+      overviewNavigator.cancel()
+  },
+  { flush: 'post' },
+)
+onBeforeUnmount(overviewNavigator.cancel)
 const phase = computed(
   () =>
     ({ upcoming: 'Upcoming', live: 'Live now', ended: 'Event ended', draft: 'Draft' })[
@@ -187,6 +278,10 @@ const phase = computed(
     class="event-workspace"
     :class="{ 'amounts-hidden': amountsHidden }"
     :data-rh-page="page"
+    :data-navigation-cue="navigationGuide?.cue"
+    @pointerdown.capture="overviewNavigator.cancel()"
+    @click.capture="overviewNavigator.cancel()"
+    @keydown.capture="overviewNavigator.cancel()"
     :data-rh-overview-stage="stage"
     :data-rh-attendee-event-type="attendeeMode"
     :data-rh-history-view="view === 'checkin' && Boolean(route.query.history)"
@@ -269,6 +364,7 @@ const phase = computed(
             <a
               v-for="item in group.items"
               :key="item.key"
+              :data-overview-nav="item.key"
               class="side-link rh-side-link"
               :href="`${route.path}?view=${item.key}`"
               :class="{ selected: activeView === item.key }"
@@ -367,6 +463,18 @@ const phase = computed(
           </div>
         </div>
       </header>
+      <div
+        v-if="navigationGuide"
+        class="overview-navigation-guide"
+        role="status"
+        aria-live="polite"
+      >
+        <span class="rh-sr">Opening </span>
+        <template v-for="(label, index) in navigationGuide.labels" :key="index">
+          <span v-if="index" aria-hidden="true"> ? </span>
+          <span :class="{ 'is-current': index === navigationGuide.index }">{{ label }}</span>
+        </template>
+      </div>
       <Transition name="rh-popup" appear
         ><nav
           v-if="mobileOpen"
@@ -435,7 +543,7 @@ const phase = computed(
           <WorkspaceOverview
             v-if="view === 'overview'"
             :overview="overview"
-            @navigate="$emit('navigate', $event)"
+            @navigate="navigateOverview"
             @public="$emit('public')"
             @edit="$emit('edit')"
           />
@@ -486,6 +594,47 @@ const phase = computed(
 <style src="@/assets/event-workspace/discounts-mobile.css"></style>
 
 <style scoped>
+.overview-navigation-guide {
+  position: fixed;
+  z-index: 100;
+  bottom: var(--ds-space-24);
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100vw - var(--ds-space-32));
+  padding: var(--ds-space-12) var(--ds-space-16);
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-color-surface);
+  color: var(--ds-color-text-secondary);
+  box-shadow: var(--ds-shadow-card);
+  font-size: var(--ds-size-small);
+  pointer-events: none;
+}
+.overview-navigation-guide .is-current {
+  color: var(--ds-color-brand);
+  font-weight: var(--ds-weight-semibold);
+}
+.event-workspace[data-navigation-cue='attendees'] [data-overview-nav='attendees'],
+.event-workspace[data-navigation-cue='share'] [data-overview-nav='share'],
+.event-workspace[data-navigation-cue='settings'] [data-overview-nav='settings'],
+.event-workspace[data-navigation-cue='email'] [data-overview-nav='email'],
+.event-workspace[data-navigation-cue='checkin'] [data-overview-nav='checkin'],
+.event-workspace[data-navigation-cue='payout'] [data-overview-nav='payout'],
+.event-workspace[data-navigation-cue='discounts'] :deep(#rh-promo-tab-discounts),
+.event-workspace[data-navigation-cue='promotion'] :deep(#rh-promo-tab-promotion),
+.event-workspace[data-navigation-cue='create-discount'] :deep(#rh-d13-create),
+.event-workspace[data-navigation-cue='details'] :deep(#event-editor-tab-details),
+.event-workspace[data-navigation-cue='event-page'] :deep([data-overview-preview]) {
+  animation: overview-navigation-cue var(--ds-motion-success) ease-in-out;
+  outline: 2px solid var(--ds-color-brand);
+  outline-offset: 2px;
+}
+@keyframes overview-navigation-cue {
+  50% {
+    box-shadow: 0 0 0 4px var(--ds-color-brand-soft);
+  }
+}
+
 .main-inner[data-page-loading] > :not(.auth-skeleton) {
   display: none !important;
 }

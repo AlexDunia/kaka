@@ -79,13 +79,51 @@ try {
   state.links = [{ label: 'Direct', buyers: 5, unique_visitors: 0, conversion_percent: 0 }]
   assert.equal(state.highestConverting.length, 0)
   let notificationState
-  const notifications = createSSRApp(Notifications, { event: overview.event, overview })
+  const openChanges = []
+  const notifications = createSSRApp(Notifications, {
+    event: overview.event,
+    overview,
+    onOpenChange: (open) => openChanges.push(open),
+  })
   notifications.mixin({
     created() {
       if (this.$.type.__name === Notifications.__name) notificationState = this.$.setupState
     },
   })
-  await renderToString(notifications)
+  const notificationHtml = await renderToString(notifications)
+  const closeControl = notificationHtml.match(
+    /<button[^>]*aria-label="Close notifications"[\s\S]*?<\/button>/,
+  )?.[0]
+  assert.ok(closeControl)
+  assert.match(closeControl, /<path d="m6 6 12 12M18 6 6 18"/)
+  assert.doesNotMatch(closeControl, /<image|<img/)
+  let closeCalls = 0
+  notificationState.panel = {
+    open: false,
+    showModal() {
+      this.open = true
+    },
+    close() {
+      this.open = false
+      closeCalls++
+    },
+    getBoundingClientRect: () => ({ left: 100, right: 400, top: 0, bottom: 600 }),
+  }
+  notificationState.toggle()
+  assert.equal(notificationState.panel.open, true)
+  notificationState.close()
+  assert.equal(notificationState.panel.open, false, 'close immediately without a timer')
+  assert.deepEqual(openChanges, [true, false])
+  notificationState.toggle()
+  notificationState.toggle()
+  assert.equal(notificationState.panel.open, false, 'bell closes an open panel')
+  notificationState.toggle()
+  notificationState.closeFromBackdrop({ target: {}, clientX: 0, clientY: 0 })
+  assert.equal(notificationState.panel.open, true, 'content clicks must not close the panel')
+  notificationState.closeFromBackdrop({ target: notificationState.panel, clientX: 0, clientY: 20 })
+  assert.equal(notificationState.panel.open, false)
+  assert.equal(closeCalls, 3)
+
   assert.match(
     notificationState.updates[0].title,
     /Your event, Campus Talk, has made .*2,000.*Sydney’s discount code/,

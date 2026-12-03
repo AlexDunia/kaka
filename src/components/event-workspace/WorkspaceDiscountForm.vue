@@ -169,7 +169,6 @@ async function saveDiscount() {
           <div class="rh-d13-form-grid">
             <div class="rh-d13-form-main">
               <div class="rh-d13-form-section">
-                <h3 class="rh-discount-section-title">Code details</h3>
                 <label class="rh-field" for="rh35-d13-name"
                   ><span>What would you like to call it?</span
                   ><input
@@ -420,7 +419,7 @@ async function saveDiscount() {
   font-weight: 600;
 }
 .rh-discount-form-page #rh-d13-form .rh-d13-form-section:first-child {
-  padding-top: var(--rh-auth-section-gap);
+  padding-top: var(--ds-space-8);
 }
 .rh-discount-form-page #rh-d13-eligible {
   border: 0;
@@ -431,7 +430,7 @@ async function saveDiscount() {
 .rh-discount-form-page #rh-d13-eligible legend {
   padding: 0;
   margin-bottom: var(--ds-space-8);
-  font-size: var(--ds-size-label);
+  font-size: var(--ds-size-body);
 }
 .rh-discount-form-page #rh-d13-eligible .rh36-ticket-options {
   display: grid;
@@ -472,7 +471,7 @@ async function saveDiscount() {
 .rh-discount-form-page .rh-d13-editor {
   width: 100%;
   max-width: none;
-  padding: 24px 0 32px;
+  padding: 0 0 var(--ds-space-32);
 }
 .rh-discount-form-page .rh-d13-form-grid {
   grid-template-columns: minmax(0, 1fr);
@@ -488,7 +487,7 @@ async function saveDiscount() {
 .rh-discount-form-page #rh-d13-form .rh-field > span,
 .rh-discount-form-page #rh-d13-eligible legend,
 .rh-discount-form-page #rh-d13-eligible label > span {
-  font-size: var(--ds-size-label);
+  font-size: var(--ds-size-body);
   font-weight: var(--ds-weight-medium);
   line-height: 1.5;
   color: color-mix(in srgb, var(--ds-color-text) 80%, transparent);
@@ -518,7 +517,7 @@ async function saveDiscount() {
   max-width: none;
   min-height: 50px;
   padding: 12px 16px;
-  font-size: var(--ds-size-label);
+  font-size: var(--ds-size-body);
   color: color-mix(in srgb, var(--ds-color-text) 70%, transparent);
   border-color: color-mix(in srgb, var(--ds-color-border-control) 12%, transparent);
   background: color-mix(in srgb, var(--ds-color-surface-subtle) 14%, white);
@@ -564,7 +563,7 @@ async function saveDiscount() {
     padding: var(--rh-auth-section-gap) 0;
   }
   .rh-discount-form-page #rh-d13-form .rh-d13-form-section:first-child {
-    padding-top: var(--rh-auth-section-gap);
+    padding-top: var(--ds-space-8);
   }
   .rh-discount-form-page .rh-d13-form-actions {
     margin-top: var(--rh-auth-section-gap);

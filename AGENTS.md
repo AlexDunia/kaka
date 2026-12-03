@@ -16,6 +16,19 @@ and authentication screens.
 Do not change layout or styling merely to apply the voice. When a task is about copy,
 keep the existing structure, classes, behavior, and data intact.
 
+# Overview navigation
+
+Every Overview action that routes to another page must use the shared guided
+navigation flow. Briefly highlight the existing menu item and any relevant tabs
+in order, then open the requested destination so organisers can learn the path.
+For example: Promotions & discounts, then Discounts, then Create discount code.
+Use the design system's colours, spacing and motion; do not simulate an AI cursor
+or click controls automatically. Navigation is a text link; creation is a button.
+Wait for each routed page to be ready. Cancel pending steps on user interaction,
+a different route or event, errors, or unmount. Respect reduced motion by navigating
+directly. Preserve keyboard access, modifier-click/new-tab behaviour, and normal
+browser history. Do not animate local filters or data changes as page navigation.
+
 # RUSH HOUR — PERMANENT ENGINEERING AND DEVELOPMENT INSTRUCTIONS
 
 You are working on Rush Hour, an event management and ticketing SaaS platform intended to progressively scale to millions of users.

@@ -365,3 +365,14 @@ body[data-rh-page='event-page'] #app .event-profile .ep-mobile-buy .ep-primary:h
     --ds-size-h1: var(--ds-size-public-home-hero-h1-mobile, 34px);
   }
 }
+
+/* Quiet creation actions retain a visible stroke without a filled surface. */
+#app .rh-button-stroke:not(:disabled):not(.disabled):not([aria-disabled='true']) {
+  background: transparent;
+  color: var(--ds-color-text);
+  border-color: var(--ds-color-border-control);
+}
+#app .rh-button-stroke:hover:not(:disabled):not(.disabled):not([aria-disabled='true']) {
+  background: transparent;
+  border-color: var(--ds-color-text);
+}

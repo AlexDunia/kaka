@@ -82,10 +82,15 @@ const showSuccessToast = (message) => {
 }
 
 const showManage = (destination) => {
-  const { view: key, ...filters } =
-    typeof destination === 'string' ? { view: destination } : destination || {}
+  const {
+    view: key,
+    replace = false,
+    ...filters
+  } = typeof destination === 'string' ? { view: destination } : destination || {}
   if (!viewKeys.includes(key)) return
-  router.push({ query: { view: key === 'overview' ? undefined : key, ...filters } })
+  router[replace ? 'replace' : 'push']({
+    query: { view: key === 'overview' ? undefined : key, ...filters },
+  })
   window.scrollTo({ top: 0, behavior: 'instant' })
 }
 
