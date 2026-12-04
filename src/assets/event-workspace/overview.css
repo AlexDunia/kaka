@@ -213,6 +213,52 @@
   }
 }
 
+/* Ticket types use the same inset glass cards as the Overview summary. */
+#app .event-workspace[data-rh-page='overview'] .content #ticket-types .tier-head {
+  background: var(--overview-heading-surface);
+  border-bottom: 1px solid var(--overview-card-stroke);
+}
+#app .event-workspace[data-rh-page='overview'] .content #ticket-types .overview-ticket-list {
+  display: grid;
+  gap: var(--ds-space-24);
+  padding: var(--ds-space-16) var(--overview-card-padding) 0;
+  background: var(--overview-body-surface);
+}
+#app .event-workspace[data-rh-page='overview'] .content #ticket-types .ticket-row {
+  min-width: 0;
+  padding: var(--ds-space-24);
+}
+#app .event-workspace[data-rh-page='overview'] .content #ticket-types .tier-label {
+  align-items: flex-start;
+  gap: var(--ds-space-16);
+}
+#app .event-workspace[data-rh-page='overview'] .content #ticket-types .tier-label > strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#app .event-workspace[data-rh-page='overview'] .content #ticket-types .tier-label > b {
+  flex-shrink: 0;
+  color: var(--ds-color-text);
+  font-weight: var(--ds-weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+#app .event-workspace[data-rh-page='overview'] .content #ticket-types .bar > span {
+  background: var(--pink);
+}
+#app .event-workspace[data-rh-page='overview'] .content #ticket-types .tier-footer {
+  margin-top: var(--ds-space-24);
+  border-top: 0;
+  padding-block: 0;
+}
+@media (max-width: 760px) {
+  #app .event-workspace[data-rh-page='overview'] .content #ticket-types .overview-ticket-list {
+    padding: var(--ds-space-12) var(--ds-space-16) 0;
+  }
+  #app .event-workspace[data-rh-page='overview'] .content #ticket-types .ticket-row {
+    padding: var(--ds-space-20);
+  }
+}
+
 /* Weekly source headings sit below the section title in the hierarchy. */
 #app
   .event-workspace[data-rh-page='overview']

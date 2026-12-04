@@ -390,51 +390,52 @@ function navigate(view, query = {}) {
             }}
           </h3>
         </div>
-        <div v-for="(tier, i) in tiers" :key="tier.id" class="ticket-row">
-          <div class="tier-label">
-            <strong
-              >{{ tier.name }}
-              <span v-if="tier.sold_percent >= 80 && event.phase !== 'ended'" class="nx-chip">{{
-                tier.sold_percent >= 100
-                  ? isFree
-                    ? 'All places taken'
-                    : 'Sold out'
-                  : isFree
-                    ? 'Few places left'
-                    : 'Few tickets left'
-              }}</span></strong
-            ><b>{{ percent(tier.sold_percent) }} {{ unitAction }}</b>
-          </div>
-          <div class="tier-meta">
-            <template v-if="event.phase === 'ended'"
-              >{{ number(tier.sold_units) }} {{ unitAction
-              }}<template v-if="tier.effective_capacity_units != null">
-                out of {{ number(tier.effective_capacity_units) }}
+        <div class="overview-ticket-list">
+          <div v-for="tier in tiers" :key="tier.id" class="ticket-row">
+            <div class="tier-label">
+              <strong
+                >{{ tier.name }}
+                <span v-if="tier.sold_percent >= 80 && event.phase !== 'ended'" class="nx-chip">{{
+                  tier.sold_percent >= 100
+                    ? isFree
+                      ? 'All places taken'
+                      : 'Sold out'
+                    : isFree
+                      ? 'Few places left'
+                      : 'Few tickets left'
+                }}</span></strong
+              ><b>{{ percent(tier.sold_percent) }} {{ unitAction }}</b>
+            </div>
+            <div class="tier-meta">
+              <template v-if="event.phase === 'ended'"
+                >{{ number(tier.sold_units) }} {{ unitAction
+                }}<template v-if="tier.effective_capacity_units != null">
+                  out of {{ number(tier.effective_capacity_units) }}
+                  {{
+                    isFree
+                      ? bookingNoun(tier.effective_capacity_units)
+                      : unitNoun(tier, tier.effective_capacity_units)
+                  }}</template
+                ></template
+              >
+              <template v-else
+                >{{ number(tier.sold_units) }} {{ unitAction }} · {{ number(tier.available_units) }}
                 {{
-                  isFree
-                    ? bookingNoun(tier.effective_capacity_units)
-                    : unitNoun(tier, tier.effective_capacity_units)
-                }}</template
-              ></template
+                  isFree ? bookingNoun(tier.available_units) : unitNoun(tier, tier.available_units)
+                }}
+                left</template
+              >
+            </div>
+            <div
+              class="bar"
+              role="progressbar"
+              :aria-label="`${tier.name} ${unitAction}`"
+              :aria-valuenow="Math.min(100, Math.max(0, tier.sold_percent || 0))"
+              aria-valuemin="0"
+              aria-valuemax="100"
             >
-            <template v-else
-              >{{ number(tier.sold_units) }} {{ unitAction }} · {{ number(tier.available_units) }}
-              {{
-                isFree ? bookingNoun(tier.available_units) : unitNoun(tier, tier.available_units)
-              }}
-              left</template
-            >
-          </div>
-          <div
-            class="bar"
-            :class="{ general: i === 1, vip: i === 2 }"
-            role="progressbar"
-            :aria-label="`${tier.name} ${unitAction}`"
-            :aria-valuenow="Math.min(100, Math.max(0, tier.sold_percent || 0))"
-            aria-valuemin="0"
-            aria-valuemax="100"
-          >
-            <span :style="{ width: progress(tier.sold_percent) }" />
+              <span :style="{ width: progress(tier.sold_percent) }" />
+            </div>
           </div>
         </div>
         <p v-if="!tiers.length" class="workspace-empty">
