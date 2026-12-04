@@ -1,3 +1,11 @@
+#app .event-workspace[data-rh-page='overview'] {
+  --rh-overview-surface-background: linear-gradient(
+    110deg,
+    rgb(241 242 244 / 60%) 0%,
+    rgb(232 234 238 / 60%) 100%
+  );
+}
+
 /* One owner for workspace card-header rhythm. Important resets are intentional:
    legacy page CSS and the global typography layer also use important margins. */
 #app .event-workspace .content .rh-card-heading {
@@ -143,4 +151,61 @@
 }
 #app .event-workspace .content .weekly-snapshot .snapshot-card-heading {
   padding-block: calc(var(--ds-space-24) - 2px) !important;
+}
+
+/* Overview summary and period sales share one card, header and body geometry. */
+#app .event-workspace .content .overview-section-card {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 0 !important;
+  border: 1px solid var(--ds-color-border-card);
+  border-radius: var(--ds-radius-card);
+  background: var(--ds-color-surface);
+  box-shadow: var(--ds-shadow-card);
+}
+#app
+  .event-workspace
+  .content
+  :is(#rh-overview-glance, .weekly-snapshot)
+  > .overview-section-card-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-16);
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  margin: 0 !important;
+  padding: var(--ds-space-12) var(--ds-space-24) !important;
+  border: 1px solid color-mix(in srgb, var(--ds-color-text) 7%, transparent);
+  border-radius: var(--ds-radius-card) var(--ds-radius-card) 0 0;
+  background: var(--rh-overview-surface-background);
+}
+#app .event-workspace .content #rh-overview-glance > .overview-section-card-heading {
+  border-color: color-mix(in srgb, var(--ds-color-text) 3%, transparent);
+  background: linear-gradient(110deg, rgb(241 242 244 / 45%) 0%, rgb(232 234 238 / 45%) 100%);
+}
+#app .event-workspace .content :is(#glance-title, #weekly-snapshot-title) {
+  min-height: 39px;
+  font-family: var(--ds-font-heading) !important;
+  font-size: var(--ds-size-h3) !important;
+  font-weight: var(--ds-weight-semibold) !important;
+  line-height: 1.25 !important;
+}
+#app .event-workspace .content .overview-section-card > .overview-section-card-body {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: var(--ds-space-24);
+}
+@media (max-width: 760px) {
+  #app
+    .event-workspace
+    .content
+    :is(#rh-overview-glance, .weekly-snapshot)
+    > .overview-section-card-heading {
+    padding-inline: var(--ds-space-16) !important;
+  }
+  #app .event-workspace .content .overview-section-card > .overview-section-card-body {
+    padding: var(--ds-space-16);
+  }
 }

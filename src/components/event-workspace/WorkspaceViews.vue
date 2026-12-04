@@ -417,12 +417,12 @@ function handleSubmit(e) {
       @notify="$emit('notify', $event)"
     />
     <WorkspacePromotionSkeleton
-      v-if="['discounts', 'discount-detail', 'discount-form'].includes(page) && discountsSkeleton"
+      v-if="['discount-detail', 'discount-form'].includes(page) && discountsSkeleton"
       :variant="page"
     />
     <div
       v-if="['discounts', 'discount-detail', 'discount-form'].includes(page)"
-      v-show="!discountsSkeleton"
+      v-show="page === 'discounts' || !discountsSkeleton"
       style="display: contents"
     >
       <WorkspaceDiscountForm
@@ -449,6 +449,7 @@ function handleSubmit(e) {
         :event-id="eventId"
         :codes="codes"
         :code-status="codeStatus"
+        :loading="discountsSkeleton"
         @navigate="navigateDiscount"
         @notify="$emit('notify', $event)"
       />

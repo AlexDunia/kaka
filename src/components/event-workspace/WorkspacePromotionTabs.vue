@@ -1,11 +1,12 @@
 <script setup>
 import { nextTick, ref } from 'vue'
 import { pngIconUrl } from '@/constants/pngIcons'
-defineProps({ selected: String })
+const props = defineProps({ selected: String })
 const emit = defineEmits(['navigate'])
 const buttons = ref([])
 const tabs = ['promotion', 'discounts']
 function select(tab) {
+  if (tab === props.selected) return
   emit('navigate', { view: 'share', ...(tab === 'discounts' ? { tab } : {}) })
 }
 async function keys(event, index) {
@@ -44,7 +45,6 @@ async function keys(event, index) {
           alt=""
         />
         {{ tab === 'promotion' ? 'Promotions' : 'Discounts' }}
-        <span class="rh-promotion-tab-line" aria-hidden="true" />
       </button>
     </div>
   </header>

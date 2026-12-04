@@ -261,9 +261,7 @@ watch(
         @view="downloadLinks(ready)"
       />
     </Teleport>
-    <WorkspacePromotionSkeleton v-if="pageSkeleton" variant="promote" />
     <div
-      v-show="!pageSkeleton"
       id="rh-promo-panel-promotion"
       class="rh-promo-panel"
       role="tabpanel"
@@ -284,148 +282,147 @@ watch(
           <p>Create sharing links and help more guests find your event.</p>
         </div>
         <div class="rh-promotion-hero-action">
-          <button
-            class="rh-button rh-button-dark"
-            type="button"
-            :disabled="loading || !!loadError"
-            @click="openCreate"
-            :aria-busy="loading"
-          >
-            {{ links.length ? 'Add sharing links' : 'Create sharing links' }}
+          <button class="rh-button rh-button-dark" type="button" @click="openCreate">
+            Create sharing links
           </button>
         </div>
       </header>
-      <div
-        v-if="links.length"
-        class="rh35-quick rh-promotion-summary"
-        aria-label="Promotion at a glance"
-      >
-        <article class="rh35-summary">
-          <span
-            ><img class="rh-promotion-emoji" :src="pngIconUrl('link')" alt="" />Social links</span
-          ><strong>{{ links.length }}</strong>
-        </article>
-        <article class="rh35-summary">
-          <span
-            ><img class="rh-promotion-emoji" :src="pngIconUrl('chart')" alt="" />Most buyers</span
-          ><strong class="rh36-top-platform">{{ topLink }}</strong>
-        </article>
-        <article class="rh35-summary">
-          <span
-            ><img class="rh-promotion-emoji" :src="pngIconUrl('chart')" alt="" />Highest
-            converting</span
-          >
-          <strong>{{
-            highestConverting.length
-              ? highestConverting.map((link) => link.label).join(', ')
-              : 'No tracked purchases yet'
-          }}</strong>
-          <small v-if="highestConverting.length"
-            >{{ Number(highestConverting[0].conversion_percent) }}% of tracked visitors
-            {{ event.ticket_mode === 'free' ? 'registered' : 'bought tickets' }}</small
-          >
-        </article>
-      </div>
-      <section class="rh33-section rh33-card" aria-labelledby="rh33-share-heading">
-        <div class="rh33-card-pad">
-          <header class="rh-sharing-header rh-card-heading rh-card-heading--inset">
-            <div class="rh-sharing-header-copy">
-              <h2 id="rh33-share-heading">
-                <img class="rh-promotion-emoji" :src="pngIconUrl('link')" alt="" />Your sharing
-                links
-              </h2>
-              <p class="rh-sharing-description">Copy each link and share it on its matching app.</p>
-              <p v-if="loading" class="rh-sharing-status" role="status">
-                Getting your sharing links...
-              </p>
-              <div v-else-if="loadError" class="promo-error" role="alert">
-                {{ loadError }}
-                <button class="rh33-action secondary" type="button" @click="loadLinks">
-                  Try again
-                </button>
-              </div>
-              <p v-else-if="!links.length" class="rh-sharing-status" role="status">
-                You haven't created any sharing links yet.
-              </p>
-            </div>
-            <div v-if="links.length" class="rh-sharing-tools">
-              <WorkspaceCopyButton
-                button-class="rh33-action secondary"
-                compact
-                text="Copy all"
-                :value="linkText(links)"
-                label="Copy all sharing links"
-                @notify="$emit('notify', $event)"
-              />
-              <button class="rh33-action" type="button" @click="downloadLinks()">
-                Download links
-              </button>
-            </div>
-          </header>
-          <div v-if="links.length" class="rh33-links-area rh-sharing-list-area">
-            <div class="rh33-link-list">
-              <div v-for="link in links" :key="link.source_code" class="rh33-link-entry">
-                <WorkspacePlatformIcon :platform="platformFor(link).key" />
-                <div>
-                  <strong>{{ link.label }}</strong
-                  ><small class="rh34-only"
-                    >Share this link <strong>only</strong> on
-                    <em class="rh36-social-name" :data-channel="platformFor(link).key">{{
-                      link.label
-                    }}</em
-                    >.</small
-                  >
-                </div>
-                <div class="rh33-link-actions">
-                  <WorkspaceCopyButton
-                    button-class="rh33-action secondary small"
-                    compact
-                    text="Copy"
-                    :value="sourceUrl(link)"
-                    :label="`Copy ${link.label} link`"
-                    @notify="$emit('notify', $event)"
-                  /><button
-                    class="rh33-action tertiary small"
-                    type="button"
-                    @click="openShare(link)"
-                  >
-                    Share
+      <WorkspacePromotionSkeleton v-if="pageSkeleton" variant="promote" body-only />
+      <div v-show="!pageSkeleton" style="display: contents">
+        <div
+          v-if="links.length"
+          class="rh35-quick rh-promotion-summary"
+          aria-label="Promotion at a glance"
+        >
+          <article class="rh35-summary">
+            <span
+              ><img class="rh-promotion-emoji" :src="pngIconUrl('link')" alt="" />Social links</span
+            ><strong>{{ links.length }}</strong>
+          </article>
+          <article class="rh35-summary">
+            <span
+              ><img class="rh-promotion-emoji" :src="pngIconUrl('chart')" alt="" />Most buyers</span
+            ><strong class="rh36-top-platform">{{ topLink }}</strong>
+          </article>
+          <article class="rh35-summary">
+            <span
+              ><img class="rh-promotion-emoji" :src="pngIconUrl('chart')" alt="" />Highest
+              converting</span
+            >
+            <strong>{{
+              highestConverting.length
+                ? highestConverting.map((link) => link.label).join(', ')
+                : 'No tracked purchases yet'
+            }}</strong>
+            <small v-if="highestConverting.length"
+              >{{ Number(highestConverting[0].conversion_percent) }}% of tracked visitors
+              {{ event.ticket_mode === 'free' ? 'registered' : 'bought tickets' }}</small
+            >
+          </article>
+        </div>
+        <section class="rh33-section rh33-card" aria-labelledby="rh33-share-heading">
+          <div class="rh33-card-pad">
+            <header class="rh-sharing-header rh-card-heading rh-card-heading--inset">
+              <div class="rh-sharing-header-copy">
+                <h2 id="rh33-share-heading">
+                  <img class="rh-promotion-emoji" :src="pngIconUrl('link')" alt="" />Your sharing
+                  links
+                </h2>
+                <p class="rh-sharing-description">
+                  Copy each link and share it on its matching app.
+                </p>
+                <p v-if="loading" class="rh-sharing-status" role="status">
+                  Getting your sharing links...
+                </p>
+                <div v-else-if="loadError" class="promo-error" role="alert">
+                  {{ loadError }}
+                  <button class="rh33-action secondary" type="button" @click="loadLinks">
+                    Try again
                   </button>
                 </div>
+                <p v-else-if="!links.length" class="rh-sharing-status" role="status">
+                  You haven't created any sharing links yet.
+                </p>
+              </div>
+              <div v-if="links.length" class="rh-sharing-tools">
+                <WorkspaceCopyButton
+                  button-class="rh33-action secondary"
+                  compact
+                  text="Copy all"
+                  :value="linkText(links)"
+                  label="Copy all sharing links"
+                  @notify="$emit('notify', $event)"
+                />
+                <button class="rh33-action" type="button" @click="downloadLinks()">
+                  Download links
+                </button>
+              </div>
+            </header>
+            <div v-if="links.length" class="rh33-links-area rh-sharing-list-area">
+              <div class="rh33-link-list">
+                <div v-for="link in links" :key="link.source_code" class="rh33-link-entry">
+                  <WorkspacePlatformIcon :platform="platformFor(link).key" />
+                  <div>
+                    <strong>{{ link.label }}</strong
+                    ><small class="rh34-only"
+                      >Share this link <strong>only</strong> on
+                      <em class="rh36-social-name" :data-channel="platformFor(link).key">{{
+                        link.label
+                      }}</em
+                      >.</small
+                    >
+                  </div>
+                  <div class="rh33-link-actions">
+                    <WorkspaceCopyButton
+                      button-class="rh33-action secondary small"
+                      compact
+                      text="Copy"
+                      :value="sourceUrl(link)"
+                      :label="`Copy ${link.label} link`"
+                      @notify="$emit('notify', $event)"
+                    /><button
+                      class="rh33-action tertiary small"
+                      type="button"
+                      @click="openShare(link)"
+                    >
+                      Share
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      </section>
-      <section
-        v-if="links.length"
-        class="rh33-section rh-sharing-sources"
-        aria-labelledby="rh33-sources-heading"
-      >
-        <div class="rh33-section-heading rh-card-heading rh-card-heading--plain">
-          <div>
-            <h2 id="rh33-sources-heading">
-              <AuthenticatedEmoji name="link" />Which links bring more buyers?
-            </h2>
-            <p>See how your sharing links help people find your event and buy tickets.</p>
-          </div>
-        </div>
-        <div class="rh35-source-results" aria-live="polite">
-          <div v-for="link in links" :key="link.source_code" class="rh35-source-row">
-            <WorkspacePlatformIcon :platform="platformFor(link).key" />
-            <div class="rh35-source-body">
-              <div class="rh35-source-top">
-                <strong>{{ link.label }}</strong
-                ><span>{{ Number(link.buyers || 0) }} buyers</span>
-              </div>
-              <div class="rh35-source-bar">
-                <span :style="{ width: `${(Number(link.buyers || 0) / maxBuyers) * 100}%` }" />
-              </div>
-              <small>{{ Number(link.views || link.unique_visitors || 0) }} visitors</small>
+        </section>
+        <section
+          v-if="links.length"
+          class="rh33-section rh-sharing-sources"
+          aria-labelledby="rh33-sources-heading"
+        >
+          <div class="rh33-section-heading rh-card-heading rh-card-heading--plain">
+            <div>
+              <h2 id="rh33-sources-heading">
+                <AuthenticatedEmoji name="link" />Which links bring more buyers?
+              </h2>
+              <p>See how your sharing links help people find your event and buy tickets.</p>
             </div>
           </div>
-        </div>
-      </section>
+          <div class="rh35-source-results" aria-live="polite">
+            <div v-for="link in links" :key="link.source_code" class="rh35-source-row">
+              <WorkspacePlatformIcon :platform="platformFor(link).key" />
+              <div class="rh35-source-body">
+                <div class="rh35-source-top">
+                  <strong>{{ link.label }}</strong
+                  ><span>{{ Number(link.buyers || 0) }} buyers</span>
+                </div>
+                <div class="rh35-source-bar">
+                  <span :style="{ width: `${(Number(link.buyers || 0) / maxBuyers) * 100}%` }" />
+                </div>
+                <small>{{ Number(link.views || link.unique_visitors || 0) }} visitors</small>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
     </div>
 
     <dialog

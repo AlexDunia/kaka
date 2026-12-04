@@ -7,12 +7,22 @@
     .order-details-page,
     .tradelog-dashboard
   ) {
+  --rh-card-content-gap: var(--ds-space-8);
   --rh-auth-section-gap: var(--ds-rhythm-auth-section-gap);
   --rh-auth-tab-gap: var(--ds-rhythm-auth-tab-gap);
   --rh-auth-page-width: var(--ds-rhythm-page-width);
   --rh-auth-card-gap: var(--ds-rhythm-card-gap);
   --ds-rhythm-section-gap: var(--rh-auth-section-gap);
   --rh30-section-gap: var(--rh-auth-section-gap);
+}
+
+#app .event-workspace {
+  --rh-discount-hero-background: linear-gradient(110deg, #f1f2f4 0%, #e8eaee 100%);
+}
+#app .event-workspace .rh-app-side .rh-side-link.selected,
+#app .event-workspace .rh-app-side .rh-side-link.selected:hover,
+#app .event-workspace .workspace-mobile-nav [aria-current='page'] {
+  background: var(--rh-discount-hero-background);
 }
 
 /* The header and every routed form/detail screen use the same content rail. */
@@ -83,6 +93,8 @@
   margin-inline: auto !important;
 }
 #app .event-workspace[data-rh-page='overview'] .content > .rh-overview-section {
+  box-sizing: border-box;
+  min-width: 0;
   margin-top: 0 !important;
   margin-bottom: var(--rh-auth-section-gap) !important;
 }
@@ -101,7 +113,7 @@
   max-width: none;
   padding-inline: var(--ds-space-32);
   padding-block: var(--ds-space-24);
-  min-height: 304px;
+  min-height: 288px;
 }
 #app .event-workspace .rh29-home-content {
   padding-top: var(--rh-auth-section-gap) !important;
@@ -147,7 +159,7 @@
   padding-block: var(--ds-space-48);
   padding-inline: var(--ds-space-32);
   border-radius: var(--ds-radius-overlay);
-  background: linear-gradient(110deg, #f1f2f4 0%, #e8eaee 100%);
+  background: var(--rh-discount-hero-background);
   gap: var(--ds-space-32);
 }
 #app .event-workspace .rh-discount-hero-copy {
@@ -701,6 +713,7 @@
     padding-inline: var(--ds-space-24);
   }
   #app .event-workspace[data-rh-page='overview'] #event-preview .event-hero-main {
+    padding-block: var(--ds-space-20);
     padding-inline: var(--ds-space-24);
     min-height: 0;
   }
@@ -747,4 +760,36 @@
   #app .event-workspace #event-preview .hero-countdown::before {
     display: none;
   }
+}
+
+/* Summary labels and their values share the same compact reading rhythm. */
+#app .event-workspace .content :is(.rh-summary-card, .rh35-summary) > span + strong {
+  margin-top: var(--rh-card-content-gap);
+}
+
+/* Summary values share one size across organiser screens and breakpoints.
+   Important overrides the legacy workspace's fixed metric font sizes. */
+#app
+  .event-workspace
+  .content
+  :is(
+    #rh-overview-glance .metric-value,
+    #insights .mini-item > strong,
+    .rh-summary-card > strong,
+    .rh35-summary > strong,
+    .rh35-detail-stats article > strong,
+    .rh29-kpi > strong,
+    .snapshot-number,
+    .rh-dc-numbers strong,
+    .rh-dc-manage-meta strong,
+    .rhe-summary .rhe-card > strong,
+    .rhea-overview .rhe-card > strong,
+    .rhea-metrics .rhe-card > strong,
+    .rhea-ticket-metrics .rhe-card > strong,
+    .rhea-metric,
+    .rhe-ledger strong,
+    .rhe-total-count > div > strong,
+    .rhe-total-percent
+  ) {
+  font-size: var(--ds-size-metric) !important;
 }

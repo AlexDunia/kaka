@@ -178,6 +178,18 @@ const pageSkeleton = usePageLoading({
       route.query.attendeePage,
     ].join(':'),
 })
+// Ready tabbed shells stay mounted while their own body requests load.
+const showPageSkeleton = computed(
+  () =>
+    pageSkeleton.value &&
+    !(
+      props.overview &&
+      !props.loading &&
+      ['promote', 'discounts', 'attendees', 'checkin', 'earnings', 'settings', 'edit'].includes(
+        page.value,
+      )
+    ),
+)
 const navigationGuide = ref(null)
 let expectedOverviewRoute
 let overviewJourneyOrigin
@@ -500,18 +512,18 @@ const phase = computed(
       >
       <main
         class="main-inner content"
-        :aria-busy="pageSkeleton"
-        :data-page-loading="pageSkeleton || undefined"
+        :aria-busy="showPageSkeleton"
+        :data-page-loading="showPageSkeleton || undefined"
       >
         <WorkspacePromotionSkeleton
           v-if="
-            pageSkeleton &&
+            showPageSkeleton &&
             ['promote', 'discounts', 'discount-form', 'discount-detail'].includes(page)
           "
           :variant="page"
           class="auth-skeleton"
         />
-        <AuthenticatedPageSkeleton v-else-if="pageSkeleton" :variant="skeletonVariant" />
+        <AuthenticatedPageSkeleton v-else-if="showPageSkeleton" :variant="skeletonVariant" />
         <section v-if="error && !loading" class="rh-module workspace-empty" role="alert">
           <h1>
             {{

@@ -19,7 +19,7 @@ try {
     const app = createSSRApp(Overview, {
       overview: {
         event: { id: 31, title: 'Sample event', timezone: 'Africa/Lagos' },
-        sales: { units_sold: 18, this_week_units: 0 },
+        sales: { units_sold: 18, this_week_units: 0, week_status: 'no_sales' },
         revenue: { total_minor: 11650000 },
         generated_at: '2026-11-30T12:00:00Z',
         sales_trend: { all: series },
@@ -44,64 +44,29 @@ try {
     sample.state.points.map((point) => point.units_sold),
     [9, 9, 0],
   )
-  assert.equal(sample.state.chartTotal, 18)
-  assert.equal(sample.state.detailWeek, '2026-11-16')
-  assert.equal(sample.state.selectedWeek, '2026-11-16')
-  assert.match(sample.html, /has-week-details/)
-  assert.match(sample.html, /Tap any week to see its full stats/)
-  assert.match(sample.html, /weekly-sales-week-total[^>]*>9 tickets sold/)
-  assert.deepEqual(sample.state.chartTicks, [12, 9, 6, 3, 0])
-  assert.equal(sample.state.weeklyLine, '50,45 150,45 250,180')
-  assert.match(sample.html, /weekly-sales-axis/)
-  assert.match(sample.html, /<polyline[^>]*points="50,45 150,45 250,180"/)
-  assert.equal(sample.state.currentWeek, '2026-11-30')
-  assert.equal(
-    (sample.html.match(/<button[^>]*class="[^"]*\bweekly-sales-column\b/g) || []).length,
-    3,
-  )
-  assert.match(sample.html, /height:75%/)
-  assert.match(sample.html, /height:0%/)
-  assert.match(sample.html, /is-zero/)
-  assert.match(sample.html, /this week so far/)
-  assert.match(sample.html, /weekly-sales-week[^>]*>Week 1/)
-  assert.match(sample.html, /weekly-sales-week[^>]*>Week 2/)
-  assert.match(sample.html, /weekly-sales-week[^>]*>Week 3/)
-  assert.equal((sample.html.match(/class="[^"]*\boverview-card-heading\b/g) || []).length, 4)
-  assert.doesNotMatch(sample.html, /class="weekly-sales-detail"/)
   assert.doesNotMatch(
     sample.html,
-    /class="filter-label"|class="chart-footer"|<small>tickets<\/small>/,
+    /weekly-sales-layout|weekly-sales-details|When did your guests buy tickets|Daily ticket sales/,
   )
   assert.equal(
-    sample.state.chartWeekRange({ date: '2026-11-16', end_date: '2026-11-22' }),
-    '16–22 Nov 2026',
+    sample.state.openWeek,
+    undefined,
+    'removed chart must not keep a second weekly request handler',
   )
-  assert.match(
-    sample.state.chartWeekRange({ date: '2026-12-28', end_date: '2027-01-03' }),
-    /2026.*2027/,
-  )
-  assert.equal(
-    sample.state.chartWeekRange({ date: '2026-11-30', end_date: '2026-11-30' }),
-    '30 Nov 2026',
-  )
-  assert.doesNotMatch(sample.html, /has-many-weeks|Scroll to compare|workspace-sales-fade/)
-  sample.state.selectedWeek = '2026-11-16'
-  assert.equal(sample.state.detailPoint.units_sold, 9)
+  assert.equal(sample.state.currentWeek, '2026-11-30')
   const empty = await capture([])
-  assert.match(empty.html, /weekly sales will appear/)
+  assert.deepEqual(empty.state.points, [])
   assert.doesNotMatch(empty.html, /weekly-sales-column/)
   const zero = await capture([{ date: '2026-11-30', units_sold: 0 }])
-  assert.match(zero.html, /No tickets sold in these weeks/)
-  assert.equal(zero.state.chartTotal, 0)
+  assert.equal(zero.state.points[0].units_sold, 0)
   const long = await capture(
     Array.from({ length: 50 }, (_, index) => ({
       date: new Date(Date.UTC(2026, 0, 1 + index * 7)).toISOString().slice(0, 10),
       units_sold: index,
     })),
   )
-  assert.match(long.html, /weekly-sales-plot-scroll/)
-  assert.match(long.html, /Scroll to compare more weeks/)
-  assert.equal(long.state.chartTotal, 1225)
+  assert.equal(long.state.points.length, 50)
+  assert.doesNotMatch(long.html, /weekly-sales-plot-scroll/)
   const invalid = await capture([{ date: '2026-11-30', units_sold: 1 }], {
     event: { timezone: 'Invalid/Zone' },
   })
@@ -112,6 +77,7 @@ try {
       capacity_units: 100,
       this_week_units: 6,
       week_growth_state: 'up',
+      week_status: 'higher',
       week_growth_percent: 50,
     },
     buyers: { unique_buyers: 12, average_spend_minor: 900000 },
@@ -141,13 +107,14 @@ try {
       },
     ],
   })
-  assert.match(personal.html, /Out of 100 tickets/)
-  assert.match(personal.html, /50% more tickets sold than last week/)
+  assert.match(personal.html, /You&#39;ve sold 18 tickets out of 100 tickets/)
+  assert.equal(personal.state.bookingTrend, 'This week is higher than last week.')
   assert.match(personal.html, /From 12 ticket buyers/)
   assert.match(personal.html, /Visitors who bought tickets<\/span><b[^>]*>8<\/b>/)
   assert.match(personal.html, /7 tables left/)
   assert.match(personal.html, /4 people bought tickets through this link/)
-  assert.match(personal.html, /You&#39;ve sold this week/)
+  assert.match(personal.html, /Tickets left/)
+  assert.doesNotMatch(personal.html, /This week, you&#39;ve sold/)
   assert.match(personal.html, /Which tickets did your guests buy/)
   assert.doesNotMatch(personal.html, /\b(?:book|booked|booking|bookings)\b/i)
   assert.match(personal.html, /Your event page was viewed/)
@@ -165,7 +132,7 @@ try {
   assert.equal(free.warnings.length, 0)
   assert.equal(free.state.registrationOrders, 3)
   assert.equal(free.state.registrationGuestTotal, 6)
-  assert.match(free.html, /6 places taken/)
+  assert.equal(free.state.points[0].units_sold, 6)
   assert.match(free.html, /Your event is free/)
   assert.doesNotMatch(
     free.html,
@@ -186,7 +153,7 @@ try {
     ],
   })
   assert.match(ended.html, /Here&#39;s how your event did/)
-  assert.match(ended.html, /You sold 18 out of 100 tickets/)
+  assert.match(ended.html, /You&#39;ve sold 18 tickets out of 100 tickets/)
   assert.doesNotMatch(ended.html, /Event ended/)
   assert.match(ended.html, /18 sold out of 100 tickets/)
   assert.doesNotMatch(ended.html, /tickets left|still available|Nearly booked up/)
@@ -194,18 +161,20 @@ try {
     event: { phase: 'upcoming' },
     sales: { units_sold: 18, capacity_units: 100, available_units: 80, reserved_units: 2 },
   })
-  assert.match(reserved.html, /You have 80 tickets left/)
+  assert.match(reserved.html, /You&#39;ve sold 18 tickets out of 100 tickets/)
   assert.doesNotMatch(reserved.html, /82 tickets left/)
+  assert.match(reserved.html, /80 tickets/)
+  assert.equal(reserved.state.availabilityNote, '2 tickets are reserved.')
   const soldOut = await capture([], {
     event: { phase: 'upcoming' },
     sales: { units_sold: 100, capacity_units: 100, available_units: 0 },
   })
-  assert.match(soldOut.html, /Your event is sold out!/)
+  assert.match(soldOut.html, /You&#39;ve sold 100 tickets out of 100 tickets/)
   const held = await capture([], {
     event: { phase: 'upcoming' },
     sales: { units_sold: 18, capacity_units: 100, available_units: 0, reserved_units: 82 },
   })
-  assert.doesNotMatch(held.html, /Your event is sold out!/)
+  assert.match(held.html, /You&#39;ve sold 18 tickets out of 100 tickets/)
   const singular = await capture([], {
     sales: { units_sold: 1, capacity_units: 10, this_week_units: 1 },
     traffic: { page_views: 1 },
@@ -217,8 +186,48 @@ try {
   assert.match(singular.html, /Your event link/)
   assert.match(singular.html, /1 person bought tickets through this link/)
   assert.doesNotMatch(singular.html, /Direct link link|Fri, 20 Nov/)
-  const noSales = await capture([], { sales: { units_sold: 0, capacity_units: 100 } })
-  assert.match(noSales.html, /No one has bought a ticket yet/)
+  const noSales = await capture([], {
+    sales: { units_sold: 0, capacity_units: 100, week_status: 'no_sales' },
+  })
+  assert.match(noSales.html, /You&#39;ve sold 0 tickets out of 100 tickets/)
+  assert.doesNotMatch(
+    noSales.html,
+    /No tickets sold this week yet|No tickets sold in these weeks|You sold 0 out of/,
+  )
+  assert.equal(noSales.state.bookingTrend, 'Your first sale is still to come.')
+  for (const [status, text] of Object.entries({
+    highest: 'This is your highest-selling week.',
+    tied_highest: 'This week matches your highest-selling week.',
+    higher: 'This week is higher than last week.',
+    lower: 'This week is lower than last week.',
+    same: 'This week is level with last week.',
+    first_sales: 'Your first sales are this week.',
+  })) {
+    const view = await capture([], {
+      sales: { units_sold: 18, this_week_units: 3, week_status: status },
+    })
+    assert.equal(
+      view.state.bookingTrend,
+      text,
+      `weekly status ${status} must use the server status`,
+    )
+    assert.doesNotMatch(view.html, /\d+% (more|fewer)/)
+  }
+  const weeklyEarnings = await capture([], {
+    event: { id: 31, phase: 'upcoming' },
+    sales: { units_sold: 0, capacity_units: 48, this_week_units: 0 },
+    revenue: { total_minor: 90000000, this_week_minor: 12500000, currency: 'NGN' },
+  })
+  assert.match(weeklyEarnings.html, /Here&#39;s how your event is doing/)
+  assert.match(weeklyEarnings.html, /You&#39;ve sold 0 tickets out of 48 tickets/)
+  assert.match(weeklyEarnings.html, /You&#39;ve made/)
+  assert.doesNotMatch(weeklyEarnings.html, /You&#39;ve made from ticket sales/)
+  assert.equal(
+    weeklyEarnings.html.split(weeklyEarnings.state.amount(12500000, true)).length - 1,
+    1,
+    'weekly earnings must appear only once',
+  )
+
   const { useWorkspacePrivacy } = await server.ssrLoadModule(
     '/src/composables/useWorkspacePrivacy.js',
   )
@@ -228,7 +237,6 @@ try {
   assert.doesNotMatch(privateView.html, /No revenue yet/)
   assert.match(privateView.html, /••••••/)
   privacy.amountsHidden.value = false
-  assert.match(sample.html, /repeat\(5, minmax\(0, 1fr\)\)/)
   assert.match(sample.html, /Your ticket sales/)
   const { default: Snapshot } = await server.ssrLoadModule(
     '/src/components/event-workspace/WorkspaceWeeklySnapshot.vue',
@@ -263,7 +271,7 @@ try {
   assert.match(snapshotHtml, /Sydney/)
   assert.match(snapshotHtml, /9 tickets/)
   assert.match(snapshotHtml, /Your ticket sales in week 1/)
-  assert.match(snapshotHtml, /16 November - 22 November 2026/)
+  assert.match(snapshotHtml, /16 Nov – 22 Nov 2026/)
   assert.match(snapshotHtml, /width:60%/)
   assert.doesNotMatch(snapshotHtml, /Previous week|Next week|snapshot-navigation/)
   assert.match(snapshotHtml, /<select[^>]*id="snapshot-period"/)
@@ -277,7 +285,7 @@ try {
   assert.match(snapshotHtml, /SAVE15/)
   assert.match(snapshotHtml, /<td[^>]*>2 orders<\/td>/)
 
-  assert.match(snapshotHtml, /appear in both cards/)
+  assert.doesNotMatch(snapshotHtml, /Sharing links show|appear in both cards/)
   const limitedSnapshot = await renderToString(
     createSSRApp(Snapshot, {
       points: sample.state.points,
@@ -299,6 +307,26 @@ try {
   assert.match(limitedSnapshot, /href="\/dashboard\/events\/31\?view=share/)
   assert.doesNotMatch(limitedSnapshot, /<button[^>]*>\s*Go to/)
 
+  const currentWeekSnapshot = await renderToString(
+    createSSRApp(Snapshot, {
+      points: sample.state.points,
+      selectedWeek: '2026-11-16',
+      currentWeek: '2026-11-16',
+      details: snapshotData,
+      weeklyStatus: 'This is your highest-selling week.',
+    }),
+  )
+  assert.match(currentWeekSnapshot, /This is your highest-selling week/)
+  const pastWeekSnapshot = await renderToString(
+    createSSRApp(Snapshot, {
+      points: sample.state.points,
+      selectedWeek: '2026-11-16',
+      currentWeek: '2026-11-30',
+      details: snapshotData,
+      weeklyStatus: 'This is your highest-selling week.',
+    }),
+  )
+  assert.doesNotMatch(pastWeekSnapshot, /This is your highest-selling week/)
   const allTimeSnapshot = await renderToString(
     createSSRApp(Snapshot, {
       points: sample.state.points,
@@ -330,7 +358,9 @@ try {
     }),
   )
   assert.match(noCodesSnapshot, /You have no discount codes yet/)
-  assert.match(noCodesSnapshot, /Create discount code/)
+  assert.match(noCodesSnapshot, /<a[^>]*class="snapshot-link"[^>]*>\s*Create discount code\s*<\/a>/)
+  assert.doesNotMatch(noCodesSnapshot, /<button[^>]*>\s*Create discount code/)
+
   const unusedCodesSnapshot = await renderToString(
     createSSRApp(Snapshot, {
       points: sample.state.points,
@@ -338,8 +368,7 @@ try {
       details: { ...snapshotData, discounts: [{ code: 'UNUSED', orders: 0 }] },
     }),
   )
-  assert.match(unusedCodesSnapshot, /UNUSED/)
-  assert.match(unusedCodesSnapshot, /<td[^>]*>0 orders<\/td>/)
+  assert.doesNotMatch(unusedCodesSnapshot, /UNUSED|<td[^>]*>0 orders<\/td>/)
   assert.doesNotMatch(unusedCodesSnapshot, /You have no discount codes yet|Create discount code/)
   const zeroSnapshot = await renderToString(
     createSSRApp(Snapshot, {
@@ -370,19 +399,54 @@ try {
   assert.doesNotMatch(emptyLinksSnapshot, /No links yet|Share your links to help more people/)
 
   assert.match(zeroSnapshot, /places registered/)
-  assert.match(zeroSnapshot, /snapshot-metric--empty/)
   assert.match(zeroSnapshot, /rh-input snapshot-period/)
   assert.match(zeroSnapshot, /snapshot-filter-arrow/)
-  assert.doesNotMatch(snapshotHtml, /snapshot-metric--empty/)
 
-  assert.match(zeroSnapshot, /Create sharing link/)
-  assert.match(unusedCodesSnapshot, /No discount codes used for this period/)
-  assert.ok(
-    snapshotHtml.indexOf('snapshot-number') <
-      snapshotHtml.indexOf('16 November - 22 November 2026'),
+  assert.match(zeroSnapshot, /<a[^>]*class="snapshot-link"[^>]*>\s*Create sharing link\s*<\/a>/)
+  assert.doesNotMatch(zeroSnapshot, /<button[^>]*>\s*Create sharing link/)
+
+  const mixedSnapshot = await renderToString(
+    createSSRApp(Snapshot, {
+      points: [],
+      hasSharingLinks: true,
+      details: {
+        ...snapshotData,
+        discounts: [
+          { code: 'USED', orders: 2 },
+          { code: 'ZERO', orders: 0 },
+        ],
+        sources: [
+          { label: 'Active link', units_sold: 3 },
+          { label: 'Unused link', units_sold: 0 },
+        ],
+      },
+    }),
   )
+  assert.match(mixedSnapshot, /USED/)
+  assert.match(mixedSnapshot, /Active link/)
+  assert.doesNotMatch(mixedSnapshot, /ZERO|Unused link|No discount codes|No sales from/)
+  assert.doesNotMatch(
+    unusedCodesSnapshot,
+    /snapshot-table[^>]*aria-labelledby="snapshot-discounts-title"/,
+  )
+  assert.doesNotMatch(
+    emptyLinksSnapshot,
+    /snapshot-table[^>]*aria-labelledby="snapshot-sources-title"/,
+  )
+  assert.match(emptyLinksSnapshot, /Go to sharing links/)
+  const zeroLinksSnapshot = await renderToString(
+    createSSRApp(Snapshot, {
+      points: [],
+      hasSharingLinks: true,
+      details: { units_sold: 0, discounts: [], sources: [{ label: 'Unused link', units_sold: 0 }] },
+    }),
+  )
+  assert.match(zeroLinksSnapshot, /No sales from your links this period/)
+  assert.doesNotMatch(zeroLinksSnapshot, /Unused link|0 tickets<\/td>/)
+  assert.match(unusedCodesSnapshot, /No discount codes were used for this period/)
+  assert.ok(snapshotHtml.indexOf('snapshot-number') < snapshotHtml.indexOf('16 Nov – 22 Nov 2026'))
   console.log(
-    'PASS: five-week slots, period dropdown, source meters, discount tables, skeletons and empty states.',
+    'PASS: removed legacy chart, period dropdown, source meters, discount tables, skeletons and empty states.',
   )
 
   const api = (await server.ssrLoadModule('/src/api/axios.js')).default
@@ -396,57 +460,12 @@ try {
         resolve({ data: { data }, status: 200, statusText: 'OK', headers: {}, config }),
       )
     })
-  const firstWeek = sample.state.openWeek(sample.state.points[0])
-  assert.equal(sample.state.weekLoading, true)
-  await sample.state.openWeek(sample.state.points[0])
-  assert.equal(sample.state.detailWeek, '2026-11-16')
-  const secondWeek = sample.state.openWeek(sample.state.points[1])
-  while (pending.size < 2) await new Promise((resolve) => setImmediate(resolve))
-  assert.equal(weekRequests, 2, 'repeated clicks while loading must reuse the request')
   const details = {
     week: '2026-11-23',
     days: [{ date: '2026-11-23', units_sold: 9 }],
     sources: [{ label: 'WhatsApp', units_sold: 9 }],
     discounts: [],
   }
-  pending.get('2026-11-23')(details)
-  await secondWeek
-  pending.get('2026-11-16')({ week: '2026-11-16', days: [] })
-  await firstWeek
-  assert.deepEqual(
-    sample.state.weekDetails,
-    details,
-    'a late response must not replace the selected week',
-  )
-  assert.equal(sample.state.weekLoading, false)
-  api.defaults.adapter = async () => {
-    throw { response: { status: 403 } }
-  }
-  await sample.state.openWeek(sample.state.points[2])
-  assert.ok(sample.state.weekError)
-  assert.equal(sample.state.weekDetails, null, 'failed requests must not show old data')
-  api.defaults.adapter = async (config) => ({
-    data: { data: details },
-    status: 200,
-    statusText: 'OK',
-    headers: {},
-    config,
-  })
-  await sample.state.openWeek(sample.state.points[1])
-  assert.equal(sample.state.weekError, '')
-  assert.deepEqual(sample.state.weekDetails, details)
-  sample.state.closeWeek()
-  assert.equal(sample.state.detailWeek, '')
-  assert.equal(sample.state.weekDetails, null)
-  pending.clear()
-  weekRequests = 0
-  api.defaults.adapter = (config) =>
-    new Promise((resolve) => {
-      weekRequests++
-      pending.set(config.params.week, (data) =>
-        resolve({ data: { data }, status: 200, statusText: 'OK', headers: {}, config }),
-      )
-    })
   const allPeriod = sample.state.openSalesPeriod('all')
   await sample.state.openSalesPeriod('all')
   const chosenPeriod = sample.state.openSalesPeriod('2026-11-23')
@@ -483,10 +502,7 @@ try {
     'PASS: All time/week selection, duplicate suppression, stale responses, denied access and retry.',
   )
   console.log(
-    'PASS: weekly drill-down, stale-response protection, denied access, failure recovery and close behavior.',
-  )
-  console.log(
-    'PASS: chart behavior, data-aware wording, conversion scope, free registrations, and privacy',
+    'PASS: sales data, data-aware wording, conversion scope, free registrations, and privacy',
   )
 } finally {
   await server.close()

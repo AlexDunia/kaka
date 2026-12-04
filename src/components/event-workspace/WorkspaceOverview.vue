@@ -1,7 +1,7 @@
 <script setup>
 import AuthenticatedEmoji from '@/components/AuthenticatedEmoji.vue'
 import { pngIconUrl } from '@/constants/pngIcons'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { getDashboardSalesWeek } from '@/services/dashboardService'
 import WorkspaceWeeklySnapshot from './WorkspaceWeeklySnapshot.vue'
 import {
@@ -10,51 +10,17 @@ import {
   formatPercent as percent,
   unitNoun,
 } from '@/utils/dashboardFormat'
-import { useWorkspacePrivacy } from '@/composables/useWorkspacePrivacy'
 
 import {
   clampPercent,
   daysUntilEvent,
   leadingBuyerSources,
   overviewEventDate,
-  salesChart,
   weeklySales,
 } from './overviewModel'
 const props = defineProps({ overview: { type: Object, required: true } })
 const emit = defineEmits(['navigate', 'public', 'edit'])
-const { amountsHidden: hidden, toggleAmounts } = useWorkspacePrivacy()
-const chartScroll = ref(null)
-const selectedWeek = ref('')
-const privacyStatus = ref('')
-const detailWeek = ref('')
-const weekDetails = ref(null)
-const weekLoading = ref(false)
-const weekError = ref('')
-let weekRequest
 let mounted = false
-async function openWeek(point) {
-  selectedWeek.value = point.date
-  if (detailWeek.value === point.date && (weekLoading.value || weekDetails.value)) return
-  detailWeek.value = point.date
-  weekRequest?.abort()
-  const request = new AbortController()
-  weekRequest = request
-  weekDetails.value = null
-  weekLoading.value = true
-  weekError.value = ''
-  const skeletonReady = new Promise((resolve) => setTimeout(resolve, 1000))
-  try {
-    const data = await getDashboardSalesWeek(event.value.id, point.date, { signal: request.signal })
-    await skeletonReady
-    if (weekRequest === request && !request.signal.aborted) weekDetails.value = data
-  } catch {
-    await skeletonReady
-    if (weekRequest === request && !request.signal.aborted)
-      weekError.value = 'We couldn’t load this week. Please try again.'
-  } finally {
-    if (weekRequest === request) weekLoading.value = false
-  }
-}
 const salesPeriod = ref('all')
 const periodDetails = ref(null)
 const periodLoading = ref(true)
@@ -83,16 +49,9 @@ async function openSalesPeriod(period) {
     if (periodRequest === request) periodLoading.value = false
   }
 }
-function closeWeek() {
-  weekRequest?.abort()
-  detailWeek.value = ''
-  weekDetails.value = null
-}
 watch(
   () => props.overview.event?.id,
   () => {
-    closeWeek()
-    selectedWeek.value = ''
     periodRequest?.abort()
     periodRequest = null
     periodDetails.value = null
@@ -102,20 +61,8 @@ watch(
   },
 )
 onBeforeUnmount(() => {
-  weekRequest?.abort()
   periodRequest?.abort()
 })
-const detailPoint = computed(() => points.value.find((point) => point.date === detailWeek.value))
-const detailNumber = computed(
-  () => points.value.findIndex((point) => point.date === detailWeek.value) + 1,
-)
-const dayName = (value) =>
-  new Intl.DateTimeFormat('en-GB', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    timeZone: 'UTC',
-  }).format(new Date(`${value}T12:00:00Z`))
 const event = computed(() => props.overview.event || {})
 const arrivedGuests = computed(() => props.overview.metrics?.actual_attendance ?? null)
 const metricGroups = computed(() => props.overview.metrics?.by_currency || [])
@@ -137,35 +84,33 @@ const bookingNoun = (count) =>
   isFree.value ? (count === 1 ? 'place' : 'places') : count === 1 ? 'ticket' : 'tickets'
 const unitAction = computed(() => (isFree.value ? 'taken' : 'sold'))
 const bookingTrend = computed(() => {
-  if (sales.value.this_week_units === 0)
-    return isFree.value ? 'No registrations this week yet' : 'No tickets sold this week yet'
-  const change = sales.value.week_growth_percent
-  if (change == null)
-    return isFree.value ? 'Guests are registering this week' : 'Guests are buying tickets this week'
-  if (sales.value.week_growth_state === 'flat') return 'Keeping pace with last week'
-  if (sales.value.week_growth_state === 'new')
-    return isFree.value ? 'Guests are registering this week' : 'Guests are buying tickets this week'
-  if (!['up', 'down'].includes(sales.value.week_growth_state))
-    return isFree.value ? 'Your registrations so far' : 'Your ticket sales so far'
-  return `${percent(Math.abs(change))} ${change > 0 ? 'more' : 'fewer'} ${isFree.value ? 'registrations' : 'tickets sold'} than last week`
+  if (event.value.phase === 'ended') return ''
+  const statuses = {
+    highest: isFree.value
+      ? 'This is your highest registration week.'
+      : 'This is your highest-selling week.',
+    tied_highest: isFree.value
+      ? 'This week matches your highest registration week.'
+      : 'This week matches your highest-selling week.',
+    higher: 'This week is higher than last week.',
+    lower: 'This week is lower than last week.',
+    same: 'This week is level with last week.',
+    first_sales: isFree.value
+      ? 'Your first registrations are this week.'
+      : 'Your first sales are this week.',
+    no_sales: isFree.value
+      ? 'Your first registration is still to come.'
+      : 'Your first sale is still to come.',
+  }
+  return statuses[sales.value.week_status] || 'Weekly status is not available.'
 })
 const ticketSummary = computed(() => {
-  const { units_sold: booked, capacity_units: capacity, available_units: available } = sales.value
-  if (event.value.phase === 'ended' && booked != null && capacity != null)
+  const { units_sold: sold, capacity_units: capacity } = sales.value
+  if (sold != null && capacity != null)
     return isFree.value
-      ? `Guests registered for ${number(booked)} out of ${number(capacity)} places.`
-      : `You sold ${number(booked)} out of ${number(capacity)} ${bookingNoun(capacity)}.`
-  if (booked === 0)
-    return isFree.value ? 'No one has registered yet.' : 'No one has bought a ticket yet.'
-  if (booked > 0 && capacity > 0 && booked >= capacity)
-    return isFree.value ? 'All places have been taken.' : 'Your event is sold out!'
-  if (['upcoming', 'live'].includes(event.value.phase) && available > 0)
-    return `You have ${number(available)} ${bookingNoun(available)} left.`
-  return capacity != null
-    ? `Out of ${number(capacity)} ${bookingNoun(capacity)}`
-    : isFree.value
-      ? 'Your registrations so far'
-      : 'Your ticket sales so far'
+      ? `Your guests have registered for ${number(sold)} ${bookingNoun(sold)} out of ${number(capacity)} ${bookingNoun(capacity)}`
+      : `You've sold ${number(sold)} ${bookingNoun(sold)} out of ${number(capacity)} ${bookingNoun(capacity)}`
+  return isFree.value ? 'Place capacity is not available.' : 'Ticket capacity is not available.'
 })
 const conversionMessage = computed(() => {
   if (!traffic.value.unique_visitors) return 'Your first recorded visit will show up here.'
@@ -195,40 +140,12 @@ const phase = computed(
 const daysToGo = computed(() => daysUntilEvent(event.value))
 const eventDate = computed(() => overviewEventDate(event.value))
 const amount = (value, compact = false) =>
-  hidden.value
-    ? '\u2022\u2022\u2022\u2022\u2022\u2022'
-    : money(value, revenue.value.currency || 'NGN', { compact })
-const weeks = computed(() => weeklySales(props.overview.sales_trend?.all || []))
-const chart = computed(() => salesChart(weeks.value))
-watch(
-  weeks,
-  async (value) => {
-    if (!value.some((point) => point.date === selectedWeek.value)) {
-      selectedWeek.value = value[0]?.date || ''
-      detailWeek.value = selectedWeek.value
-      await nextTick()
-      if (chartScroll.value) chartScroll.value.scrollLeft = 0
-      if (mounted && value[0]) void openWeek(value[0])
-    }
-  },
-  { immediate: true },
-)
-const points = computed(() => chart.value.points)
+  money(value, revenue.value.currency || 'NGN', { compact })
+const points = computed(() => weeklySales(props.overview.sales_trend?.all || []))
 onMounted(() => {
   mounted = true
   void openSalesPeriod(currentWeek.value || 'all')
-  if (points.value[0]) void openWeek(points.value[0])
 })
-const ceiling = computed(() => chart.value.maximum)
-const chartTicks = computed(() => Array.from({ length: 5 }, (_, i) => ceiling.value * (1 - i / 4)))
-const weeklyLine = computed(() =>
-  points.value
-    .map((point, i) => `${(i + 0.5) * 100},${180 * (1 - point.units_sold / ceiling.value)}`)
-    .join(' '),
-)
-const chartTotal = computed(() =>
-  points.value.reduce((total, point) => total + point.units_sold, 0),
-)
 const currentWeek = computed(() => {
   try {
     const today = new Intl.DateTimeFormat('en-CA', {
@@ -240,11 +157,18 @@ const currentWeek = computed(() => {
   }
 })
 const progress = (value) => `${clampPercent(value)}%`
-const trendPositive = computed(() => sales.value.week_growth_state !== 'down')
-function togglePrivacy() {
-  toggleAmounts()
-  privacyStatus.value = hidden.value ? 'Money hidden.' : 'Money visible.'
-}
+const availabilityNote = computed(() => {
+  if (event.value.phase === 'ended') return 'Your event has ended.'
+  if (event.value.phase === 'draft') return 'Available when you publish your event.'
+  if (sales.value.reserved_units > 0)
+    return `${number(sales.value.reserved_units)} ${bookingNoun(sales.value.reserved_units)} ${sales.value.reserved_units === 1 ? 'is' : 'are'} reserved.`
+  if (sales.value.available_units === 0)
+    return isFree.value
+      ? 'No places are available right now.'
+      : 'No tickets are available right now.'
+  if (sales.value.available_units == null) return 'Check your ticket types for availability.'
+  return isFree.value ? 'Guests can still register.' : 'Available for guests to buy.'
+})
 function destination(view, query = {}) {
   const params = new URLSearchParams({ view, ...query })
   return `${import.meta.env.BASE_URL}dashboard/events/${encodeURIComponent(event.value.id)}?${params}`
@@ -256,25 +180,6 @@ function followOverviewLink(event, view, query = {}) {
 }
 function navigate(view, query = {}) {
   emit('navigate', Object.keys(query).length ? { view, ...query } : view)
-}
-function chartDate(value) {
-  const date = new Date(`${value}T12:00:00Z`)
-  return Number.isFinite(date.getTime())
-    ? new Intl.DateTimeFormat('en-GB', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-        timeZone: 'UTC',
-      }).format(date)
-    : value
-}
-function chartWeekRange(point, month = 'short') {
-  return new Intl.DateTimeFormat('en-GB', {
-    day: 'numeric',
-    month,
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).formatRange(new Date(`${point.date}T12:00:00Z`), new Date(`${point.end_date}T12:00:00Z`))
 }
 </script>
 
@@ -370,8 +275,12 @@ function chartWeekRange(point, month = 'short') {
       >View registrations</a
     >
   </section>
-  <section id="rh-overview-glance" class="rh-overview-section" aria-labelledby="glance-title">
-    <div class="section-title glance-heading">
+  <section
+    id="rh-overview-glance"
+    class="rh-overview-section overview-section-card"
+    aria-labelledby="glance-title"
+  >
+    <div class="section-title glance-heading overview-section-card-heading">
       <div>
         <h2 id="glance-title">
           <AuthenticatedEmoji name="chart" />{{
@@ -379,22 +288,9 @@ function chartWeekRange(point, month = 'short') {
           }}
         </h2>
       </div>
-      <div class="glance-actions">
-        <button
-          class="privacy-toggle"
-          type="button"
-          :aria-pressed="hidden"
-          @click="togglePrivacy"
-          :aria-label="hidden ? 'Show money' : 'Hide money'"
-          :title="hidden ? 'Show money on this page' : 'Hide money on this page'"
-        >
-          <span>{{ hidden ? 'Show money' : 'Hide money' }}</span>
-        </button>
-      </div>
     </div>
-    <p class="rh-sr" role="status" aria-live="polite">{{ privacyStatus }}</p>
-    <div class="metrics-surface">
-      <article class="metric">
+    <div class="metrics-surface overview-section-card-body">
+      <article class="metric overview-summary-card">
         <div class="metric-label">
           {{ isFree ? 'Your guests have registered for' : "You've sold"
           }}<svg class="icon" aria-hidden="true">
@@ -409,35 +305,36 @@ function chartWeekRange(point, month = 'short') {
         </div>
         <div class="mini-progress"><i :style="{ width: progress(sales.sold_percent) }" /></div>
       </article>
-      <article class="metric revenue-metric">
+      <article class="metric revenue-metric overview-summary-card">
         <div class="metric-label">
-          {{ isFree ? 'Your ticket charges' : "You've made from ticket sales"
+          {{ isFree ? 'Your ticket charges' : "You've made"
           }}<svg class="icon" aria-hidden="true"><use href="#ico-wallet" /></svg>
         </div>
-        <div class="metric-value">{{ amount(revenue.total_minor, true) }}</div>
+        <div class="metric-value">
+          {{ amount(isFree ? revenue.total_minor : revenue.this_week_minor, true) }}
+        </div>
         <div class="metric-foot">
           <span v-if="isFree">Your event is free</span>
-          <template v-else
-            ><span class="positive">{{ amount(revenue.this_week_minor, true) }}</span> this
-            week</template
-          >
+          <template v-else>This week</template>
         </div>
       </article>
-      <article class="metric">
+      <article class="metric overview-summary-card">
         <div class="metric-label">
-          {{ isFree ? 'Your guests have registered for this week' : "You've sold this week"
-          }}<svg class="icon" aria-hidden="true">
-            <use href="#ico-ticket" />
-          </svg>
+          {{ isFree ? 'Places left' : 'Tickets left'
+          }}<svg class="icon" aria-hidden="true"><use href="#ico-ticket" /></svg>
         </div>
         <div class="metric-value">
-          {{ number(sales.this_week_units) }} {{ bookingNoun(sales.this_week_units) }}
+          {{
+            sales.available_units == null
+              ? 'Not available'
+              : `${number(sales.available_units)} ${bookingNoun(sales.available_units)}`
+          }}
         </div>
         <div class="metric-foot">
-          <span :class="trendPositive ? 'positive' : 'negative'">{{ bookingTrend }}</span>
+          <span>{{ availabilityNote }}</span>
         </div>
       </article>
-      <article class="metric">
+      <article class="metric overview-summary-card">
         <div class="metric-label">
           Your event page was viewed<img class="icon" :src="pngIconUrl('eye')" alt="" />
         </div>
@@ -456,211 +353,16 @@ function chartWeekRange(point, month = 'short') {
   </section>
   <section id="sales" class="rh-overview-section" aria-label="Ticket sales charts">
     <div class="duo">
-      <div class="weekly-sales-layout" :class="{ 'has-week-details': Boolean(detailWeek) }">
-        <article class="panel panel-pad">
-          <div
-            class="panel-top overview-card-heading rh-card-heading rh-card-heading--inset rh-card-heading--stacked"
-          >
-            <div>
-              <h3 id="weekly-sales-title">
-                <AuthenticatedEmoji name="ticket" />{{
-                  isFree ? 'When did your guests register?' : 'When did your guests buy tickets?'
-                }}
-              </h3>
-            </div>
-          </div>
-          <p v-if="points.length" class="weekly-sales-summary">
-            <strong>{{ number(chartTotal) }} {{ bookingNoun(chartTotal) }} {{ unitAction }}</strong>
-            in {{ points.length }} {{ points.length === 1 ? 'week' : 'weeks' }}
-          </p>
-          <p v-if="points.length" class="weekly-sales-instruction">
-            Tap any week to see its full stats.
-          </p>
-          <div v-if="points.length" class="weekly-sales-chart">
-            <div class="weekly-sales-axis" aria-hidden="true">
-              <span v-for="tick in chartTicks" :key="tick">{{ number(tick) }}</span>
-            </div>
-            <div
-              ref="chartScroll"
-              class="weekly-sales-plot-scroll"
-              role="region"
-              aria-labelledby="weekly-sales-title"
-              tabindex="0"
-            >
-              <div
-                class="weekly-sales-bars"
-                :style="{
-                  width: `${Math.max(1, points.length / 5) * 100}%`,
-                  minWidth: `${Math.max(5, points.length) * 92}px`,
-                  gridTemplateColumns: `repeat(${Math.max(5, points.length)}, minmax(0, 1fr))`,
-                }"
-              >
-                <div class="weekly-sales-guides" aria-hidden="true">
-                  <i v-for="tick in chartTicks" :key="tick" />
-                </div>
-                <svg
-                  class="weekly-sales-line"
-                  :viewBox="`0 0 ${Math.max(5, points.length) * 100} 180`"
-                  preserveAspectRatio="none"
-                  aria-hidden="true"
-                >
-                  <polyline
-                    :points="weeklyLine"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.5"
-                    vector-effect="non-scaling-stroke"
-                  />
-                </svg>
-                <button
-                  v-for="(point, index) in points"
-                  :key="point.date"
-                  type="button"
-                  class="weekly-sales-column"
-                  :class="{ 'is-selected': selectedWeek === point.date }"
-                  :aria-pressed="selectedWeek === point.date"
-                  :aria-label="`Week ${index + 1}, ${chartDate(point.date)} to ${chartDate(point.end_date)}: ${number(point.units_sold)} ${bookingNoun(point.units_sold)} ${unitAction}${point.date === currentWeek ? ', this week so far' : ''}`"
-                  @click="openWeek(point)"
-                >
-                  <span class="weekly-sales-track" aria-hidden="true">
-                    <span
-                      class="weekly-sales-bar"
-                      :class="{ 'is-zero': point.units_sold === 0 }"
-                      :style="{ height: `${(point.units_sold / ceiling) * 100}%` }"
-                    >
-                      <span class="weekly-sales-count">{{ number(point.units_sold) }}</span>
-                    </span>
-                  </span>
-                  <span class="weekly-sales-week">Week {{ index + 1 }}</span>
-                  <span class="weekly-sales-dates">{{ chartWeekRange(point) }}</span>
-                  <span class="weekly-sales-week-total"
-                    >{{ number(point.units_sold) }} {{ bookingNoun(point.units_sold) }}
-                    {{ unitAction }}</span
-                  >
-                  <span v-if="point.date === currentWeek" class="weekly-sales-period"
-                    >This week</span
-                  >
-                </button>
-              </div>
-            </div>
-          </div>
-          <p v-if="!points.length" class="rh-note">
-            {{
-              isFree
-                ? 'Your weekly registrations will appear here as guests register.'
-                : 'Your weekly sales will appear here as guests buy tickets.'
-            }}
-          </p>
-          <p v-else-if="chartTotal === 0" class="rh-note">
-            {{ isFree ? 'No registrations in these weeks.' : 'No tickets sold in these weeks.' }}
-          </p>
-          <table class="rh-data-table rh-sr">
-            <caption>
-              {{
-                isFree ? 'Your weekly registrations' : 'Your weekly ticket sales'
-              }}
-            </caption>
-            <thead>
-              <tr>
-                <th>Week</th>
-                <th>{{ isFree ? 'Places taken' : 'Tickets sold' }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="point in points" :key="point.date">
-                <td>{{ chartDate(point.date) }} to {{ chartDate(point.end_date) }}</td>
-                <td>{{ number(point.units_sold) }}</td>
-              </tr>
-            </tbody>
-          </table>
-          <p v-if="points.length > 5" class="weekly-sales-scroll-hint">
-            Scroll to compare more weeks.
-          </p>
-          <p v-if="overview.sales_trend?.truncated" class="rh-note">
-            Showing the most recent three years. The first week may be incomplete.
-          </p>
-        </article>
-        <aside
-          v-if="detailWeek"
-          class="panel weekly-sales-details"
-          aria-labelledby="week-detail-title"
-          :aria-busy="weekLoading"
-        >
-          <button
-            class="week-detail-close"
-            type="button"
-            aria-label="Close week details"
-            @click="closeWeek"
-          >
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              aria-hidden="true"
-            >
-              <path d="m6 6 12 12M18 6 6 18" />
-            </svg>
-          </button>
-          <div class="week-detail-body">
-            <p id="week-detail-title" class="week-detail-range">
-              Week {{ detailNumber
-              }}<template v-if="detailPoint"> ({{ chartWeekRange(detailPoint, 'long') }})</template>
-            </p>
-            <p v-if="weekLoading" role="status">Getting this week’s sales…</p>
-            <div v-else-if="weekError" role="alert">
-              <p>{{ weekError }}</p>
-              <button
-                type="button"
-                class="rh-button rh-button-outline"
-                @click="detailPoint && openWeek(detailPoint)"
-              >
-                Try again
-              </button>
-            </div>
-            <template v-else-if="weekDetails">
-              <h4>{{ isFree ? 'Daily registrations' : 'Daily ticket sales' }}</h4>
-              <dl class="week-detail-list">
-                <div v-for="day in weekDetails.days" :key="day.date">
-                  <dt>{{ dayName(day.date) }}</dt>
-                  <dd>{{ number(day.units_sold) }} {{ bookingNoun(day.units_sold) }}</dd>
-                </div>
-              </dl>
-              <h4>Top sharing links this week</h4>
-              <dl class="week-detail-list">
-                <div v-for="(source, index) in weekDetails.sources" :key="index">
-                  <dt>{{ source.label }}</dt>
-                  <dd>{{ number(source.units_sold) }} {{ bookingNoun(source.units_sold) }}</dd>
-                </div>
-              </dl>
-              <p v-if="!weekDetails.sources.length">
-                No sales from sharing links recorded this week.
-              </p>
-              <h4>Discount codes used this week</h4>
-              <dl class="week-detail-list">
-                <div v-for="discount in weekDetails.discounts" :key="discount.code">
-                  <dt>
-                    {{ discount.code }}<small v-if="discount.partner">{{ discount.partner }}</small>
-                  </dt>
-                  <dd>
-                    {{ number(discount.orders) }} {{ discount.orders === 1 ? 'order' : 'orders' }}
-                  </dd>
-                </div>
-              </dl>
-              <p v-if="!weekDetails.discounts.length">No discount codes used this week.</p>
-              <p class="rh-note">A sale can come through a sharing link and use a discount code.</p>
-            </template>
-          </div>
-        </aside>
-      </div>
       <WorkspaceWeeklySnapshot
         :points="points"
         :discounts-href="destination('share', { tab: 'discounts' })"
+        :create-discount-href="
+          destination('share', { tab: 'discounts', screen: 'create-discount' })
+        "
         :sharing-links-href="destination('share')"
         :selected-week="salesPeriod"
         :current-week="currentWeek"
+        :weekly-status="bookingTrend"
         :details="periodDetails"
         :loading="periodLoading"
         :error="periodError"
@@ -920,19 +622,19 @@ function chartWeekRange(point, month = 'short') {
   align-items: center;
   gap: var(--ds-space-8);
   min-height: var(--overview-heading-row-height);
-  color: var(--ds-color-action) !important;
+  color: var(--ds-color-text) !important;
   font-family: var(--ds-font-heading) !important;
   font-size: var(--ds-size-h3) !important;
-  font-weight: var(--ds-weight-medium) !important;
-  line-height: 1.3 !important;
-  letter-spacing: -0.35px !important;
+  font-weight: var(--ds-weight-semibold) !important;
+  line-height: 1.25 !important;
+  letter-spacing: -0.025em !important;
   margin: 0 !important;
   padding: 0 !important;
 }
 #app .event-workspace .content .rh-overview-section {
-  --overview-card-padding: var(--ds-space-24);
+  --overview-card-padding: var(--ds-rhythm-card-padding);
   --overview-heading-row-height: 39px;
-  --overview-stroke: color-mix(in srgb, var(--ds-color-border) 75%, transparent);
+  --overview-stroke: var(--ds-color-border-card);
 }
 #app
   .event-workspace
@@ -941,16 +643,13 @@ function chartWeekRange(point, month = 'short') {
   :is(.panel, .metric, .mini-item, .ticket-row, .tier-footer) {
   border-color: var(--overview-stroke);
 }
-#app .event-workspace .content :is(#rh-overview-glance, #insights) {
-  padding: var(--ds-space-24) var(--overview-card-padding);
+#app .event-workspace .content #insights {
+  padding: var(--overview-card-padding);
   border: 1px solid var(--overview-stroke);
+  box-shadow: var(--ds-shadow-card);
   border-radius: var(--ds-radius-card);
   background: var(--ds-color-surface);
   box-sizing: border-box;
-}
-#app .event-workspace .content #rh-overview-glance .glance-heading {
-  margin: 0 0 var(--ds-space-16) !important;
-  align-items: center;
 }
 #app .event-workspace .content .rh-overview-section .panel-pad {
   --rh-card-heading-inset: var(--overview-card-padding);
@@ -973,7 +672,6 @@ function chartWeekRange(point, month = 'short') {
   border: 0;
   border-radius: 0;
   box-shadow: none;
-  background: transparent;
 }
 #app .event-workspace .content .rh-overview-section .rh-card-heading,
 #app .event-workspace .content .rh-overview-section .section-title {
@@ -987,18 +685,18 @@ function chartWeekRange(point, month = 'short') {
   --rh-card-heading-after: var(--ds-space-24);
   border-radius: var(--ds-radius-card) var(--ds-radius-card) 0 0;
 }
-#app .event-workspace .content :is(#rh-overview-glance, #insights) > .section-title {
-  margin: 0 calc(-1 * var(--overview-card-padding)) var(--ds-space-24) !important;
+#app .event-workspace .content #insights > .section-title {
+  margin: 0 0 var(--ds-space-24) !important;
   padding-inline: var(--overview-card-padding) !important;
   border-radius: var(--ds-radius-card) var(--ds-radius-card) 0 0;
-  width: auto;
-}
-#app .event-workspace .content .rh-overview-section .weekly-sales-summary {
-  margin-top: 0;
+  width: 100%;
+  max-width: 100%;
 }
 @media (max-width: 760px) {
   #app .event-workspace .content .rh-overview-section {
-    --overview-card-padding: var(--ds-space-16);
+    --overview-card-padding: var(--ds-rhythm-card-padding-mobile);
+    --ds-size-h2: var(--ds-size-public-h2-mobile);
+    --ds-size-h3: var(--ds-size-public-h3-mobile);
   }
 }
 #app .event-workspace #ticket-types :is(.ticket-row, .tier-footer) {
@@ -1009,27 +707,70 @@ function chartWeekRange(point, month = 'short') {
   letter-spacing: normal;
   font-weight: 500;
 }
+#app .event-workspace .content .rh-overview-section .section-title h2 {
+  font-size: var(--ds-size-h2) !important;
+}
+#app .event-workspace .content .rh-overview-section .panel:not(.snapshot-metric),
+#app .event-workspace .content #insights .mini-item {
+  border-color: var(--ds-color-border-card);
+  border-radius: var(--ds-radius-card);
+  background: var(--ds-color-surface);
+  box-shadow: var(--ds-shadow-card);
+}
+#app .event-workspace .content #insights .mini-item {
+  padding: var(--overview-card-padding);
+}
+#app
+  .event-workspace
+  .content
+  .rh-overview-section
+  :is(.metric-label, .metric-foot, .ch-sub, .tier-meta, .small-label) {
+  color: var(--ds-color-text-secondary);
+  font-size: var(--ds-size-small);
+  font-weight: var(--ds-weight-regular);
+  line-height: 1.5;
+  letter-spacing: normal;
+  text-transform: none;
+}
+#app .event-workspace .content .rh-overview-section :is(.ch-name, .tier-label > strong) {
+  color: var(--ds-color-text);
+  font-size: var(--ds-size-body);
+  font-weight: var(--ds-weight-medium);
+}
 /* Preserve the banner geometry; give the event details a calm, readable surface. */
 .event-workspace #event-preview.event-hero {
-  --hero-muted: #d0d1d8;
-  background: #191b1e;
+  --hero-ink: var(--ds-color-text);
+  --hero-muted: var(--ds-color-text-secondary);
+  background: linear-gradient(110deg, rgb(241 242 244) 0%, rgb(232 234 238) 100%);
 }
 .event-workspace #event-preview::before {
   left: auto;
-  width: 56%;
+  width: 50%;
   background-image: none;
 }
 .event-workspace #event-preview.has-event-cover::before {
   background-image: var(--event-cover);
 }
+/* The glass finish stays within the plain half, clear of the event picture. */
 .event-workspace #event-preview::after {
-  background: linear-gradient(90deg, #191b1e 0%, #191b1e 40%, #191b1ee8 57%, #191b1e70 100%);
+  content: '';
+  display: block;
+  inset: 0 auto 0 0;
+  width: 50%;
+  border-radius: var(--ds-radius-overlay) 0 0 var(--ds-radius-overlay);
+  background: linear-gradient(135deg, rgb(255 255 255 / 18%), rgb(255 255 255 / 2%));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 70%),
+    inset 1px 0 0 rgb(255 255 255 / 40%),
+    inset 0 -1px 0 rgb(24 32 48 / 3%),
+    inset -2px 0 8px rgb(24 32 48 / 2%);
 }
 .event-workspace #event-preview .status {
   margin-bottom: 8px;
   padding: 4px 10px;
-  border-color: #ffffff30;
-  background: #191b1ebf;
+  border-color: var(--ds-color-border-control);
+  background: var(--ds-color-surface);
+  color: var(--hero-ink);
 }
 .event-workspace #event-preview .dot {
   background: #d0d1d8;
@@ -1040,7 +781,23 @@ function chartWeekRange(point, month = 'short') {
 .event-workspace #event-preview[data-phase='live'] .dot {
   background: #9ce4bb;
 }
-.event-workspace #event-preview .hero-meta {
+.event-workspace
+  #event-preview
+  :is(#event-name, .hero-meta span, .hero-countdown strong, .hero-countdown span, .status) {
+  color: var(--hero-ink);
+  -webkit-text-stroke: 0;
+  text-shadow: none;
+}
+#app .event-workspace #event-preview .event-hero-top {
+  row-gap: var(--ds-space-24);
+}
+#app
+  .event-workspace
+  #event-preview
+  :is(.event-title-line, #event-name, .hero-meta, .hero-actions) {
+  margin-block: 0 !important;
+}
+#app .event-workspace #event-preview .hero-meta {
   gap: 6px;
 }
 .event-workspace #event-preview .hero-meta span {
@@ -1049,7 +806,7 @@ function chartWeekRange(point, month = 'short') {
 .event-workspace #event-preview .hero-countdown {
   gap: 12px;
   padding: 20px 0 20px 24px;
-  border-left-color: #ffffff40;
+  border-left-color: var(--ds-color-border-control);
 }
 .event-workspace #event-preview .hero-countdown::before {
   width: 32px;
@@ -1060,18 +817,29 @@ function chartWeekRange(point, month = 'short') {
   font-size: 32px;
   overflow-wrap: anywhere;
 }
+.event-workspace #event-preview .btn-dark {
+  background: #202125;
+  border-color: #202125;
+}
+.event-workspace #event-preview .btn-dark:hover {
+  background: var(--ds-color-logo-pink);
+  border-color: var(--ds-color-logo-pink);
+  color: var(--ds-color-logo-ink);
+}
+.event-workspace #event-preview .btn-quiet {
+  color: var(--hero-ink);
+  border: 1px solid color-mix(in srgb, var(--ds-color-text) 8%, transparent);
+  background: var(--ds-color-surface);
+}
+.event-workspace #event-preview .btn-quiet:hover {
+  border-color: color-mix(in srgb, var(--ds-color-text) 12%, transparent);
+  background: var(--ds-color-surface-subtle);
+}
 .event-workspace #event-preview .hero-actions .btn:focus-visible {
-  outline: 2px solid #fff;
+  outline: 2px solid var(--ds-color-brand);
   outline-offset: 4px;
 }
 @media (max-width: 760px) {
-  .event-workspace #event-preview::before {
-    width: 100%;
-  }
-  .event-workspace #event-preview::after {
-    background:
-      linear-gradient(90deg, #191b1ef5, #191b1ec9), linear-gradient(0deg, #191b1e, transparent);
-  }
   .event-workspace #event-preview .hero-countdown {
     padding: 16px 0 0;
     gap: 8px;
@@ -1080,254 +848,185 @@ function chartWeekRange(point, month = 'short') {
     font-size: 24px;
   }
 }
-.weekly-sales-summary {
-  margin: var(--ds-space-24) 0 0;
-  color: var(--ds-color-text-secondary);
-  font-size: var(--ds-size-body);
-  line-height: 1.6;
-}
-.weekly-sales-summary strong {
-  color: var(--ds-color-text);
-  font-weight: var(--ds-weight-semibold);
-}
-.weekly-sales-chart {
-  display: grid;
-  grid-template-columns: 36px minmax(0, 1fr);
-  margin-top: var(--ds-space-16);
-  padding: 3px;
-}
-.weekly-sales-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--ds-space-24);
-  align-items: start;
-}
-#app .event-workspace .content .weekly-sales-layout > .weekly-sales-details {
-  --ds-color-text: var(--ds-color-on-action);
-  --ds-color-text-secondary: #c3c7ce;
-  --overview-stroke: rgb(255 255 255 / 16%);
-  background: var(--ds-color-action-hover);
-  color: var(--ds-color-text);
-  border-color: var(--overview-stroke);
-}
-#app .event-workspace .content .weekly-sales-layout .week-detail-body :is(p, h4) {
-  color: var(--ds-color-text);
-}
-.weekly-sales-instruction {
-  color: var(--ds-color-text-secondary);
-  font-size: var(--ds-size-small);
-  margin-top: var(--ds-space-8);
-}
-.weekly-sales-week-total {
-  margin-top: 2px;
-  color: var(--ds-color-text);
-  font-size: var(--ds-size-small);
-  line-height: 1.3;
-}
-.weekly-sales-layout > .panel {
-  min-width: 0;
-}
-.weekly-sales-layout.has-week-details {
-  grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr);
-}
-.weekly-sales-details {
-  position: relative;
-}
-.week-detail-body {
-  padding: var(--ds-space-24) var(--overview-card-padding);
-}
-.week-detail-range {
-  padding-right: var(--ds-space-24);
-  color: var(--ds-color-text-secondary);
-}
-.week-detail-list {
-  margin: 0 0 var(--ds-space-16);
-}
-.week-detail-list > div {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--ds-space-12);
-  padding-block: var(--ds-space-8);
-  border-bottom: 1px solid var(--overview-stroke);
-}
-.week-detail-list dd {
-  margin: 0;
-  white-space: nowrap;
-  font-weight: var(--ds-weight-semibold);
-}
-.week-detail-list dt {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.week-detail-list small {
-  display: block;
-  color: var(--ds-color-text-secondary);
-}
-.week-detail-close {
-  position: absolute;
-  top: 16px;
-  right: 8px;
-  display: grid;
-  place-items: center;
-  min-width: 32px;
-  min-height: 32px;
-  flex: none;
-  border: 0;
-  background: transparent;
-  color: var(--ds-color-text);
-  cursor: pointer;
-}
-.week-detail-close:focus-visible {
-  outline: 2px solid var(--ds-color-brand);
-  outline-offset: 2px;
-}
-@media (max-width: 980px) {
-  .weekly-sales-layout.has-week-details {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
 #app .event-workspace .content #sales .duo {
   grid-template-columns: minmax(0, 1fr);
   gap: var(--rh-auth-section-gap);
 }
-.weekly-sales-plot-scroll {
-  overflow-x: auto;
-  overscroll-behavior-inline: contain;
-  scrollbar-width: thin;
+#app .event-workspace .content #rh-overview-glance {
   min-width: 0;
+  box-sizing: border-box;
 }
-.weekly-sales-axis {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  height: 240px;
-  margin-top: 40px;
-  padding-right: 8px;
-  border-right: 1px solid var(--overview-stroke);
-  color: var(--ds-color-text-secondary);
-  font-size: var(--ds-size-small);
-  text-align: right;
-}
-.weekly-sales-axis span {
-  line-height: 0;
-}
-.weekly-sales-guides,
-.weekly-sales-line {
-  position: absolute;
-  top: 40px;
-  left: 0;
-  width: 100%;
-  height: 240px;
-  pointer-events: none;
-}
-.weekly-sales-guides {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-}
-.weekly-sales-guides i {
-  border-top: 1px solid var(--overview-stroke);
-}
-.weekly-sales-line {
-  z-index: 1;
+#app .event-workspace .content #rh-overview-glance .metrics-surface {
+  min-width: 0;
+  max-width: 100%;
   overflow: visible;
-  color: var(--ds-color-brand);
 }
-.weekly-sales-bars {
-  position: relative;
-  display: grid;
-  gap: 0;
-}
-.weekly-sales-column {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
+#app .event-workspace .content #rh-overview-glance .metrics-surface > .overview-summary-card {
   min-width: 0;
-  padding: 40px 4px 8px;
-  border: 0;
-  border-radius: var(--ds-radius-control);
-  background: transparent;
-  color: var(--ds-color-text);
-  font: inherit;
-  text-align: center;
-  cursor: pointer;
-  transition: background-color 120ms ease;
+  box-sizing: border-box;
 }
-.weekly-sales-column:hover {
-  background: var(--ds-color-surface-subtle);
+#app
+  .event-workspace
+  .content
+  #rh-overview-glance
+  .overview-summary-card
+  :is(.metric-label, .metric-value, .metric-foot) {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
-.weekly-sales-column.is-selected {
-  --ds-color-text: #343b46;
-  --ds-color-text-secondary: #59616d;
-  color: var(--ds-color-text);
-  background: linear-gradient(110deg, #f1f2f4 0%, #e8eaee 100%);
+/* Align each narrative row across cards, including labels that wrap. */
+#app .event-workspace .content #rh-overview-glance .metrics-surface,
+#app .event-workspace .content #insights .mini-grid {
+  row-gap: var(--rh-card-content-gap, var(--ds-space-8));
+  align-items: stretch;
 }
-.weekly-sales-column:focus-visible,
-.weekly-sales-plot-scroll:focus-visible {
-  outline: 2px solid var(--ds-color-brand);
-  outline-offset: 1px;
+#app .event-workspace .content #rh-overview-glance .overview-summary-card,
+#app .event-workspace .content #insights .mini-item {
+  display: grid;
+  align-content: start;
+  row-gap: var(--rh-card-content-gap, var(--ds-space-8));
+  grid-template-rows: auto auto auto;
 }
-.weekly-sales-track {
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  height: 240px;
-  border-bottom: 1px solid var(--ds-color-border);
+#app .event-workspace .content #rh-overview-glance .overview-summary-card > *,
+#app .event-workspace .content #insights .mini-item > * {
+  margin-block: 0 !important;
+  min-width: 0;
 }
-.weekly-sales-bar {
-  position: relative;
-  display: block;
-  width: min(100%, 28px);
-  border-radius: 6px 6px 0 0;
-  background: color-mix(in srgb, var(--ds-color-brand) 65%, white);
-  transition:
-    height 220ms ease,
-    background-color 120ms ease;
-}
-.is-selected .weekly-sales-bar {
-  background: var(--ds-color-brand);
-}
-.weekly-sales-bar.is-zero {
-  width: 24px;
-  min-height: 2px;
-  background: var(--ds-color-border-control);
-}
-.weekly-sales-count {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 50%;
-  transform: translateX(-50%);
-  font-size: var(--ds-size-h4);
-  font-weight: var(--ds-weight-semibold);
-  line-height: 1.2;
-}
-.weekly-sales-week {
-  margin-top: var(--ds-space-8);
-  font-size: var(--ds-size-body);
-  font-weight: var(--ds-weight-semibold);
-  line-height: 1.3;
-}
-.weekly-sales-dates {
-  margin-top: 2px;
-  font-size: 11px;
-  color: var(--ds-color-text-secondary);
-  font-weight: var(--ds-weight-regular);
+#app .event-workspace .content #rh-overview-glance .metric-label {
+  align-self: end;
+  align-items: start;
   line-height: 1.5;
 }
-.weekly-sales-period {
-  margin-top: 4px;
-  color: var(--ds-color-brand);
-  font-size: 11px;
-  line-height: 1.5;
+#app .event-workspace .content #insights .mini-item > .small-label {
+  align-self: end;
 }
-.weekly-sales-scroll-hint {
-  color: var(--ds-color-text-secondary);
-  font-size: var(--ds-size-small);
+#app .event-workspace .content #rh-overview-glance .metric-value,
+#app .event-workspace .content #insights .mini-item > strong {
+  align-self: start;
+  line-height: 1.25;
+}
+@supports (grid-template-rows: subgrid) {
+  #app .event-workspace .content #rh-overview-glance .overview-summary-card {
+    grid-row: span 4;
+    grid-template-rows: subgrid;
+  }
+  #app .event-workspace .content #insights .mini-item {
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+  }
+}
+#app .event-workspace .content #ticket-types .tier-meta,
+#app .event-workspace .content #channels .ch-sub {
+  margin-block: var(--ds-space-8) 0;
+}
+#app .event-workspace .content #ticket-types .ticket-row .bar,
+#app .event-workspace .content #channels .ch-track {
+  margin-top: var(--ds-space-16);
+}
+#app .event-workspace .content #audience .conversion {
+  margin-top: 0;
+  gap: var(--ds-space-8);
+}
+#app .event-workspace .content #audience :is(.funnel, .audience-note) {
+  margin-top: var(--ds-space-24);
+}
+
+/* Separate the summary cards from their heading and keep room below. */
+#app .event-workspace .content #rh-overview-glance .metrics-surface {
+  padding-top: var(--ds-space-32);
+  padding-bottom: var(--ds-space-48);
+}
+@media (max-width: 760px) {
+  #app .event-workspace .content #rh-overview-glance .metrics-surface {
+    padding-top: var(--ds-space-24);
+  }
+}
+/* Summary values stay legible and keep the same colour on hover. */
+#app .event-workspace .content #rh-overview-glance .metric-value {
+  width: fit-content;
+  max-width: 100%;
+  color: var(--ds-color-text);
+  font-weight: var(--ds-weight-medium);
+  font-size: var(--ds-size-metric) !important;
+  padding-block: var(--ds-space-8);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  #app
+    .event-workspace
+    .content
+    #rh-overview-glance
+    .metrics-surface
+    > .overview-summary-card:hover {
+    transform: translateY(-1px);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .weekly-sales-column,
-  .weekly-sales-bar {
+  #app .event-workspace .content #rh-overview-glance .metrics-surface > .overview-summary-card {
     transition: none;
   }
+  #app
+    .event-workspace
+    .content
+    #rh-overview-glance
+    .metrics-surface
+    > .overview-summary-card:hover {
+    transform: none;
+  }
+}
+#app
+  .event-workspace
+  .content
+  :is(#sales, #audience, #insights, #rh-overview-glance)
+  :is(.rh-card-heading, .section-title)
+  :is(h2, h3, h4) {
+  min-height: var(--overview-heading-row-height);
+  display: flex;
+  align-items: center;
+  font-size: var(--ds-size-h3) !important;
+}
+#app .event-workspace .content #sales .overview-section-card-body {
+  padding-bottom: var(--ds-space-48);
+}
+#app .event-workspace .content #ticket-types,
+#app .event-workspace .content #audience .panel-pad,
+#app .event-workspace .content #insights {
+  padding-bottom: var(--ds-space-48);
+}
+#app .event-workspace .content #insights > .section-title {
+  margin-inline: calc(-1 * var(--overview-card-padding)) !important;
+  width: calc(100% + 2 * var(--overview-card-padding));
+  max-width: none;
+}
+#app .event-workspace .content #sales .weekly-snapshot > .snapshot-heading,
+#app .event-workspace .content #sales .snapshot-card > .snapshot-card-heading {
+  --rh-card-heading-after: 0px;
+  margin-bottom: 0 !important;
+}
+#app .event-workspace .content #sales .snapshot-card-body {
+  gap: var(--rh-card-content-gap);
+}
+#app .event-workspace .content #sales .snapshot-empty {
+  gap: var(--rh-card-content-gap);
+}
+#app .event-workspace .content #sales .snapshot-period-label,
+#app .event-workspace .content #sales .snapshot-week-status {
+  margin-top: var(--rh-card-content-gap);
+}
+#app .event-workspace .content #sales .snapshot-cards {
+  align-items: stretch;
+}
+#app .event-workspace .content #sales .snapshot-card:not(.snapshot-metric) {
+  display: flex;
+  flex-direction: column;
+}
+#app .event-workspace .content #sales .snapshot-card-body {
+  flex: 1;
+  align-content: start;
+}
+#app .event-workspace .content #sales .snapshot-card-body--empty {
+  align-content: center;
 }
 </style>

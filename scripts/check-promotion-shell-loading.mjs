@@ -1,0 +1,146 @@
+import assert from 'node:assert/strict'
+import { createSSRApp } from 'vue'
+import { renderToString } from 'vue/server-renderer'
+import { createPinia } from 'pinia'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { createServer } from 'vite'
+
+const server = await createServer({
+  server: { middlewareMode: true, hmr: false },
+  optimizeDeps: { noDiscovery: true, include: [] },
+  appType: 'custom',
+})
+try {
+  const { default: Workspace } = await server.ssrLoadModule(
+    '/src/components/event-workspace/EventWorkspace.vue',
+  )
+  const { default: Tabs } = await server.ssrLoadModule(
+    '/src/components/event-workspace/WorkspacePromotionTabs.vue',
+  )
+  const { default: api } = await server.ssrLoadModule('/src/api/axios.js')
+  const overview = {
+    event: {
+      id: 31,
+      title: 'An evening together',
+      starts_at: '2027-02-14T18:00:00Z',
+      timezone: 'Africa/Lagos',
+    },
+    revenue: { currency: 'NGN' },
+    ticket_types: [],
+    sources: [],
+  }
+  // Keep request state pending without network traffic.
+  api.get = () => new Promise(() => {})
+  for (const tab of ['promotion', 'discounts']) {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/dashboard/events/:eventId', name: 'dashboard-event', component: {} },
+        { path: '/events/:id/:slug', name: 'event-details', component: {} },
+      ],
+    })
+    await router.push({
+      path: `/dashboard/events/${overview.event.id}`,
+      query: { view: 'share', ...(tab === 'discounts' ? { tab } : {}) },
+    })
+    const app = createSSRApp(Workspace, {
+      view: 'share',
+      event: overview.event,
+      overview,
+      events: [overview.event],
+      loading: false,
+    })
+    app.use(createPinia()).use(router)
+    app.mixin({
+      created() {
+        if (this.$.type.__name === 'WorkspacePromote') this.$.setupState.loading = true
+      },
+    })
+    const html = await renderToString(app)
+    assert.ok(
+      !html.includes('data-page-loading="true"'),
+      'Ready promotion shell must not be hidden by route loading',
+    )
+    assert.equal(
+      (html.match(/id="rh-promo-tab-(?:promotion|discounts)"/g) || []).length,
+      2,
+      'Both navigation tabs remain real controls',
+    )
+    assert.ok(html.includes('aria-selected="true"'))
+    assert.ok(
+      html.includes(
+        tab === 'promotion' ? 'Bring more guests to your event' : 'Give your buyers a discount',
+      ),
+      'Real heading remains visible during body loading',
+    )
+    if (tab === 'promotion') {
+      const button = html.match(/<button([^>]*)>\s*Create sharing links\s*<\/button>/)
+      assert.ok(button, 'The creation button has a stable label during the initial read')
+      assert.doesNotMatch(
+        button[1],
+        /disabled|aria-busy/,
+        'Reading links must not present the button as an operation in progress',
+      )
+    }
+    assert.ok(html.includes('promo-skeleton'), 'Pending body has a skeleton')
+    assert.equal(
+      (html.match(/promo-skeleton__copy/g) || []).length,
+      1,
+      'Only the body panel heading has a skeleton; the page heading stays real',
+    )
+  }
+  for (const [view, tab, label] of [
+    ['attendees', undefined, 'Filter guest list by purchase source'],
+    ['checkin', 'entrances', 'Door check-in sections'],
+    ['payout', 'sales', 'Earnings sections'],
+    ['settings', 'tickets', 'Event sections'],
+  ]) {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/dashboard/events/:eventId', name: 'dashboard-event', component: {} },
+        { path: '/events/:id/:slug', name: 'event-details', component: {} },
+      ],
+    })
+    await router.push({ path: '/dashboard/events/31', query: { view, ...(tab ? { tab } : {}) } })
+    const app = createSSRApp(Workspace, {
+      view,
+      event: overview.event,
+      overview,
+      events: [overview.event],
+      loading: false,
+    })
+    app.use(createPinia()).use(router)
+    let shellLoading
+    app.mixin({
+      created() {
+        if (this.$.type.__name === 'EventWorkspace')
+          shellLoading = this.$.setupState.showPageSkeleton
+        if (this.$.type.__name === 'WorkspaceDoorCheckin') this.$.setupState.active = true
+      },
+    })
+    const html = await renderToString(app)
+    assert.equal(shellLoading, false, `${view} must not hide its ready tabbed shell`)
+    assert.ok(html.includes(`aria-label="${label}"`), `${view} keeps its real tabs`)
+  }
+  const navigation = []
+  const app = createSSRApp(Tabs, {
+    selected: 'promotion',
+    onNavigate: (value) => navigation.push(value),
+  })
+  app.mixin({
+    created() {
+      if (this.$.type.__name !== 'WorkspacePromotionTabs') return
+      this.$.setupState.select('promotion')
+      assert.equal(navigation.length, 0, 'Selected tab does not restart navigation')
+      this.$.setupState.select('discounts')
+      assert.deepEqual(navigation, [{ view: 'share', tab: 'discounts' }])
+    },
+  })
+  await renderToString(app)
+  console.log(
+    'PASS: persistent tabs across organiser screens, stable promotion action, body-only pending skeletons, and selected-tab navigation guard.',
+  )
+} finally {
+  await server.close()
+}

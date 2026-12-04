@@ -8,12 +8,13 @@
   box-sizing: border-box;
   width: calc(100% + var(--ds-space-32));
   max-width: none;
-  gap: var(--ds-space-56) !important;
+  gap: var(--ds-space-40) !important;
   padding: 0 var(--ds-space-16);
   margin: 0 calc(-1 * var(--ds-space-16)) !important;
   border: 0 !important;
+  border-bottom: 1px solid color-mix(in srgb, var(--ds-color-text) 5%, transparent) !important;
   border-radius: var(--ds-radius-card);
-  background: color-mix(in srgb, var(--ds-color-surface-subtle) 35%, transparent);
+  background: color-mix(in srgb, var(--ds-color-surface-subtle) 45%, transparent);
   box-shadow: none;
 }
 #app .event-workspace .rh-hero-tabs > .rh-tab[role='tab'] {
@@ -21,35 +22,20 @@
   gap: var(--ds-space-12);
   align-items: center;
   min-height: 52px;
-  padding: var(--ds-space-16) 0 !important;
+  padding: var(--ds-space-16) var(--ds-space-4) !important;
   border: 0 !important;
+  border-bottom: 1px solid transparent !important;
   border-radius: 0;
   color: var(--ds-color-text-secondary) !important;
   font-weight: var(--ds-weight-medium);
   transition: color var(--ds-motion-fast) ease;
 }
-#app .event-workspace .rh-hero-tabs .rh-promotion-tab-line {
-  position: absolute;
-  inset: auto 0 0;
-  height: 1px;
-  background: var(--ds-color-brand-accent);
-  opacity: 0;
-  transform: scaleX(0.7);
-  transform-origin: center;
-  pointer-events: none;
-  transition:
-    transform var(--ds-motion-reveal) ease,
-    opacity var(--ds-motion-fast) ease;
-}
-#app .event-workspace .rh-hero-tabs > .rh-tab[aria-selected='true'] .rh-promotion-tab-line {
-  opacity: 1;
-  transform: scaleX(1);
-}
 #app .event-workspace .rh-hero-tabs > .rh-tab[aria-selected='true'] {
-  color: var(--ds-color-brand-accent) !important;
-  font-weight: 700;
+  color: var(--ds-color-action) !important;
+  font-weight: var(--ds-weight-semibold);
+  border-bottom-color: var(--ds-color-brand-accent) !important;
 }
-#app .event-workspace .rh-hero-tabs > .rh-tab:hover {
+#app .event-workspace .rh-hero-tabs > .rh-tab:not([aria-selected='true']):hover {
   color: var(--ds-color-brand-accent) !important;
 }
 #app .event-workspace .rh-hero-tabs > .rh-tab:focus-visible {
@@ -95,7 +81,7 @@
 }
 @media (max-width: 760px) {
   #app .event-workspace .rh-tabbar.rh-hero-tabs {
-    gap: var(--ds-space-40) !important;
+    gap: var(--ds-space-32) !important;
   }
   #app .event-workspace .workspace-promote .rh35-quick {
     grid-template-columns: minmax(0, 1fr);
@@ -106,7 +92,6 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  #app .event-workspace .rh-hero-tabs .rh-promotion-tab-line,
   #app .event-workspace .rh-hero-tabs > .rh-tab[role='tab'] {
     transition: none;
   }

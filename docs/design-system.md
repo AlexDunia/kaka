@@ -233,8 +233,8 @@ label is Filter events by category, without a separate visible label.
 
 ## Organiser tabs and mobile headings
 
-All organiser tablists use pink selected text and a 1px pink underline. Tabs have no
-horizontal padding, so the underline matches the icon and label; use 16px icons and
+All organiser tablists use black selected text at semibold weight (600) and a 1px pink underline. Unselected labels use medium weight (500). Tabs size to their full content with 4px
+horizontal padding so the underline covers the icon and label without clipping; use 16px icons and
 an 8px icon gap. Keep 44px minimum tap height and keyboard behavior.
 Mobile organiser H1/H2/H3 reuse the public mobile 24/20/15px scale. Intro paragraphs
 use small (12px) text; summary values and labels retain their existing sizing.
@@ -259,3 +259,34 @@ location optional. It does not infer a current location or claim live place sugg
 
 Mobile header artwork uses 18px search and 21px cart/menu icons, retaining 44px tap
 areas and 8px between controls (4px below 360px).
+
+## Event Overview surfaces
+
+The event summary defines the shared Overview material: pale grey heading bands,
+a low-opacity body tint, and translucent glass cards with a diagonal white reflection,
+20px backdrop blur, an 8% ink outline (14% at 760px and below, including hover), and a soft shadow. Reuse the
+`--overview-*` surface tokens in `src/assets/event-workspace/overview.css` for weekly
+sales, ticket types, buyer sources, and buyer insights. Keep each section's existing
+content and arrangement. Summary values and the weekly total use the shared 20px metric token.
+Summary values use medium weight and 8px vertical padding. The weekly total is a solid black card with semibold white text, including on hover. Other values keep their ink colour on hover.
+
+## Organiser summary values
+
+Use `--ds-size-metric` (20px) for summary values across Overview, Attendees,
+Promotions & discounts, Door check-in, My earnings, and Settings. The shared
+rule in `src/styles/authenticated-layout.css` also covers the event list and
+summary detail screens, at every breakpoint. Keep navigation labels, page and
+section headings, helper text, tables, and form fields on their existing scales.
+Settings inherits this default when it presents summary cards.
+
+Overview surface ownership: `src/assets/event-workspace/overview.css` owns section
+shells, heading bands, body tints, and individual glass cards. Weekly sales cards,
+ticket rows, source rows, conversion facts, and buyer insights share the summary's
+material tokens, 8% outline, and soft shadows. Component styles retain layout and
+typography; do not reintroduce separate background or shadow recipes per section.
+
+Tab loading boundaries: once an event shell is available, keep tab controls and
+stable headings visible on Attendees, Door check-in, Earnings, Settings, and
+Promotions & discounts. Load only the dependent body. Initial data reads must not
+put creation buttons into a submitting state. Promotion tabs use 40px gaps
+(32px on mobile), a 45% subtle surface tint, and a 1px bottom line at 5% ink.

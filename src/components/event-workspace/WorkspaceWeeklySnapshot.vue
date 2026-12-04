@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue'
+import AuthenticatedEmoji from '@/components/AuthenticatedEmoji.vue'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
 import SkeletonTableRows from '@/components/SkeletonTableRows.vue'
 import { formatNumber as number } from '@/utils/dashboardFormat'
@@ -8,12 +9,14 @@ const props = defineProps({
   points: { type: Array, required: true },
   selectedWeek: { type: String, default: 'all' },
   currentWeek: String,
+  weeklyStatus: String,
   details: Object,
   loading: Boolean,
   error: String,
   isFree: Boolean,
   hasSharingLinks: Boolean,
   discountsHref: String,
+  createDiscountHref: String,
   sharingLinksHref: String,
 })
 const emit = defineEmits([
@@ -45,12 +48,15 @@ const total = computed(
     0,
 )
 const sources = computed(() =>
-  [...(props.details?.sources || [])]
+  (props.details?.sources || [])
+    .filter((source) => Number(source.units_sold) > 0)
     .sort((a, b) => b.units_sold - a.units_sold || a.label.localeCompare(b.label))
     .slice(0, 4),
 )
+const hasDiscountCodes = computed(() => Boolean(props.details?.discounts?.length))
 const discounts = computed(() =>
-  [...(props.details?.discounts || [])]
+  (props.details?.discounts || [])
+    .filter((discount) => Number(discount.orders) > 0)
     .sort((a, b) => b.orders - a.orders || a.code.localeCompare(b.code))
     .slice(0, 4),
 )
@@ -70,23 +76,23 @@ const periodLabel = computed(() => {
   const format = (date, year) =>
     new Intl.DateTimeFormat('en-GB', {
       day: 'numeric',
-      month: 'long',
+      month: 'short',
       ...(year ? { year: 'numeric' } : {}),
       timeZone: 'UTC',
     }).format(date)
   if (range.from === range.until) return format(until, true)
-  return `${format(from, from.getUTCFullYear() !== until.getUTCFullYear())} - ${format(until, true)}`
+  return `${format(from, from.getUTCFullYear() !== until.getUTCFullYear())} – ${format(until, true)}`
 })
 </script>
 
 <template>
   <article
-    class="panel panel-pad weekly-snapshot"
+    class="panel weekly-snapshot overview-section-card"
     aria-labelledby="weekly-snapshot-title"
     :aria-busy="loading"
   >
-    <header class="rh-card-heading rh-card-heading--inset snapshot-heading">
-      <h3 id="weekly-snapshot-title">{{ title }}</h3>
+    <header class="rh-card-heading snapshot-heading overview-section-card-heading">
+      <h3 id="weekly-snapshot-title"><AuthenticatedEmoji name="ticket" />{{ title }}</h3>
       <div class="snapshot-filter">
         <label class="snapshot-sr" for="snapshot-period">Sales period</label>
         <select
@@ -114,181 +120,196 @@ const periodLabel = computed(() => {
         </svg>
       </div>
     </header>
-    <div v-if="error" role="alert" class="snapshot-error">
-      <p>{{ error }}</p>
-      <button
-        type="button"
-        class="rh-button rh-button-stroke"
-        @click="emit('select', selectedWeek)"
-      >
-        Try again
-      </button>
-    </div>
-    <div v-else class="snapshot-cards">
-      <div class="snapshot-summary">
-        <section
-          class="panel snapshot-card snapshot-metric"
-          :class="{ 'snapshot-metric--empty': !loading && total === 0 }"
-          :aria-label="isFree ? 'Places registered' : 'Tickets sold'"
+    <div class="overview-section-card-body">
+      <div v-if="error" role="alert" class="snapshot-error">
+        <p>{{ error }}</p>
+        <button
+          type="button"
+          class="rh-button rh-button-stroke"
+          @click="emit('select', selectedWeek)"
         >
-          <SkeletonBlock v-if="loading" shape="value" />
-          <strong v-else class="snapshot-number">{{ number(total) }}</strong>
-          <p>
-            {{
-              isFree
-                ? total === 1
-                  ? 'place registered'
-                  : 'places registered'
-                : total === 1
-                  ? 'ticket sold'
-                  : 'tickets sold'
-            }}
-          </p>
-        </section>
-        <div class="snapshot-period-label">
-          <SkeletonBlock v-if="loading" shape="label" />
-          <p v-else-if="periodLabel">{{ periodLabel }}</p>
-        </div>
+          Try again
+        </button>
       </div>
-      <section class="panel snapshot-card" aria-labelledby="snapshot-discounts-title">
-        <header class="rh-card-heading rh-card-heading--stacked snapshot-card-heading">
-          <h4 id="snapshot-discounts-title">From your discount codes</h4>
-        </header>
-        <div
-          class="snapshot-card-body"
-          :class="{ 'snapshot-card-body--empty': !loading && !discounts.length }"
-        >
-          <p v-if="!loading && discounts.length && !maxDiscountOrders" class="snapshot-empty-usage">
-            No discount codes used for this period.
-          </p>
-          <table
-            v-if="loading || discounts.length"
-            class="snapshot-table"
-            aria-labelledby="snapshot-discounts-title"
+      <div v-else class="snapshot-cards">
+        <div class="snapshot-summary">
+          <section
+            class="panel snapshot-card snapshot-metric"
+            :aria-label="isFree ? 'Places registered' : 'Tickets sold'"
           >
-            <SkeletonTableRows v-if="loading" :columns="3" :rows="3" />
-            <tbody v-else>
-              <tr v-for="discount in discounts" :key="discount.code">
-                <th scope="row" class="snapshot-row-label">
-                  {{ discount.partner || discount.code
-                  }}<small v-if="discount.partner">{{ discount.code }}</small>
-                </th>
-                <td class="snapshot-meter">
-                  <span class="snapshot-track" aria-hidden="true"
-                    ><span :style="{ width: discountWidth(discount.orders) }"></span
-                  ></span>
-                </td>
-                <td class="snapshot-count">
-                  {{ number(discount.orders) }} {{ discount.orders === 1 ? 'order' : 'orders' }}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-          <div v-else class="snapshot-empty">
-            <p>You have no discount codes yet.</p>
-            <button
-              type="button"
-              class="rh-button rh-button-stroke snapshot-create"
-              @click="emit('create-discount')"
-            >
-              Create discount code
-            </button>
-          </div>
-          <a
-            v-if="!loading && discounts.length"
-            :href="discountsHref"
-            class="snapshot-link"
-            @click="followLink($event, 'view-discounts')"
-          >
-            Go to discount codes
-          </a>
-        </div>
-      </section>
-      <section class="panel snapshot-card" aria-labelledby="snapshot-sources-title">
-        <header class="rh-card-heading rh-card-heading--stacked snapshot-card-heading">
-          <h4 id="snapshot-sources-title">From your sharing links</h4>
-        </header>
-        <div
-          class="snapshot-card-body"
-          :class="{ 'snapshot-card-body--empty': !loading && !sources.length }"
-        >
-          <table
-            v-if="loading || sources.length"
-            class="snapshot-table"
-            aria-labelledby="snapshot-sources-title"
-          >
-            <SkeletonTableRows v-if="loading" :columns="3" :rows="3" />
-            <tbody v-else>
-              <tr v-for="(source, index) in sources" :key="index">
-                <th scope="row" class="snapshot-row-label">{{ source.label }}</th>
-                <td class="snapshot-meter">
-                  <span class="snapshot-track" aria-hidden="true"
-                    ><span :style="{ width: sourceWidth(source.units_sold) }"></span
-                  ></span>
-                </td>
-                <td class="snapshot-count">
-                  {{ number(source.units_sold) }}
-                  {{
-                    isFree
-                      ? source.units_sold === 1
-                        ? 'place'
-                        : 'places'
-                      : source.units_sold === 1
-                        ? 'ticket'
-                        : 'tickets'
-                  }}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-          <div v-if="!loading && (!sources.length || !hasSharingLinks)" class="snapshot-empty">
+            <SkeletonBlock v-if="loading" shape="value" />
+            <strong v-else class="snapshot-number">{{ number(total) }}</strong>
             <p>
               {{
-                hasSharingLinks
-                  ? isFree
-                    ? 'No registrations from your links this period.'
-                    : 'No sales from your links this period.'
-                  : isFree
-                    ? 'No links yet. Create one to track registrations.'
-                    : 'No links yet. Create one to track sales.'
+                isFree
+                  ? total === 1
+                    ? 'place registered'
+                    : 'places registered'
+                  : total === 1
+                    ? 'ticket sold'
+                    : 'tickets sold'
               }}
             </p>
-            <button
-              type="button"
-              class="rh-button rh-button-stroke snapshot-create"
-              @click="emit('create-link')"
-            >
-              Create sharing link
-            </button>
+          </section>
+          <div class="snapshot-period-label">
+            <SkeletonBlock v-if="loading" shape="label" />
+            <p v-else-if="periodLabel">{{ periodLabel }}</p>
           </div>
-          <a
-            v-if="!loading && sources.length && hasSharingLinks"
-            :href="sharingLinksHref"
-            class="snapshot-link"
-            @click="followLink($event, 'view-links')"
+          <p
+            v-if="!loading && selectedWeek === currentWeek && weeklyStatus"
+            class="snapshot-week-status"
           >
-            Go to sharing links
-          </a>
+            {{ weeklyStatus }}
+          </p>
         </div>
-      </section>
+        <section class="panel snapshot-card" aria-labelledby="snapshot-discounts-title">
+          <header class="rh-card-heading rh-card-heading--stacked snapshot-card-heading">
+            <h4 id="snapshot-discounts-title">From your discount codes</h4>
+          </header>
+          <div
+            class="snapshot-card-body"
+            :class="{ 'snapshot-card-body--empty': !loading && !discounts.length }"
+          >
+            <table
+              v-if="loading || discounts.length"
+              class="snapshot-table"
+              aria-labelledby="snapshot-discounts-title"
+            >
+              <SkeletonTableRows v-if="loading" :columns="3" :rows="3" />
+              <tbody v-else>
+                <tr v-for="discount in discounts" :key="discount.code">
+                  <th scope="row" class="snapshot-row-label">
+                    {{ discount.partner || discount.code
+                    }}<small v-if="discount.partner">{{ discount.code }}</small>
+                  </th>
+                  <td class="snapshot-meter">
+                    <span class="snapshot-track" aria-hidden="true"
+                      ><span :style="{ width: discountWidth(discount.orders) }"></span
+                    ></span>
+                  </td>
+                  <td class="snapshot-count">
+                    {{ number(discount.orders) }} {{ discount.orders === 1 ? 'order' : 'orders' }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <div v-else class="snapshot-empty">
+              <p>
+                {{
+                  hasDiscountCodes
+                    ? 'No discount codes were used for this period.'
+                    : 'You have no discount codes yet.'
+                }}
+              </p>
+              <a
+                :href="hasDiscountCodes ? discountsHref : createDiscountHref"
+                class="snapshot-link"
+                @click="followLink($event, hasDiscountCodes ? 'view-discounts' : 'create-discount')"
+              >
+                {{ hasDiscountCodes ? 'Go to discount codes' : 'Create discount code' }}
+              </a>
+            </div>
+            <a
+              v-if="!loading && discounts.length"
+              :href="discountsHref"
+              class="snapshot-link"
+              @click="followLink($event, 'view-discounts')"
+            >
+              Go to discount codes
+            </a>
+          </div>
+        </section>
+        <section class="panel snapshot-card" aria-labelledby="snapshot-sources-title">
+          <header class="rh-card-heading rh-card-heading--stacked snapshot-card-heading">
+            <h4 id="snapshot-sources-title">From your sharing links</h4>
+          </header>
+          <div
+            class="snapshot-card-body"
+            :class="{ 'snapshot-card-body--empty': !loading && !sources.length }"
+          >
+            <table
+              v-if="loading || sources.length"
+              class="snapshot-table"
+              aria-labelledby="snapshot-sources-title"
+            >
+              <SkeletonTableRows v-if="loading" :columns="3" :rows="3" />
+              <tbody v-else>
+                <tr v-for="(source, index) in sources" :key="index">
+                  <th scope="row" class="snapshot-row-label">{{ source.label }}</th>
+                  <td class="snapshot-meter">
+                    <span class="snapshot-track" aria-hidden="true"
+                      ><span :style="{ width: sourceWidth(source.units_sold) }"></span
+                    ></span>
+                  </td>
+                  <td class="snapshot-count">
+                    {{ number(source.units_sold) }}
+                    {{
+                      isFree
+                        ? source.units_sold === 1
+                          ? 'place'
+                          : 'places'
+                        : source.units_sold === 1
+                          ? 'ticket'
+                          : 'tickets'
+                    }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <div v-else class="snapshot-empty">
+              <p>
+                {{
+                  hasSharingLinks
+                    ? isFree
+                      ? 'No registrations from your links this period.'
+                      : 'No sales from your links this period.'
+                    : isFree
+                      ? 'No links yet. Create one to track registrations.'
+                      : 'No links yet. Create one to track sales.'
+                }}
+              </p>
+              <a
+                :href="sharingLinksHref"
+                class="snapshot-link"
+                @click="followLink($event, hasSharingLinks ? 'view-links' : 'create-link')"
+              >
+                {{ hasSharingLinks ? 'Go to sharing links' : 'Create sharing link' }}
+              </a>
+            </div>
+            <a
+              v-if="!loading && sources.length"
+              :href="sharingLinksHref"
+              class="snapshot-link"
+              @click="followLink($event, 'view-links')"
+            >
+              Go to sharing links
+            </a>
+          </div>
+        </section>
+      </div>
+      <p class="snapshot-sr" role="status">
+        {{
+          loading
+            ? 'Getting your sales stats...'
+            : error
+              ? ''
+              : `${title}. ${periodLabel}. ${number(total)} ${isFree ? 'places registered' : 'tickets sold'}.`
+        }}
+      </p>
     </div>
-    <p class="snapshot-sr" role="status">
-      {{
-        loading
-          ? 'Getting your sales stats...'
-          : error
-            ? ''
-            : `${title}. ${periodLabel}. ${number(total)} ${isFree ? 'places registered' : 'tickets sold'}.`
-      }}
-    </p>
-    <p v-if="!loading && !error" class="snapshot-note">
-      Sharing links show {{ isFree ? 'places' : 'tickets' }}. Discount codes show orders. An order
-      can include several {{ isFree ? 'places' : 'tickets' }} and appear in both cards.
-    </p>
   </article>
 </template>
 
 <style scoped>
+.weekly-snapshot {
+  --overview-card-padding: var(--ds-space-24);
+}
+.snapshot-week-status {
+  margin: var(--ds-space-8) 0 0;
+  color: var(--ds-color-text-secondary);
+  font-size: var(--ds-size-small);
+  line-height: 1.5;
+}
 .snapshot-heading {
   gap: var(--ds-space-16);
 }
@@ -315,8 +336,12 @@ const periodLabel = computed(() => {
   cursor: pointer;
 }
 #app .event-workspace .weekly-snapshot .snapshot-period:hover {
-  background: var(--ds-color-action-hover);
-  border-color: var(--ds-color-action-hover);
+  background: var(--ds-color-logo-pink);
+  border-color: var(--ds-color-logo-pink);
+  color: var(--ds-color-logo-ink);
+}
+#app .event-workspace .weekly-snapshot .snapshot-period:hover + .snapshot-filter-arrow {
+  color: var(--ds-color-logo-ink);
 }
 .snapshot-period option {
   background: var(--ds-color-surface);
@@ -330,7 +355,7 @@ const periodLabel = computed(() => {
   pointer-events: none;
 }
 .snapshot-period:focus-visible {
-  outline: 2px solid var(--ds-color-brand);
+  outline: 1px solid var(--ds-color-brand);
   outline-offset: 2px;
 }
 .snapshot-period-label {
@@ -339,8 +364,11 @@ const periodLabel = computed(() => {
   color: var(--ds-color-text-secondary);
   font-size: var(--ds-size-small);
 }
-.snapshot-period-label p {
+#app .weekly-snapshot .snapshot-period-label p {
   margin: 0;
+  font-size: var(--ds-size-small) !important;
+  line-height: 1.5 !important;
+  white-space: nowrap;
 }
 .snapshot-summary {
   min-width: 0;
@@ -354,7 +382,7 @@ const periodLabel = computed(() => {
 .snapshot-card {
   min-width: 0;
   padding: 0;
-  border: 1px solid var(--overview-stroke, var(--ds-color-border));
+  border: 1px solid var(--ds-color-border-card);
   border-radius: var(--ds-radius-card);
   background: var(--ds-color-surface);
   box-shadow: var(--ds-shadow-card);
@@ -385,10 +413,6 @@ const periodLabel = computed(() => {
   justify-content: center;
   gap: var(--ds-space-8);
 }
-.weekly-snapshot .snapshot-metric--empty {
-  --color-text: var(--ds-color-on-brand);
-  --color-surface: var(--ds-color-brand);
-}
 .snapshot-metric .snapshot-number {
   font-size: clamp(48px, 4vw, 56px);
   font-weight: var(--ds-weight-semibold);
@@ -398,7 +422,8 @@ const periodLabel = computed(() => {
   overflow-wrap: anywhere;
 }
 .snapshot-metric p {
-  color: var(--color-text) !important;
+  font-weight: var(--ds-weight-semibold);
+  color: var(--ds-color-on-action) !important;
   margin: 0;
 }
 .snapshot-table {
@@ -475,18 +500,11 @@ const periodLabel = computed(() => {
   font-size: var(--ds-size-small);
   font-weight: var(--ds-weight-medium);
   text-decoration: underline;
+  text-decoration-thickness: 1px;
   text-underline-offset: 3px;
 }
 .snapshot-link:hover {
   color: var(--ds-color-brand-hover);
-}
-.snapshot-create {
-  margin: 0;
-}
-#app .weekly-snapshot .snapshot-note {
-  margin: var(--ds-space-16) 0 0 !important;
-  color: var(--ds-color-text-secondary);
-  font-size: var(--ds-size-small);
 }
 .snapshot-error {
   display: grid;
@@ -512,6 +530,9 @@ const periodLabel = computed(() => {
   }
 }
 @media (max-width: 600px) {
+  .weekly-snapshot {
+    --overview-card-padding: var(--ds-space-16);
+  }
   .snapshot-cards {
     grid-template-columns: minmax(0, 1fr);
   }

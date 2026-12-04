@@ -1,5 +1,5 @@
 <script setup>
-defineProps({ variant: { type: String, default: 'discounts' } })
+defineProps({ variant: { type: String, default: 'discounts' }, bodyOnly: Boolean })
 </script>
 
 <template>
@@ -29,7 +29,7 @@ defineProps({ variant: { type: String, default: 'discounts' } })
         <span class="promo-skeleton__shape promo-skeleton__button" />
       </template>
       <template v-else>
-        <div class="promo-skeleton__intro">
+        <div v-if="!bodyOnly" class="promo-skeleton__intro">
           <div class="promo-skeleton__copy">
             <span class="promo-skeleton__shape promo-skeleton__heading" />
             <span class="promo-skeleton__shape promo-skeleton__paragraph" />

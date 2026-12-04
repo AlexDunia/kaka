@@ -13,7 +13,7 @@ assert.deepEqual(
   ['h1', 'h2', 'h3', 'h4', 'body'].map((key) => tokens.size[key]),
   ['22px', '18px', '17px', '16px', '14px'],
 )
-assert.equal(tokens.size.metric, '24px')
+assert.equal(tokens.size.metric, '20px')
 assert.deepEqual(
   ['public-h1', 'public-h2', 'public-h3'].map((key) => tokens.size[key]),
   ['40px', '30px', '24px'],
