@@ -849,6 +849,82 @@ function navigate(view, query = {}) {
     font-size: 24px;
   }
 }
+/* Keep the event identity in the same quiet glass material as its Overview cards. */
+#app .event-workspace .content #event-preview.event-hero {
+  background: var(--overview-card-surface);
+  border: 1px solid var(--overview-card-stroke);
+  border-radius: var(--ds-radius-card);
+  box-shadow: var(--overview-card-shadow);
+}
+#app .event-workspace .content #event-preview::after {
+  display: none;
+}
+#app .event-workspace .content #event-preview::before {
+  inset: var(--ds-space-16) var(--ds-space-16) var(--ds-space-16) auto;
+  width: calc(40% - var(--ds-space-16));
+  height: auto;
+  border-radius: var(--ds-radius-card);
+  background-position: center;
+}
+#app .event-workspace .content #event-preview .event-hero-main {
+  width: 60%;
+  min-height: 320px;
+  margin: 0;
+  padding: var(--ds-space-32) var(--overview-card-padding);
+}
+#app .event-workspace .content #event-preview:not(.has-event-cover) .event-hero-main {
+  width: 100%;
+}
+#app .event-workspace .content #event-preview .event-hero-top {
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: var(--ds-space-20);
+}
+#app .event-workspace .content #event-preview .status {
+  margin: 0;
+  border-color: var(--overview-card-stroke);
+  background: var(--overview-heading-surface);
+}
+#app .event-workspace .content #event-preview .hero-meta span {
+  color: var(--ds-color-text-secondary);
+}
+#app .event-workspace .content #event-preview .hero-countdown {
+  grid-column: 1;
+  grid-row: 5;
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: var(--ds-space-8);
+  margin: 0;
+  padding: var(--ds-space-16) 0 0;
+  border: 0;
+  border-top: 1px solid var(--overview-card-stroke);
+}
+#app .event-workspace .content #event-preview .hero-countdown::before {
+  display: none;
+}
+#app .event-workspace .content #event-preview .hero-countdown strong {
+  font-size: var(--ds-size-metric);
+  font-weight: var(--ds-weight-medium);
+}
+#app .event-workspace .content #event-preview .btn-quiet {
+  background: var(--overview-heading-surface);
+  border-color: var(--overview-card-stroke);
+}
+@media (max-width: 760px) {
+  #app .event-workspace .content #event-preview .event-hero-main {
+    width: 100%;
+    min-height: 0;
+    padding: var(--ds-space-24) var(--overview-card-padding);
+  }
+  #app .event-workspace .content #event-preview.has-event-cover::before {
+    display: block;
+    position: relative;
+    inset: auto;
+    width: auto;
+    height: 180px;
+    margin: var(--ds-space-16) var(--ds-space-16) 0;
+  }
+}
 #app .event-workspace .content #sales .duo {
   grid-template-columns: minmax(0, 1fr);
   gap: var(--rh-auth-section-gap);
