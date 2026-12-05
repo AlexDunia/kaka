@@ -221,6 +221,31 @@
 #app .event-workspace [role='tablist'] > [role='tab']::after {
   content: none !important;
 }
+#app .event-workspace [role='tablist'].has-sliding-underline {
+  position: relative;
+}
+#app .event-workspace [role='tablist'].has-sliding-underline::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 1px;
+  width: var(--workspace-tab-width);
+  transform: translateX(var(--workspace-tab-left));
+  background: var(--ds-color-brand-accent);
+  pointer-events: none;
+  transition:
+    transform var(--ds-motion-popup-enter) cubic-bezier(0.22, 0.61, 0.36, 1),
+    width var(--ds-motion-popup-enter) cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+#app .event-workspace [role='tablist'].has-sliding-underline > [role='tab'][aria-selected='true'] {
+  border-bottom-color: transparent !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  #app .event-workspace [role='tablist'].has-sliding-underline::after {
+    transition: none;
+  }
+}
 #app .event-workspace [role='tab'] > .rh-tab-icon {
   width: 16px;
   height: 16px;

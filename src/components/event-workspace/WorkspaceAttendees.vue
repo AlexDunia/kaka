@@ -1,4 +1,5 @@
 <script setup>
+import WorkspaceTabEmoji from './WorkspaceTabEmoji.vue'
 import AuthenticatedEmoji from '@/components/AuthenticatedEmoji.vue'
 import AuthenticatedPageSkeleton from '@/components/AuthenticatedPageSkeleton.vue'
 import SkeletonTableRows from '@/components/SkeletonTableRows.vue'
@@ -237,6 +238,7 @@ function navigate(view, query = {}) {
 }
 function selectSource(source) {
   if (free.value && source === 'discount') return
+  if (source === attendeeSource.value && !attendeeCode.value && !attendeeChannel.value) return
   attendeeSource.value = source
   attendeeCode.value = ''
   attendeeChannel.value = ''
@@ -578,35 +580,38 @@ onBeforeUnmount(() => {
       class="rh-screen rh-v19-attendees"
       aria-label="Attendees"
     >
-      <div
-        class="rh-attendee-source-tabs"
-        role="tablist"
-        aria-label="Filter guest list by purchase source"
-        @keydown="sourceKeys"
-      >
-        <button
-          v-for="[source, label] in [
-            ['all', free ? 'All registrations' : 'All purchases'],
-            ['discount', 'Discount codes'],
-            ['social', 'Social links'],
-          ]"
-          :key="source"
-          :hidden="free && source === 'discount'"
-          type="button"
-          role="tab"
-          :data-rh-attendee-source="source"
-          :aria-selected="attendeeSource === source"
-          :tabindex="attendeeSource === source ? 0 : -1"
-          @click="selectSource(source)"
+      <header class="rh-promotion-header rh-workspace-tab-header">
+        <div
+          class="rh-attendee-source-tabs rh-tabbar rh-hero-tabs rh-workspace-tabs"
+          role="tablist"
+          aria-label="Filter guest list by purchase source"
+          @keydown="sourceKeys"
         >
-          <AuthenticatedEmoji
-            :name="
-              { all: free ? 'people' : 'document', discount: 'discount', social: 'link' }[source]
-            "
-          />
-          {{ label }}
-        </button>
-      </div>
+          <button
+            v-for="[source, label] in [
+              ['all', free ? 'All registrations' : 'All purchases'],
+              ['discount', 'Discount codes'],
+              ['social', 'Social links'],
+            ]"
+            :key="source"
+            :hidden="free && source === 'discount'"
+            type="button"
+            role="tab"
+            class="rh-tab"
+            :data-rh-attendee-source="source"
+            :aria-selected="attendeeSource === source"
+            :tabindex="attendeeSource === source ? 0 : -1"
+            @click="selectSource(source)"
+          >
+            <WorkspaceTabEmoji
+              :name="
+                { all: free ? 'people' : 'document', discount: 'discount', social: 'link' }[source]
+              "
+            />
+            {{ label }}
+          </button>
+        </div>
+      </header>
       <AuthenticatedPageSkeleton v-if="pageSkeleton" variant="attendees" />
       <div v-show="!pageSkeleton" style="display: contents">
         <p v-if="model.error.value" role="alert" class="rh-note">

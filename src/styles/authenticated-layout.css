@@ -8,6 +8,8 @@
     .tradelog-dashboard
   ) {
   --rh-card-content-gap: var(--ds-space-8);
+  --rh-workspace-tabs-top-gap: var(--ds-space-16);
+  --rh-workspace-tabs-content-gap: var(--ds-space-32);
   --rh-auth-section-gap: var(--ds-rhythm-auth-section-gap);
   --rh-auth-tab-gap: var(--ds-rhythm-auth-tab-gap);
   --rh-auth-page-width: var(--ds-rhythm-page-width);
@@ -78,8 +80,23 @@
 #app .event-workspace[data-rh-page='discount-form'] .main-inner.content {
   padding-top: var(--ds-space-12) !important;
 }
-#app .event-workspace:is([data-rh-page='promote'], [data-rh-page='discounts']) .main-inner.content {
-  padding-top: calc(var(--rh-auth-section-gap) / 2) !important;
+#app
+  .event-workspace:is(
+    [data-rh-page='promote'],
+    [data-rh-page='discounts'],
+    [data-rh-page='attendees']
+  )
+  .main-inner.content {
+  padding-top: var(--rh-workspace-tabs-top-gap) !important;
+}
+#app .event-workspace[data-rh-page='checkin'] .main-inner.content:has(.rh-dc-tabs) {
+  padding-top: var(--rh-workspace-tabs-top-gap) !important;
+}
+#app .event-workspace[data-rh-page='earnings'] .main-inner.content:has(.rhe-tabs) {
+  padding-top: var(--rh-workspace-tabs-top-gap) !important;
+}
+#app .event-workspace:is([data-rh-page='settings'], [data-rh-page='edit']) .main-inner.content {
+  padding-top: var(--rh-workspace-tabs-top-gap) !important;
 }
 #app .event-workspace:is([data-rh-page='overview'], [data-rh-page='events']) .main-inner.content {
   width: 100% !important;
@@ -792,4 +809,11 @@
     .rhe-total-percent
   ) {
   font-size: var(--ds-size-metric) !important;
+}
+
+@media (max-width: 760px) {
+  #app .event-workspace {
+    --rh-workspace-tabs-top-gap: var(--ds-space-12);
+    --rh-workspace-tabs-content-gap: var(--ds-space-24);
+  }
 }

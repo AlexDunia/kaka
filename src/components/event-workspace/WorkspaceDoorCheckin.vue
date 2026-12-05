@@ -1,4 +1,5 @@
 <script setup>
+import WorkspaceTabEmoji from './WorkspaceTabEmoji.vue'
 import AuthenticatedEmoji from '@/components/AuthenticatedEmoji.vue'
 import SkeletonTableRows from '@/components/SkeletonTableRows.vue'
 import AuthenticatedPageSkeleton from '@/components/AuthenticatedPageSkeleton.vue'
@@ -187,6 +188,7 @@ async function activate() {
   }
 }
 function changeTab(name) {
+  if (name === tab.value) return
   go(name === 'entrances' ? { tab: 'entrances' } : {})
 }
 function tabKeys(e) {
@@ -539,28 +541,35 @@ const movementSkeleton = useMinimumLoading(model.historyLoading)
         </div>
       </div>
       <template v-else-if="!managing">
-        <div class="rh-dc-tabs" role="tablist" aria-label="Door check-in sections">
-          <button
-            v-for="name in ['checkin', 'entrances']"
-            :id="`rh-dc-tab-${name}`"
-            :key="name"
-            :ref="
-              (el) => {
-                tabButtons[name] = el
-              }
-            "
-            type="button"
-            role="tab"
-            :aria-selected="tab === name"
-            :tabindex="tab === name ? 0 : -1"
-            :aria-controls="`rh-dc-${name}-panel`"
-            @click="changeTab(name)"
-            @keydown="tabKeys"
+        <header class="rh-promotion-header rh-workspace-tab-header">
+          <div
+            class="rh-dc-tabs rh-tabbar rh-hero-tabs rh-workspace-tabs"
+            role="tablist"
+            aria-label="Door check-in sections"
           >
-            <AuthenticatedEmoji :name="name === 'checkin' ? 'check' : 'door'" />
-            {{ name === 'checkin' ? 'Check-in' : 'Entrances' }}
-          </button>
-        </div>
+            <button
+              v-for="name in ['checkin', 'entrances']"
+              :id="`rh-dc-tab-${name}`"
+              :key="name"
+              :ref="
+                (el) => {
+                  tabButtons[name] = el
+                }
+              "
+              type="button"
+              class="rh-tab"
+              role="tab"
+              :aria-selected="tab === name"
+              :tabindex="tab === name ? 0 : -1"
+              :aria-controls="`rh-dc-${name}-panel`"
+              @click="changeTab(name)"
+              @keydown="tabKeys"
+            >
+              <WorkspaceTabEmoji :name="name === 'checkin' ? 'check' : 'door'" />
+              {{ name === 'checkin' ? 'Check-in' : 'Entrances' }}
+            </button>
+          </div>
+        </header>
         <AuthenticatedPageSkeleton
           v-if="pageSkeleton"
           :variant="tab === 'entrances' ? 'entrances' : 'checkin'"

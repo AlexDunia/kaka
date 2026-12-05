@@ -43,20 +43,50 @@ Mobile event profiles use `event-profile-mobile.css`: a full-width cover at 78sv
 
 ## Header-integrated section navigation
 
-Promotion and Discounts share the open page header in `WorkspacePromotionTabs.vue`.
-Use `hero-tabs.css` for its inline navigation, without a repeated heading or
-supporting sentence. Use the subtle surface colour at 35% opacity, with a modest
-card radius. The background extends 16px past each side so labels remain aligned
-to the authenticated page rail.
-The options are separated by 56px on desktop and 40px on mobile, with a thin pink
-active underline and a bold (700) selected label. Use the shared 62.5/52px section
-rhythm below the authenticated header and between major sections, including linked
-forms and detail pages. Keep 20/28px desktop/mobile emoji artwork, keyboard navigation, and reduced-motion
-behaviour. Keep the background as one faint strip, without individual tab cards.
+Promotions and Discounts define the shared tab pattern for authenticated event
+workspaces. Apply it to Attendees, Door check-in, My earnings, and Settings;
+Overview has no tab bar. Keep the existing tab labels, routing, filters, panels,
+permissions, and data contracts.
 
-Hero entry spacing uses half the section gap (31.25px desktop, 26px mobile):
-between the Promote navigation and its hero, and between the workspace header
-and the Overview or My Events hero. Other major section gaps retain the full rhythm.
+- Start every tab-led page 16px below the global header on desktop and 12px
+  on mobile, using `--rh-workspace-tabs-top-gap`. Wrap each strip in
+  `rh-promotion-header` (also `rh-workspace-tab-header` outside Promotions).
+  The wrapper owns 32px of bottom padding on desktop and 24px on mobile through
+  `--rh-workspace-tabs-content-gap`; the strip itself has zero vertical margin.
+  Keep wrapper padding outside the strip background. This prevents page-specific
+  margins and margin collapse from changing the gap before content or skeletons.
+- Use `rh-tabbar rh-hero-tabs rh-workspace-tabs` for standalone tab strips and
+  `rh-tab` on each control. All screens use the same header wrapper. The
+  shared strip is one neutral subtle surface at 32% opacity, with an 8px radius
+  and a 1px bottom separator at 3% text-colour opacity. It extends 16px beyond
+  each page rail; labels stay aligned with the content. Do not add individual
+  tab cards, boxes, footer path messages, or additional navigation overlays.
+- Keep 32px between options on desktop and 24px on mobile. Labels use DM Sans
+  at 13px (body size minus 1px), 1.5 line height: inactive regular, selected
+  black/action colour and medium weight. The strip is 48px tall, with 12px
+  vertical control padding and an 8px emoji-to-label gap. Each
+  control has a touch target of at least 44px.
+- Use one 1px pink underline covering the full selected control, including emoji
+  and text. `useSlidingWorkspaceTabs` measures its position and width. It glides
+  for 280ms with `cubic-bezier(0.22, 0.61, 0.36, 1)`, without overshoot or flashing.
+- Use `WorkspaceTabEmoji` for stable artwork: 18px desktop and 20px mobile, without
+  image entrance fades or remounting on selection. Only the selected emoji's
+  wrapper lifts 6px and settles within 500ms, repeating every five seconds.
+  Selecting the already-active tab restarts its bounce without reloading data.
+- Keep the tab bar and both active/inactive emoji images mounted while switching
+  tabs. Show skeletons only in the changing content. Preserve keyboard arrows,
+  Home/End, visible focus, tab/tabpanel relationships, and normal browser history.
+  Reduced motion disables the underline transition, emoji bounce, and guided
+  navigation delays.
+- Overview links retain the cancellable guided navigation flow, with 220ms
+  pauses and readiness checks. Tab selection uses the same moving underline;
+  do not add click pulses, borders around controls, or floating path messages.
+
+Implementation lives in `src/styles/hero-tabs.css`,
+`src/styles/authenticated-layout.css`, `src/assets/event-workspace/shell.css`,
+`WorkspaceTabEmoji.vue`, and `useSlidingWorkspaceTabs.js`. Keep new workspace
+screen implementations on these shared rules rather than copying page-specific
+spacing or motion values.
 
 Promotion blends the subtle neutral surface with the existing soft info and brand
 colours for a light cool-grey/lilac hero. Use dark copy and brand pink for the

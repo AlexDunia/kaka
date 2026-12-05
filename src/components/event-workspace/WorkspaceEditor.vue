@@ -1,5 +1,5 @@
 <script setup>
-import AuthenticatedEmoji from '@/components/AuthenticatedEmoji.vue'
+import WorkspaceTabEmoji from './WorkspaceTabEmoji.vue'
 import AuthenticatedPageSkeleton from '@/components/AuthenticatedPageSkeleton.vue'
 import { usePageLoading } from '@/composables/usePageLoading'
 import { workspaceSkeletonVariant } from './workspaceSkeleton'
@@ -27,6 +27,7 @@ const pageSkeleton = usePageLoading({ key: selected })
 const formSection = computed(() => ['details', 'tickets', 'checkout'].includes(selected.value))
 const lastFormSection = ref('details')
 function selectTab(key) {
+  if (key === selected.value) return
   if (['details', 'tickets', 'checkout'].includes(key)) lastFormSection.value = key
   router.replace({ query: { ...route.query, tab: key } })
 }
@@ -52,24 +53,30 @@ function tabKey(event, index) {
     :aria-busy="pageSkeleton"
     :data-page-loading="pageSkeleton || undefined"
   >
-    <div class="rh-tabbar rhs-tabs" role="tablist" aria-label="Event sections">
-      <button
-        v-for="(tab, index) in tabs"
-        :id="`event-editor-tab-${tab.key}`"
-        :key="tab.key"
-        type="button"
-        class="rh-tab"
-        role="tab"
-        :aria-selected="selected === tab.key"
-        :aria-controls="`event-editor-pane-${tab.key}`"
-        :tabindex="selected === tab.key ? 0 : -1"
-        @click="selectTab(tab.key)"
-        @keydown="tabKey($event, index)"
+    <header class="rh-promotion-header rh-workspace-tab-header">
+      <div
+        class="rh-tabbar rhs-tabs rh-hero-tabs rh-workspace-tabs"
+        role="tablist"
+        aria-label="Event sections"
       >
-        <AuthenticatedEmoji :name="tab.emoji" />
-        {{ tab.label }}
-      </button>
-    </div>
+        <button
+          v-for="(tab, index) in tabs"
+          :id="`event-editor-tab-${tab.key}`"
+          :key="tab.key"
+          type="button"
+          class="rh-tab"
+          role="tab"
+          :aria-selected="selected === tab.key"
+          :aria-controls="`event-editor-pane-${tab.key}`"
+          :tabindex="selected === tab.key ? 0 : -1"
+          @click="selectTab(tab.key)"
+          @keydown="tabKey($event, index)"
+        >
+          <WorkspaceTabEmoji :name="tab.emoji" />
+          {{ tab.label }}
+        </button>
+      </div>
+    </header>
     <AuthenticatedPageSkeleton
       v-if="pageSkeleton"
       :variant="workspaceSkeletonVariant('edit', { tab: selected })"
@@ -112,7 +119,7 @@ function tabKey(event, index) {
 </template>
 
 <style scoped>
-.workspace-editor[data-page-loading] > :not(.rhs-tabs, .auth-skeleton) {
+.workspace-editor[data-page-loading] > :not(.rh-workspace-tab-header, .auth-skeleton) {
   display: none !important;
 }
 .workspace-editor {

@@ -1,4 +1,5 @@
 <script setup>
+import WorkspaceTabEmoji from './WorkspaceTabEmoji.vue'
 import AuthenticatedEmoji from '@/components/AuthenticatedEmoji.vue'
 import AuthenticatedPageSkeleton from '@/components/AuthenticatedPageSkeleton.vue'
 import { usePageLoading } from '@/composables/usePageLoading'
@@ -97,6 +98,7 @@ watch(
   { immediate: true },
 )
 function selectTab(key) {
+  if (key === tab.value) return
   tab.value = key
   navigate({ tab: key })
 }
@@ -141,29 +143,32 @@ const pageSkeleton = usePageLoading({
       </button>
     </section>
     <template v-else>
-      <div v-if="!screen" class="rhe-head">
-        <div>
-          <p class="rhe-context">Your earnings for</p>
-          <h1><AuthenticatedEmoji name="wallet" />{{ overview.event?.title }}</h1>
+      <header v-if="!screen" class="rh-promotion-header rh-workspace-tab-header">
+        <div
+          class="rhe-tabs rh-tabbar rh-hero-tabs rh-workspace-tabs"
+          role="tablist"
+          aria-label="Earnings sections"
+        >
+          <button
+            v-for="(item, index) in tabs"
+            :id="`earnings-tab-${item.key}`"
+            :key="item.key"
+            class="rh-tab"
+            role="tab"
+            :aria-controls="item.key === 'payouts' ? 'rhe-payouts' : `earnings-panel-${item.key}`"
+            :aria-selected="tab === item.key"
+            :tabindex="tab === item.key ? 0 : -1"
+            @click="selectTab(item.key)"
+            @keydown="moveTab($event, index)"
+          >
+            <WorkspaceTabEmoji :name="item.emoji" />
+            {{ item.label }}
+          </button>
         </div>
+      </header>
+      <div v-if="!screen" class="rhe-head rhe-privacy-controls">
         <button class="rh-button rh-button-outline" :aria-pressed="hidden" @click="toggleAmounts">
           {{ hidden ? 'Show amounts' : 'Hide amounts' }}
-        </button>
-      </div>
-      <div v-if="!screen" class="rhe-tabs" role="tablist" aria-label="Earnings sections">
-        <button
-          v-for="(item, index) in tabs"
-          :id="`earnings-tab-${item.key}`"
-          :key="item.key"
-          role="tab"
-          :aria-controls="item.key === 'payouts' ? 'rhe-payouts' : `earnings-panel-${item.key}`"
-          :aria-selected="tab === item.key"
-          :tabindex="tab === item.key ? 0 : -1"
-          @click="selectTab(item.key)"
-          @keydown="moveTab($event, index)"
-        >
-          <AuthenticatedEmoji :name="item.emoji" />
-          {{ item.label }}
         </button>
       </div>
       <AuthenticatedPageSkeleton
@@ -360,7 +365,8 @@ const pageSkeleton = usePageLoading({
 </template>
 
 <style scoped>
-[data-route='earnings'][data-page-loading] > :not(.rhe-head, .rhe-tabs, .auth-skeleton) {
+[data-route='earnings'][data-page-loading]
+  > :not(.rhe-head, .rh-workspace-tab-header, .auth-skeleton) {
   display: none !important;
 }
 </style>

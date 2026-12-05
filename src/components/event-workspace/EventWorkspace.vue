@@ -10,6 +10,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { createOverviewNavigator } from './overviewNavigation'
 import designTokens from '@/design-system/tokens.json'
 import { useRoute } from 'vue-router'
+import { useSlidingWorkspaceTabs } from '@/composables/useSlidingWorkspaceTabs'
 import { useAuthStore } from '@/stores/auth'
 import WorkspaceIcons from './WorkspaceIcons.vue'
 import WorkspaceOverview from './WorkspaceOverview.vue'
@@ -190,6 +191,8 @@ const showPageSkeleton = computed(
       )
     ),
 )
+const workspaceRoot = ref(null)
+useSlidingWorkspaceTabs(workspaceRoot)
 const navigationGuide = ref(null)
 let expectedOverviewRoute
 let overviewJourneyOrigin
@@ -221,7 +224,7 @@ const overviewNavigator = createOverviewNavigator({
         signal.removeEventListener('abort', finish)
         resolve()
       }
-      const timer = setTimeout(finish, Number.parseFloat(designTokens.motion.success))
+      const timer = setTimeout(finish, Number.parseFloat(designTokens.motion.reveal))
       signal.addEventListener('abort', finish, { once: true })
     }),
   ready: async (destination, signal) => {
@@ -287,6 +290,7 @@ const phase = computed(
 </script>
 <template>
   <div
+    ref="workspaceRoot"
     class="event-workspace"
     :class="{ 'amounts-hidden': amountsHidden }"
     :data-rh-page="page"
@@ -475,18 +479,6 @@ const phase = computed(
           </div>
         </div>
       </header>
-      <div
-        v-if="navigationGuide"
-        class="overview-navigation-guide"
-        role="status"
-        aria-live="polite"
-      >
-        <span class="rh-sr">Opening </span>
-        <template v-for="(label, index) in navigationGuide.labels" :key="index">
-          <span v-if="index" aria-hidden="true"> ? </span>
-          <span :class="{ 'is-current': index === navigationGuide.index }">{{ label }}</span>
-        </template>
-      </div>
       <Transition name="rh-popup" appear
         ><nav
           v-if="mobileOpen"
@@ -606,45 +598,18 @@ const phase = computed(
 <style src="@/assets/event-workspace/discounts-mobile.css"></style>
 
 <style scoped>
-.overview-navigation-guide {
-  position: fixed;
-  z-index: 100;
-  bottom: var(--ds-space-24);
-  left: 50%;
-  transform: translateX(-50%);
-  max-width: calc(100vw - var(--ds-space-32));
-  padding: var(--ds-space-12) var(--ds-space-16);
-  border: 1px solid var(--ds-color-border);
-  border-radius: var(--ds-radius-control);
-  background: var(--ds-color-surface);
-  color: var(--ds-color-text-secondary);
-  box-shadow: var(--ds-shadow-card);
-  font-size: var(--ds-size-small);
-  pointer-events: none;
-}
-.overview-navigation-guide .is-current {
-  color: var(--ds-color-brand);
-  font-weight: var(--ds-weight-semibold);
-}
 .event-workspace[data-navigation-cue='attendees'] [data-overview-nav='attendees'],
 .event-workspace[data-navigation-cue='share'] [data-overview-nav='share'],
 .event-workspace[data-navigation-cue='settings'] [data-overview-nav='settings'],
 .event-workspace[data-navigation-cue='email'] [data-overview-nav='email'],
 .event-workspace[data-navigation-cue='checkin'] [data-overview-nav='checkin'],
 .event-workspace[data-navigation-cue='payout'] [data-overview-nav='payout'],
-.event-workspace[data-navigation-cue='discounts'] :deep(#rh-promo-tab-discounts),
-.event-workspace[data-navigation-cue='promotion'] :deep(#rh-promo-tab-promotion),
 .event-workspace[data-navigation-cue='create-discount'] :deep(#rh-d13-create),
-.event-workspace[data-navigation-cue='details'] :deep(#event-editor-tab-details),
 .event-workspace[data-navigation-cue='event-page'] :deep([data-overview-preview]) {
-  animation: overview-navigation-cue var(--ds-motion-success) ease-in-out;
-  outline: 2px solid var(--ds-color-brand);
-  outline-offset: 2px;
-}
-@keyframes overview-navigation-cue {
-  50% {
-    box-shadow: 0 0 0 4px var(--ds-color-brand-soft);
-  }
+  text-decoration-line: underline;
+  text-decoration-color: var(--ds-color-brand-accent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 6px;
 }
 
 .main-inner[data-page-loading] > :not(.auth-skeleton) {

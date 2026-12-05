@@ -122,6 +122,34 @@ try {
     const html = await renderToString(app)
     assert.equal(shellLoading, false, `${view} must not hide its ready tabbed shell`)
     assert.ok(html.includes(`aria-label="${label}"`), `${view} keeps its real tabs`)
+    const header = html.match(
+      /<header[^>]*class="rh-promotion-header rh-workspace-tab-header"[^>]*>([\s\S]*?)<\/header>/,
+    )
+    assert.ok(
+      header?.[1].includes(`aria-label="${label}"`),
+      `${view} keeps its strip inside the same spacing wrapper as Promotions`,
+    )
+    const strip = html.match(
+      new RegExp(`<div[^>]*role="tablist"[^>]*aria-label="${label}"[^>]*>([\\s\\S]*?)</div>`),
+    )
+    assert.ok(strip, `${view} renders its persistent navigation strip`)
+    assert.ok(strip[0].includes('rh-hero-tabs'), `${view} uses the shared tab surface`)
+    assert.ok(strip[0].includes('rh-workspace-tabs'), `${view} uses the shared section spacing`)
+    const count = { attendees: 3, checkin: 2, payout: 4, settings: 5 }[view]
+    assert.equal(
+      (strip[1].match(/rh-promotion-tab-motion/g) || []).length,
+      count,
+      `${view} keeps every emoji in a stable motion wrapper`,
+    )
+    assert.equal(
+      (strip[1].match(/class="rh-auth-emoji rh-promotion-tab-emoji"/g) || []).length,
+      count,
+      `${view} keeps both active and inactive artwork present`,
+    )
+    if (view === 'payout') {
+      assert.doesNotMatch(html, /Your earnings for|class="rhe-context"/)
+      assert.ok(html.includes('Hide amounts'), 'Amount privacy remains available')
+    }
   }
   const navigation = []
   const app = createSSRApp(Tabs, {
