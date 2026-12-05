@@ -1,4 +1,5 @@
 <script setup>
+import MoneyAmount from '@/components/MoneyAmount.vue'
 import WorkspaceTabEmoji from './WorkspaceTabEmoji.vue'
 import AuthenticatedEmoji from '@/components/AuthenticatedEmoji.vue'
 import AuthenticatedPageSkeleton from '@/components/AuthenticatedPageSkeleton.vue'
@@ -77,7 +78,7 @@ const money = (value) =>
     ? '—'
     : hidden.value
       ? '••••••'
-      : formatMoneyMinor(value, props.overview.revenue?.currency || 'NGN')
+      : formatMoneyMinor(value, props.overview.revenue?.currency || 'NGN', { fractionDigits: 2 })
 const sales = computed(() => props.overview.sales || {})
 const revenue = computed(() => props.overview.revenue || {})
 const tiers = computed(() => props.overview.ticket_types || [])
@@ -195,18 +196,20 @@ const pageSkeleton = usePageLoading({
               <div class="rhe-row-label">
                 <strong>{{ tier.name }}</strong
                 ><small
-                  >{{
-                    tier.price_minor == null
-                      ? ''
-                      : money(tier.price_minor) + ' current price per ticket · '
-                  }}{{ number(tier.sold_units) }} sold</small
+                  ><MoneyAmount
+                    :text="
+                      tier.price_minor == null
+                        ? ''
+                        : money(tier.price_minor) + ' current price per ticket · '
+                    "
+                  />{{ number(tier.sold_units) }} sold</small
                 ><button class="rhea-inline-link" @click="openTier(tier)">View details</button>
               </div>
               <div class="rhe-track money-graphic" aria-hidden="true">
                 <span :style="{ width: progress(share(tier)) }" />
               </div>
               <div class="rhe-row-value">
-                <strong>{{ money(tier.revenue_minor) }}</strong
+                <strong><MoneyAmount :text="money(tier.revenue_minor)" fit /></strong
                 ><small class="money-graphic">{{ percent(share(tier)) }} of money made</small>
               </div>
             </div>
@@ -247,9 +250,12 @@ const pageSkeleton = usePageLoading({
                 <div class="rhea-ticket-row">
                   <div class="rhe-row-label">
                     <strong>{{ tier.name }}</strong
-                    ><small>{{
-                      tier.price_minor == null ? '' : money(tier.price_minor) + ' per ticket'
-                    }}</small>
+                    ><small
+                      ><MoneyAmount
+                        :text="
+                          tier.price_minor == null ? '' : money(tier.price_minor) + ' per ticket'
+                        "
+                    /></small>
                   </div>
                   <div class="rhe-count-progress">
                     <div class="rhe-count-label">
@@ -294,7 +300,9 @@ const pageSkeleton = usePageLoading({
               <div class="rh-card-heading rh-card-heading--stacked rh-card-heading--inset">
                 <h3><AuthenticatedEmoji name="discount" />Discount codes</h3>
               </div>
-              <strong class="rhea-metric">{{ money(model.discount.paid) }}</strong>
+              <strong class="rhea-metric"
+                ><MoneyAmount :text="money(model.discount.paid)" fit
+              /></strong>
               <p>
                 {{
                   model.discount.count == null
@@ -313,7 +321,9 @@ const pageSkeleton = usePageLoading({
               <div class="rh-card-heading rh-card-heading--stacked rh-card-heading--inset">
                 <h3><AuthenticatedEmoji name="link" />Social links</h3>
               </div>
-              <strong class="rhea-metric">{{ money(model.social.paid) }}</strong>
+              <strong class="rhea-metric"
+                ><MoneyAmount :text="money(model.social.paid)" fit
+              /></strong>
               <p>
                 {{
                   model.social.count == null

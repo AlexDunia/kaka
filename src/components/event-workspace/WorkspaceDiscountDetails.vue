@@ -1,4 +1,5 @@
 <script setup>
+import MoneyAmount from '@/components/MoneyAmount.vue'
 import { computed } from 'vue'
 import WorkspaceCopyButton from './WorkspaceCopyButton.vue'
 import WorkspaceDiscountIcon from './WorkspaceDiscountIcon.vue'
@@ -40,9 +41,14 @@ const statusText = computed(() =>
       <div class="rh35-code-hero rh-discount-identity">
         <div>
           <h1 id="rh35-detail-title">
-            <WorkspaceDiscountIcon name="discount" />{{ item.name || item.code }}
+            {{ item.name || item.code }}
           </h1>
-          <p v-if="item.partner" class="rh-discount-partner">With {{ item.partner }}</p>
+          <p v-if="item.partner" class="rh-discount-partner">
+            <span>With</span>
+            <span class="rh-discount-partner-name"
+              ><WorkspaceDiscountIcon name="check" :size="18" />{{ item.partner }}</span
+            >
+          </p>
           <div class="rh-discount-code-line">
             <strong>{{ item.code }}</strong>
             <WorkspaceCopyButton
@@ -55,7 +61,7 @@ const statusText = computed(() =>
             />
           </div>
           <p>
-            Your code gives guests {{ amount(item) }} on
+            Your code gives guests <MoneyAmount :text="amount(item)" /> on
             {{
               item.eligible.includes('all') ? 'all ticket types' : eligibleLabels(item.eligible)
             }}.
@@ -113,7 +119,7 @@ const statusText = computed(() =>
         <dl class="rh35-facts">
           <div>
             <dt>Your guests save</dt>
-            <dd>{{ amount(item) }}</dd>
+            <dd><MoneyAmount :text="amount(item)" /></dd>
           </div>
           <div>
             <dt>Tickets they can use it for</dt>

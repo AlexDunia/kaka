@@ -294,13 +294,39 @@ areas and 8px between controls (4px below 360px).
 
 The event summary defines the shared Overview material: pale grey heading bands,
 a low-opacity body tint, and translucent glass cards with a diagonal white reflection,
-20px backdrop blur, an 8% ink outline (14% at 760px and below, including hover), and a soft shadow. Reuse the
+20px backdrop blur, a 12% ink outline (18% at 760px and below, including hover), and a soft shadow. Reuse the
 `--overview-*` surface tokens in `src/assets/event-workspace/overview.css` for weekly
-sales, ticket types, buyer sources, and buyer insights. Keep each section's existing
-content and arrangement. Summary values and the weekly total use the shared 20px metric token.
-Summary values use medium weight and 8px vertical padding. The weekly total is a solid black card with semibold white text, including on hover. Other values keep their ink colour on hover.
+sales, ticket types, buyer sources, and buyer insights. Keep each section's content and purpose. Ticket-type cards form two columns on desktop and one on mobile. Summary values use the shared 20px metric token.
+Summary values use medium weight and 8px vertical padding. The weekly total is a solid black card with a 32px bold white number and semibold white label, including on hover. Other values keep their ink colour on hover.
+
+## Inner section margin
+
+“Inner section margin” means the breathing room between repeated items inside
+one card or section, such as discount-code rows or sharing-link rows. Use the
+existing `rhythm.group-gap` token (32px), rather than the larger page-section
+gap. In tables, apply half that value as vertical padding on each side of a row
+(16px above and 16px below); keep the separators and horizontal padding intact.
+This spacing belongs between items, not between an item's label, bar, and count.
+Weekly discount-code and sharing-link rows use the roomier 20px space token
+above and below each item, on both the label and progress/count cells.
 
 ## Organiser summary values
+
+### Event money values
+
+Use `MoneyAmount.vue` for event monetary figures. Format minor-unit amounts with
+`formatMoneyMinor(value, currency, { fractionDigits: 2 })`: show the complete
+grouped figure, never K/M abbreviations, and keep the actual two fractional digits.
+The decimal separator and kobo/cents use 65% of the main figure's size, sharing
+its baseline. Currency symbols, grouping, negative signs, and existing currencies
+stay intact. Preserve “Free”, unknown values, and hidden-amount placeholders.
+
+Set `fit` on summary amounts. The normal heading size is the maximum; the shared
+component measures the available width and reduces the figure only when needed,
+then restores its normal size when more space becomes available. Do not truncate,
+wrap, or abbreviate financial summary figures. The complete formatted amount is
+available to assistive technology. Inline prices and receipt details keep their
+surrounding text size. Do not change stored prices or financial calculations.
 
 Use `--ds-size-metric` (20px) for summary values across Overview, Attendees,
 Promotions & discounts, Door check-in, My earnings, and Settings. The shared
@@ -312,11 +338,32 @@ Settings inherits this default when it presents summary cards.
 Overview surface ownership: `src/assets/event-workspace/overview.css` owns section
 shells, heading bands, body tints, and individual glass cards. Weekly sales cards,
 ticket rows, source rows, conversion facts, and buyer insights share the summary's
-material tokens, 8% outline, and soft shadows. Component styles retain layout and
+material tokens, 12% outline, and soft shadows. Component styles retain layout and
 typography; do not reintroduce separate background or shadow recipes per section.
 
 Tab loading boundaries: once an event shell is available, keep tab controls and
 stable headings visible on Attendees, Door check-in, Earnings, Settings, and
 Promotions & discounts. Load only the dependent body. Initial data reads must not
-put creation buttons into a submitting state. Promotion tabs use 40px gaps
-(32px on mobile), a 45% subtle surface tint, and a 1px bottom line at 5% ink.
+put creation buttons into a submitting state. Use the header-integrated section navigation specification above for shared tab styling.
+
+Weekly Overview attribution rows keep their counts below the progress bars. Limited
+codes show period orders against the saved `usage_limit` (for example, ?43 / 100 orders?); codes without a usable limit show just the order count. A limited
+code bar measures period orders divided by its limit; unlimited code bars compare
+with the largest displayed order count. Sharing-link bars measure tickets or free
+places against the period total and retain their existing units. The unfilled
+track uses a 10% ink tint. Never invent a link capacity or discount limit.
+
+
+Workspace tabs stay beneath the dynamic header after their original position scrolls
+past it. Use the existing `.rh-promotion-header` wrapper and `role="tablist"`;
+`usePinnedWorkspaceTabs` supplies the shared behavior. The pinned surface spans the
+dynamic header, while controls retain their content rail, typography and motion.
+Add 8px above and 16px below the pinned strip. Content entrance animations must
+finish with `transform: none` so pinned controls remain relative to the viewport. Reserve its original space to avoid
+layout jumps; preserve the original controls and keyboard focus. Release on page
+changes or unmount, and recalculate placement when the viewport or header resizes.
+
+The pinned tab backdrop is opaque from the viewport top through the bottom of the
+strip, underneath the dynamic header. This closes any transient gap during upward
+scrolling; body content must never show between the two headers. Pinned tab
+ancestors must not fade or transform while the controls are pinned.

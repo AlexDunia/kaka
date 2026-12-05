@@ -1,4 +1,5 @@
 <script setup>
+import MoneyAmount from '@/components/MoneyAmount.vue'
 import AuthenticatedEmoji from '@/components/AuthenticatedEmoji.vue'
 import { computed, reactive, ref } from 'vue'
 
@@ -21,7 +22,7 @@ const { amountsHidden } = useWorkspacePrivacy()
 const money = (value) =>
   amountsHidden.value
     ? '••••••'
-    : formatMoneyMinor(value, props.overview.revenue?.currency || 'NGN')
+    : formatMoneyMinor(value, props.overview.revenue?.currency || 'NGN', { fractionDigits: 2 })
 const limit = (t) =>
   Math.max(0, Math.min(Number(t.available_units) || 0, Number(t.max_per_person) || 10))
 function change(t, delta) {
@@ -115,7 +116,7 @@ function change(t, delta) {
               <strong>{{ tier.name }}</strong
               ><span
                 >{{ tier.available_units }} remaining<span v-if="tier.price_minor != null">
-                  · {{ money(tier.price_minor) }} each</span
+                  · <MoneyAmount :text="money(tier.price_minor)" /> each</span
                 ></span
               >
             </div>
@@ -141,15 +142,15 @@ function change(t, delta) {
           </p>
         </div>
         <div class="rh-checkout-total">
-          <span>Subtotal</span><strong>{{ money(total) }}</strong>
+          <span>Subtotal</span><strong><MoneyAmount :text="money(total)" fit /></strong>
         </div>
         <button class="rh-button rh-button-dark rh-fullwidth" @click="$emit('public')">
           Open public event page
         </button>
 
         <p v-if="review" class="rh-note" role="status">
-          You selected {{ count }} {{ count === 1 ? 'ticket' : 'tickets' }} for {{ money(total) }}.
-          Your preview selection is ready.
+          You selected {{ count }} {{ count === 1 ? 'ticket' : 'tickets' }} for
+          <MoneyAmount :text="money(total)" />. Your preview selection is ready.
         </p>
       </div>
     </div>

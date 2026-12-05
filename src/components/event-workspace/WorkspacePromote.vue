@@ -171,6 +171,13 @@ async function generateLinks() {
     creating.value = false
   }
 }
+const copiedLinkMessage = (link) => {
+  if (!link) return 'Your link has been copied.'
+  const platform = platformFor(link)
+  if (platform.key === 'other') return 'Your link has been copied. You can share it anywhere.'
+  if (platform.key === 'email') return 'Your link has been copied. Share only by email.'
+  return `Your link has been copied. Share only on ${link.label}.`
+}
 const linkText = (records) =>
   records.map((l) => `${l.label}\n  - ${sourceUrl(l)}`).join('\n\n\n') + '\n'
 function downloadLinks(records = links.value) {
@@ -296,18 +303,20 @@ watch(
         >
           <article class="rh35-summary">
             <span
-              ><img class="rh-promotion-emoji" :src="pngIconUrl('link')" alt="" />Social links</span
+              ><img class="rh-promotion-emoji" :src="pngIconUrl('link')" alt="" />Your social
+              links</span
             ><strong>{{ links.length }}</strong>
           </article>
           <article class="rh35-summary">
             <span
-              ><img class="rh-promotion-emoji" :src="pngIconUrl('chart')" alt="" />Most buyers</span
+              ><img class="rh-promotion-emoji" :src="pngIconUrl('chart')" alt="" />Most buyers come
+              from</span
             ><strong class="rh36-top-platform">{{ topLink }}</strong>
           </article>
           <article class="rh35-summary">
             <span
-              ><img class="rh-promotion-emoji" :src="pngIconUrl('chart')" alt="" />Highest
-              converting</span
+              ><img class="rh-promotion-emoji" :src="pngIconUrl('chart')" alt="" />Your highest
+              converting link</span
             >
             <strong>{{
               highestConverting.length
@@ -345,16 +354,26 @@ watch(
                 </p>
               </div>
               <div v-if="links.length" class="rh-sharing-tools">
-                <WorkspaceCopyButton
-                  button-class="rh33-action secondary"
-                  compact
-                  text="Copy all"
-                  :value="linkText(links)"
-                  label="Copy all sharing links"
-                  @notify="$emit('notify', $event)"
-                />
-                <button class="rh33-action" type="button" @click="downloadLinks()">
-                  Download links
+                <button
+                  class="rh33-action rh-sharing-icon-action"
+                  type="button"
+                  aria-label="Download sharing links"
+                  title="Download sharing links"
+                  @click="downloadLinks()"
+                >
+                  <svg
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.6"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4" />
+                  </svg>
                 </button>
               </div>
             </header>
@@ -374,18 +393,36 @@ watch(
                   </div>
                   <div class="rh33-link-actions">
                     <WorkspaceCopyButton
-                      button-class="rh33-action secondary small"
+                      button-class="rh33-action secondary small rh-sharing-icon-action"
                       compact
-                      text="Copy"
+                      line-icon
                       :value="sourceUrl(link)"
+                      :success-message="copiedLinkMessage(link)"
                       :label="`Copy ${link.label} link`"
                       @notify="$emit('notify', $event)"
                     /><button
-                      class="rh33-action tertiary small"
+                      class="rh33-action tertiary small rh-sharing-icon-action"
                       type="button"
+                      :aria-label="`Share ${link.label} link`"
+                      :title="`Share ${link.label} link`"
                       @click="openShare(link)"
                     >
-                      Share
+                      <svg
+                        width="18"
+                        height="18"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.6"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <circle cx="18" cy="5" r="3" />
+                        <circle cx="6" cy="12" r="3" />
+                        <circle cx="18" cy="19" r="3" />
+                        <path d="m8.6 10.5 6.8-4M8.6 13.5l6.8 4" />
+                      </svg>
                     </button>
                   </div>
                 </div>
@@ -546,6 +583,7 @@ watch(
                 compact
                 :text="`Copy for ${platform.label}`"
                 :value="shareRecord ? sourceUrl(shareRecord) : ''"
+                :success-message="copiedLinkMessage(shareRecord)"
                 :label="`Copy for ${platform.label}`"
                 @notify="$emit('notify', $event)"
               /></div
@@ -562,6 +600,7 @@ watch(
             compact
             text="Copy link"
             :value="shareRecord ? sourceUrl(shareRecord) : ''"
+            :success-message="copiedLinkMessage(shareRecord)"
             label="Copy link"
             @notify="$emit('notify', $event)"
           />

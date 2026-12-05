@@ -90,7 +90,7 @@
   ) {
   background: var(--overview-section-surface);
   border: 1px solid var(--overview-card-stroke);
-  border-inline-color: color-mix(in srgb, var(--ds-color-text) 4.5%, transparent);
+  border-inline-color: color-mix(in srgb, var(--ds-color-text) 6%, transparent);
   border-radius: var(--ds-radius-card);
   box-shadow: var(--overview-section-shadow);
   -webkit-backdrop-filter: none;
@@ -116,7 +116,7 @@
     #insights > .section-title
   ) {
   background: var(--overview-heading-surface);
-  border-color: color-mix(in srgb, var(--ds-color-text) 3%, transparent);
+  border-color: color-mix(in srgb, var(--ds-color-text) 5.5%, transparent);
   border-bottom: 1px solid var(--overview-card-stroke);
   padding-block: var(--ds-space-12) !important;
 }
@@ -153,16 +153,16 @@
   --color-surface: var(--ds-color-action);
   background: var(--ds-color-action);
   color: var(--ds-color-on-action);
-  border-color: var(--ds-color-action);
+  border: 0;
   box-shadow: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
 #app .event-workspace[data-rh-page='overview'] .content #sales .weekly-snapshot .snapshot-number {
   font-family: var(--ds-font-heading);
-  font-size: var(--ds-size-metric);
-  font-weight: var(--ds-weight-semibold);
-  padding-block: var(--ds-space-8);
+  font-size: 40px;
+  font-weight: 700;
+  padding-block: 0;
 }
 #app .event-workspace[data-rh-page='overview'] .content #sales .overview-section-card-body {
   padding-top: var(--ds-space-32);
@@ -204,8 +204,8 @@
 }
 @media (max-width: 760px) {
   #app .event-workspace[data-rh-page='overview'] {
-    --overview-card-stroke: color-mix(in srgb, var(--ds-color-text) 14%, transparent);
-    --overview-card-stroke-hover: color-mix(in srgb, var(--ds-color-text) 14%, transparent);
+    --overview-card-stroke: color-mix(in srgb, var(--ds-color-text) 13%, transparent);
+    --overview-card-stroke-hover: color-mix(in srgb, var(--ds-color-text) 13%, transparent);
   }
 
   #app .event-workspace[data-rh-page='overview'] .content #sales .overview-section-card-body {
@@ -220,6 +220,7 @@
 }
 #app .event-workspace[data-rh-page='overview'] .content #ticket-types .overview-ticket-list {
   display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--ds-space-24);
   padding: var(--ds-space-16) var(--overview-card-padding) 0;
   background: var(--overview-body-surface);
@@ -252,6 +253,7 @@
 }
 @media (max-width: 760px) {
   #app .event-workspace[data-rh-page='overview'] .content #ticket-types .overview-ticket-list {
+    grid-template-columns: minmax(0, 1fr);
     padding: var(--ds-space-12) var(--ds-space-16) 0;
   }
   #app .event-workspace[data-rh-page='overview'] .content #ticket-types .ticket-row {
@@ -280,7 +282,7 @@
     rgb(241 242 244 / 11%),
     rgb(232 234 238 / 11%)
   );
-  --overview-card-stroke: color-mix(in srgb, var(--ds-color-text) 6%, transparent);
+  --overview-card-stroke: color-mix(in srgb, var(--ds-color-text) 6.5%, transparent);
   --overview-card-stroke-hover: var(--overview-card-stroke);
 }
 @media (max-width: 760px) {
@@ -290,7 +292,7 @@
     #sales
     .weekly-snapshot
     .snapshot-card:not(.snapshot-metric) {
-    --overview-card-stroke: color-mix(in srgb, var(--ds-color-text) 12%, transparent);
+    --overview-card-stroke: color-mix(in srgb, var(--ds-color-text) 11.5%, transparent);
   }
 }
 
@@ -310,5 +312,96 @@
   .weekly-snapshot
   .snapshot-card-heading
   h4 {
+  font-size: calc(var(--ds-size-h3) - 2px) !important;
   font-weight: var(--ds-weight-medium) !important;
+}
+
+#app .event-workspace .content #sales .snapshot-metric .snapshot-week-status {
+  margin-top: var(--ds-space-12) !important;
+  color: var(--ds-color-on-action);
+  font-size: calc(var(--ds-size-small) - 1px) !important;
+  font-weight: var(--ds-weight-regular);
+  line-height: 1.5;
+}
+
+/* Section shells follow the sharing-links outline; nested card strokes stay intact. */
+#app
+  .event-workspace[data-rh-page='overview']
+  .content
+  :is(#rh-overview-glance.overview-section-card, #sales .weekly-snapshot, #ticket-types.panel) {
+  border-color: var(--ds-color-border);
+}
+#app
+  .event-workspace[data-rh-page='overview']
+  .content
+  :is(
+    #rh-overview-glance > .overview-section-card-heading,
+    #sales .weekly-snapshot > .snapshot-heading,
+    #ticket-types > .tier-head
+  ) {
+  border-bottom-color: var(--ds-color-border);
+}
+@media (max-width: 760px) {
+  #app
+    .event-workspace[data-rh-page='overview']
+    .content
+    :is(
+      .overview-summary-card,
+      .snapshot-card:not(.snapshot-metric),
+      .ticket-row,
+      .channel-row,
+      .conversion,
+      .funnel-step,
+      .audience-note,
+      .mini-item
+    ) {
+    box-shadow:
+      inset 0 2px 1px rgb(255 255 255 / 100%),
+      inset 1px 0 0 rgb(255 255 255 / 85%),
+      0 2px 8px rgb(24 32 48 / 2%);
+  }
+}
+
+/* Overview filters use the same quiet 38px controls as Discounts. */
+#app .event-workspace[data-rh-page='overview'] .content :is(select, input[type='search']) {
+  box-sizing: border-box;
+  height: 38px;
+  min-height: 38px !important;
+  padding-block: 0;
+  border: 0.75px solid color-mix(in srgb, var(--ds-color-text) 18%, transparent) !important;
+  border-radius: var(--ds-radius-control);
+  background: transparent !important;
+  color: var(--ds-color-text-secondary) !important;
+  font-size: var(--ds-size-small) !important;
+  font-weight: var(--ds-weight-regular) !important;
+  outline: none !important;
+  box-shadow: none !important;
+  transition: border-color 320ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+#app .event-workspace[data-rh-page='overview'] .content :is(select, input[type='search']):focus {
+  border-color: color-mix(in srgb, var(--ds-color-logo-pink) 25%, transparent) !important;
+}
+#app .event-workspace[data-rh-page='overview'] .content .snapshot-filter,
+#app
+  .event-workspace[data-rh-page='overview']
+  .content
+  .snapshot-period:hover
+  + .snapshot-filter-arrow {
+  color: var(--ds-color-text-secondary);
+}
+@media (max-width: 760px) {
+  #app .event-workspace[data-rh-page='overview'] .content .snapshot-summary {
+    width: 100%;
+    max-width: none;
+    grid-column: 1 / -1;
+  }
+  #app .event-workspace[data-rh-page='overview'] .content .snapshot-metric {
+    box-sizing: border-box;
+    width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #app .event-workspace[data-rh-page='overview'] .content :is(select, input[type='search']) {
+    transition: none;
+  }
 }

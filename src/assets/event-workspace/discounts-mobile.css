@@ -1,7 +1,7 @@
 /* All discount screens use the same mobile rail defined in shell.css. */
 @media (max-width: 760px) {
   #app .event-workspace [data-route='discounts'] .rh-d13-page-heading {
-    gap: var(--ds-space-32);
+    gap: var(--ds-space-16);
     margin-bottom: var(--rh-auth-section-gap) !important;
   }
   #app .event-workspace [data-route='discounts'] .rh-d13-metrics {
@@ -57,35 +57,92 @@
   #app .event-workspace [data-route='discounts'] .rh-d13-metric-label {
     align-items: flex-start;
   }
-  #app .event-workspace [data-route='discounts'] .rh-d13-list-head {
-    gap: var(--ds-space-16);
-    padding-inline: var(--ds-space-16);
+  /* One compact toolbar, followed by self-contained discount cards. */
+  #app .event-workspace [data-route='discounts'] .rh-d13-list > .rh-d13-list-head {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) 38px 38px;
+    gap: var(--ds-space-8);
+    padding: var(--ds-space-24) var(--ds-space-16) !important;
   }
-  #app .event-workspace [data-route='discounts'] .rh-d13-export {
-    width: 100%;
+  #app .event-workspace [data-route='discounts'] .rh-d13-list-head h2 {
+    white-space: normal;
+    font-size: 16px !important;
   }
-  #app .event-workspace [data-route='discounts'] .rh-d13-tools {
+  #app .event-workspace [data-route='discounts'] .rh-d13-list-head .rh-d13-tools {
+    display: contents;
+  }
+  #app .event-workspace [data-route='discounts'] :is(.rh-d13-search-toggle, .rh-d13-filter) {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--ds-space-12);
-    padding-inline: var(--ds-space-16);
+    place-items: center;
+    position: relative;
+    box-sizing: border-box;
+    width: 38px;
+    min-width: 38px;
+    min-height: 38px;
+    height: 38px;
+    padding: 0;
+    margin: 0;
+    border: 0.75px solid color-mix(in srgb, var(--ds-color-text) 12%, transparent);
+    border-radius: var(--ds-radius-control);
+    background: transparent;
+    color: var(--ds-color-text);
   }
-  #app .event-workspace [data-route='discounts'] :is(.rh-d13-search, .rh-d13-filter) {
+  #app .event-workspace [data-route='discounts'] .rh-d13-search-toggle {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  #app .event-workspace [data-route='discounts'] .rh-d13-filter {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  #app .event-workspace [data-route='discounts'] .rh-d13-filter select {
+    position: absolute;
+    inset: 0;
     width: 100%;
-    max-width: none;
-    min-width: 0;
-    min-height: 44px;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+  #app
+    .event-workspace
+    [data-route='discounts']
+    :is(.rh-d13-search-toggle, .rh-d13-filter).is-active,
+  #app .event-workspace [data-route='discounts'] .rh-d13-filter:focus-within {
+    border-color: var(--ds-color-logo-pink);
+    color: var(--ds-color-logo-pink);
+    outline: none;
+  }
+  #app .event-workspace [data-route='discounts'] .rh-d13-filter.is-active::after {
+    content: '';
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--ds-color-logo-pink);
+    pointer-events: none;
+  }
+  #app .event-workspace [data-route='discounts'] .rh-d13-search {
+    display: none;
+  }
+  #app .event-workspace [data-route='discounts'] .rh-d13-search.is-open {
+    display: flex;
+    grid-column: 1 / -1;
+    grid-row: 2;
+    width: 100%;
+    margin-top: var(--ds-space-16);
+    margin-bottom: var(--ds-space-8);
   }
   #app .event-workspace [data-route='discounts'] .rh-d13-table-scroll {
     overflow: visible;
-    padding: 0 var(--ds-space-16);
+    padding: var(--ds-space-24) var(--ds-space-16);
   }
   #app .event-workspace [data-route='discounts'] .rh-d13-table {
     display: block;
     min-width: 0;
     width: 100%;
   }
-  /* Keep column headings available to assistive technology. */
   #app .event-workspace [data-route='discounts'] .rh-d13-table thead {
     position: absolute;
     width: 1px;
@@ -96,35 +153,76 @@
   }
   #app .event-workspace [data-route='discounts'] .rh-d13-table tbody {
     display: grid;
-    gap: var(--ds-space-24);
+    gap: var(--ds-space-16);
   }
   #app .event-workspace [data-route='discounts'] .rh-d13-table tbody tr {
     display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas: 'identity status' 'offer uses' 'tickets tickets' 'actions actions';
+    gap: var(--ds-space-24) var(--ds-space-16);
+    padding: var(--ds-space-24);
     min-width: 0;
-    padding: var(--ds-space-16);
     border: 1px solid var(--ds-color-border);
     border-radius: var(--ds-radius-card);
+    background: var(--ds-color-surface);
   }
-  #app .event-workspace [data-route='discounts'] .rh-d13-table td {
+  #app .event-workspace [data-route='discounts'] .rh-d13-table tbody td {
     display: block;
+    width: auto !important;
     min-width: 0;
-    padding: var(--ds-space-12) 0;
-    text-align: left;
+    max-width: none !important;
+    padding: 0 !important;
+    border: 0;
     white-space: normal;
+    text-align: left;
   }
   #app .event-workspace [data-route='discounts'] .rh-d13-table td::before {
     content: attr(data-label);
     display: block;
-    margin-bottom: var(--ds-space-8);
+    margin-bottom: var(--ds-space-4);
     color: var(--ds-color-text-secondary);
-    font-size: var(--ds-size-label);
-    font-weight: var(--ds-weight-medium);
+    font-size: var(--ds-size-small);
+    font-weight: var(--ds-weight-regular);
+  }
+  #app .event-workspace [data-route='discounts'] .rh-d13-table td[data-label='Code'] {
+    grid-area: identity;
+  }
+  #app .event-workspace [data-route='discounts'] .rh-d13-table td[data-label='Status'] {
+    grid-area: status;
+    justify-self: end;
+  }
+  #app .event-workspace [data-route='discounts'] .rh-d13-table td[data-label='Offer'] {
+    grid-area: offer;
+  }
+  #app .event-workspace [data-route='discounts'] .rh-d13-table td[data-label='Uses'] {
+    grid-area: uses;
+  }
+  #app .event-workspace [data-route='discounts'] .rh-d13-table td[data-label='Tickets'] {
+    grid-area: tickets;
+  }
+  #app .event-workspace [data-route='discounts'] .rh-d13-table td[data-label='Tickets']::before {
+    content: 'Eligible tickets';
+  }
+  #app .event-workspace [data-route='discounts'] .rh-d13-table td[data-label='Actions'] {
+    grid-area: actions;
+    padding-top: var(--ds-space-16) !important;
+    border-top: 1px solid var(--ds-color-border);
+  }
+  #app
+    .event-workspace
+    [data-route='discounts']
+    .rh-d13-table
+    td:is([data-label='Status'], [data-label='Actions'])::before {
+    display: none;
+  }
+  #app .event-workspace [data-route='discounts'] .rh-d13-code {
+    font-size: 16px;
   }
   #app .event-workspace [data-route='discounts'] .rh-d13-actions {
     display: flex;
-    justify-content: flex-start;
-    flex-wrap: wrap;
+    justify-content: space-between;
     gap: var(--ds-space-8);
+    flex-wrap: wrap;
   }
   #app .event-workspace [data-route='discounts'] .rh-d13-actions button {
     min-height: 44px;
@@ -204,5 +302,72 @@
 @media (max-width: 479px) {
   #app .event-workspace [data-route='discount-create'] .rh-d13-form-main {
     padding-inline: var(--ds-space-16);
+  }
+}
+
+@media (max-width: 760px) {
+  #app .event-workspace [data-route='discounts'] .rh-d13-list-head .rh-d13-search {
+    height: 38px;
+    min-height: 38px;
+    border-width: 0.75px !important;
+  }
+  #app .event-workspace [data-route='discounts'] .rh-d13-list-head .rh-d13-search input {
+    height: 36px;
+    min-height: 36px;
+    max-height: 36px;
+    padding-block: 0;
+  }
+  #app .event-workspace [data-route='discounts'] .rh-d13-table tbody tr > td {
+    width: auto !important;
+    max-width: none !important;
+  }
+  #app .event-workspace [data-route='discounts'] .rh-d13-code {
+    white-space: normal;
+    overflow-wrap: normal;
+  }
+  #app .event-workspace [data-route='discounts'] .rh-d13-table td::before {
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 760px) {
+  #app .event-workspace [data-route='discounts'] .rh-d13-table td[data-label='Code']::before {
+    content: 'Discount name';
+  }
+}
+
+@media (max-width: 760px) {
+  #app .event-workspace [data-route='discounts'] .rh-d13-search-toggle {
+    transition:
+      border-color 320ms ease,
+      color 320ms ease;
+  }
+  #app
+    .event-workspace
+    [data-route='discounts']
+    .rh-d13-search-toggle:is(.is-active, :focus-visible) {
+    border-color: color-mix(in srgb, var(--ds-color-logo-pink) 25%, transparent);
+    outline: none;
+    box-shadow: none;
+  }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
+  #app .event-workspace [data-route='discounts'] .rh-d13-search.is-open {
+    animation: rh-discount-search-reveal 320ms cubic-bezier(0.22, 0.61, 0.36, 1);
+  }
+}
+@keyframes rh-discount-search-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #app .event-workspace [data-route='discounts'] .rh-d13-search-toggle {
+    transition: none;
   }
 }

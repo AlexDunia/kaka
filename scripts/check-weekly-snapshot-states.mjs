@@ -55,8 +55,37 @@ try {
   const active = await render(data, { hasSharingLinks: true })
   assert.match(active, /USED/)
   assert.match(active, /Active link/)
-  assert.match(active, /2 orders/)
-  assert.match(active, /3 tickets/)
+  assert.match(active, /2 sold/)
+  assert.match(active, /3 sold/)
+  const capped = await render({
+    units_sold: 43,
+    discounts: [{ code: 'LIMITED', orders: 43, usage_limit: 100 }],
+    sources: [{ label: 'Your event link', units_sold: 43 }],
+  })
+  assert.match(capped, /width:43%/)
+  assert.match(capped, /43 sold · 57 left/)
+  assert.match(
+    capped,
+    /class="snapshot-meter"[^>]*>.*?snapshot-track.*?snapshot-count.*?43 sold · 57 left.*?<\/td>/s,
+  )
+  assert.doesNotMatch(capped, /<td class="snapshot-count"/)
+  for (const limit of [undefined, null, 0, -1, 'invalid']) {
+    const unlimited = await render({
+      units_sold: 1,
+      discounts: [{ code: 'UNLIMITED', orders: 1, usage_limit: limit }],
+      sources: [],
+    })
+    assert.match(unlimited, /1 sold/)
+    assert.doesNotMatch(unlimited, /out of|NaN|Infinity/)
+  }
+  const exceeded = await render({
+    units_sold: 3,
+    discounts: [{ code: 'CHANGED', orders: 3, usage_limit: 2 }],
+    sources: [],
+  })
+  assert.match(exceeded, /width:100%/)
+  assert.match(exceeded, /3 sold · 0 left/)
+  assert.doesNotMatch(active, /tickets left|3 sold ·|2 sold ·/)
   assert.doesNotMatch(active, /ZERO|Unused link|No discount codes|No sales from|No links yet/)
   const bounded = await render({
     units_sold: 30,
@@ -65,9 +94,19 @@ try {
   })
   assert.equal((bounded.match(/scope="row"/g) || []).length, 8)
   assert.doesNotMatch(bounded, /CODE4|Link 4/)
+  const current = await render(data, {
+    selectedWeek: '2026-12-01',
+    currentWeek: '2026-12-01',
+    weeklyStatus: 'Lower than last week.',
+  })
+  assert.match(
+    current,
+    /snapshot-metric[\s\S]*snapshot-number[\s\S]*tickets sold[\s\S]*snapshot-week-status[^>]*>Lower than last week\.<\/p><\/section>/,
+  )
+  assert.equal((current.match(/Lower than last week/g) || []).length, 1)
   const loading = await render(data, { loading: true })
-  assert.match(loading, /From your discount codes/)
-  assert.match(loading, /From your sharing links/)
+  assert.match(loading, /Purchases made with your codes/)
+  assert.match(loading, /Tickets sold through your links/)
   assert.equal((loading.match(/rh-skeleton-rows/g) || []).length, 2)
   assert.doesNotMatch(loading, /USED|Active link|No discount codes|No links yet/)
   const failed = await render(data, { error: 'Please try again.' })

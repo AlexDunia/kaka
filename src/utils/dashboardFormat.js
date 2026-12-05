@@ -1,5 +1,4 @@
-export const formatNumber = (value = 0) =>
-  new Intl.NumberFormat('en-NG').format(Number(value || 0))
+export const formatNumber = (value = 0) => new Intl.NumberFormat('en-NG').format(Number(value || 0))
 
 export const formatPercent = (value = 0) => {
   const number = Number(value || 0)
@@ -9,14 +8,15 @@ export const formatPercent = (value = 0) => {
 export const formatMoneyMinor = (
   minor = 0,
   currency = 'NGN',
-  { compact = false } = {},
+  { compact = false, fractionDigits = 0 } = {},
 ) => {
   const amount = Number(minor || 0) / 100
 
   return new Intl.NumberFormat('en-NG', {
     style: 'currency',
     currency,
-    maximumFractionDigits: compact ? 1 : 0,
+    minimumFractionDigits: compact ? 0 : fractionDigits,
+    maximumFractionDigits: compact ? 1 : fractionDigits,
     notation: compact ? 'compact' : 'standard',
   }).format(amount)
 }

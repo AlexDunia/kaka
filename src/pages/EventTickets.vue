@@ -44,7 +44,13 @@ async function load() {
 }
 function checkout(items) {
   if (commitEventSelection(cart, profile.value, items))
-    router.push({ name: 'checkout', query: { event: profile.value.id } })
+    router.push({
+      name: 'checkout',
+      query: {
+        event: profile.value.id,
+        ...(typeof route.query.discount === 'string' ? { discount: route.query.discount } : {}),
+      },
+    })
 }
 watch(() => route.params.id, load)
 onMounted(() => {

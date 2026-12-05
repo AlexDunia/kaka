@@ -686,7 +686,7 @@
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 @keyframes rh-emoji-enter {
@@ -796,7 +796,6 @@
     .rh35-summary > strong,
     .rh35-detail-stats article > strong,
     .rh29-kpi > strong,
-    .snapshot-number,
     .rh-dc-numbers strong,
     .rh-dc-manage-meta strong,
     .rhe-summary .rhe-card > strong,
@@ -809,6 +808,12 @@
     .rhe-total-percent
   ) {
   font-size: var(--ds-size-metric) !important;
+}
+
+/* Fitted money must be allowed to shrink inside flex and grid summary cells. */
+#app .event-workspace strong:has(> .money-amount--fit) {
+  min-width: 0;
+  max-width: 100%;
 }
 
 @media (max-width: 760px) {

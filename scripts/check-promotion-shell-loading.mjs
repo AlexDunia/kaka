@@ -151,6 +151,54 @@ try {
       assert.ok(html.includes('Hide amounts'), 'Amount privacy remains available')
     }
   }
+  const menuRouter = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/:pathMatch(.*)*', component: {} }],
+  })
+  await menuRouter.push('/dashboard/events/31?view=share')
+  for (const open of [false, true]) {
+    let menuState
+    const menuApp = createSSRApp(Workspace, {
+      view: 'share',
+      event: overview.event,
+      overview,
+      events: [overview.event],
+      loading: false,
+    })
+    menuApp.use(createPinia()).use(menuRouter)
+    menuApp.mixin({
+      created() {
+        if (this.$.type.__name === 'EventWorkspace') {
+          menuState = this.$.setupState
+          menuState.mobileOpen = open
+        }
+        if (this.$.type.__name === 'WorkspacePromote') this.$.setupState.loading = true
+      },
+    })
+    const menuHtml = await renderToString(menuApp)
+    assert.match(
+      menuHtml,
+      new RegExp(`aria-label="${open ? 'Close' : 'Open'} workspace navigation"`),
+    )
+    if (open) {
+      assert.match(menuHtml, /workspace-mobile-event/)
+      assert.match(menuHtml, /workspace-mobile-section-icon/)
+      assert.match(menuHtml, /d="m6 6 12 12M18 6 6 18"/)
+      assert.match(menuHtml, /<main[^>]* inert/)
+      let prevented = false
+      menuState.mobileNavigationKeys({
+        key: 'Escape',
+        preventDefault() {
+          prevented = true
+        },
+      })
+      assert.equal(prevented, true)
+      assert.equal(menuState.mobileOpen, false)
+      menuState.mobileOpen = true
+      menuState.navigateMobile('attendees')
+      assert.equal(menuState.mobileOpen, false)
+    } else assert.doesNotMatch(menuHtml, /id="workspace-mobile-nav"/)
+  }
   const navigation = []
   const app = createSSRApp(Tabs, {
     selected: 'promotion',

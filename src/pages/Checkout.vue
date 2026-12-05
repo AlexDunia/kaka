@@ -51,6 +51,11 @@ const freeEvent = ref(null),
   registrationForm = ref(null),
   attendeeAnswers = ref({})
 const freeRegistration = computed(() => route.query.registration === '1')
+const discount = computed(() =>
+  !freeRegistration.value && typeof route.query.discount === 'string' && route.query.event
+    ? { event_id: Number(route.query.event), code: route.query.discount.trim().toUpperCase() }
+    : null,
+)
 const selectedEvent = computed(
   () =>
     selectedItems.value[0] ||
@@ -113,6 +118,7 @@ const backToTickets = () => {
     router.push({
       name: 'event-tickets',
       params: { id: item.eventId, slug: generateSlug(item.eventTitle) },
+      query: discount.value ? { discount: discount.value.code } : {},
     })
   else router.push('/')
 }
@@ -209,7 +215,7 @@ const loadQuote = async () => {
   error.value = ''
   quote.value = null
   try {
-    quote.value = await quoteCheckout(checkoutItems.value)
+    quote.value = await quoteCheckout(checkoutItems.value, discount.value)
   } catch (err) {
     error.value =
       err?.response?.data?.message ||
@@ -413,6 +419,7 @@ const pay = async () => {
         phone: form.value.phone.trim(),
       },
       items: checkoutItems.value,
+      discount: discount.value,
       attendees: attendeePayload(),
     })
     if (disposed) return
@@ -665,6 +672,10 @@ onBeforeUnmount(() => {
               ><strong>{{ money(item.line_total_minor) }}</strong>
             </div>
           </section>
+          <div v-if="quote?.discount_minor > 0" class="ep-checkout-line">
+            <span>Discount{{ quote.discount?.code ? ` (${quote.discount.code})` : '' }}</span>
+            <strong>-{{ money(quote.discount_minor) }}</strong>
+          </div>
           <div v-if="quote" class="ep-checkout-total">
             <span>Total</span><strong>{{ money(quote.total_minor) }}</strong>
           </div>

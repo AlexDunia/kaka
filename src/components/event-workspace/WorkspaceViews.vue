@@ -1,4 +1,5 @@
 <script setup>
+import MoneyAmount from '@/components/MoneyAmount.vue'
 import AuthenticatedEmoji from '@/components/AuthenticatedEmoji.vue'
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -37,7 +38,7 @@ const { amountsHidden } = useWorkspacePrivacy()
 const money = (value) =>
   amountsHidden.value
     ? '••••••'
-    : formatMoneyMinor(value, props.overview.revenue?.currency || 'NGN')
+    : formatMoneyMinor(value, props.overview.revenue?.currency || 'NGN', { fractionDigits: 2 })
 function tabKeys(e) {
   if (
     e.target.getAttribute('role') !== 'tab' ||
@@ -760,7 +761,11 @@ function handleSubmit(e) {
                     <strong>{{ ticket.name }}</strong>
                   </td>
                   <td>
-                    {{ ticket.price_minor == null ? 'View in editor' : money(ticket.price_minor) }}
+                    <MoneyAmount
+                      :text="
+                        ticket.price_minor == null ? 'View in editor' : money(ticket.price_minor)
+                      "
+                    />
                   </td>
                   <td>
                     {{ ticket.sold_units }} sold &middot; {{ ticket.reserved_units || 0 }} reserved

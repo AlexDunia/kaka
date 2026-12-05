@@ -36,10 +36,18 @@ try {
   })
   await router.push('/dashboard/events/31?view=share')
   let state
-  const app = createSSRApp(Promote, { eventId: 31, overview })
+  const copyButtons = new Map()
+  const notificationsSent = []
+  const app = createSSRApp(Promote, {
+    eventId: 31,
+    overview,
+    onNotify: (message) => notificationsSent.push(message),
+  })
   app.use(router)
   app.mixin({
     created() {
+      if (this.$.type.__name === 'WorkspaceCopyButton')
+        copyButtons.set(this.$props.label, this.$.setupState)
       if (this.$.type.__name === Promote.__name) {
         state = this.$.setupState
         state.links = [
@@ -69,12 +77,56 @@ try {
     },
   })
   const html = await renderToString(app)
+  const copiedValues = []
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: { clipboard: { writeText: async (value) => copiedValues.push(value) } },
+  })
+  await copyButtons.get('Copy WhatsApp link').copy()
+  assert.equal(notificationsSent.at(-1), 'Your link has been copied. Share only on WhatsApp.')
+  assert.match(copiedValues.at(-1), /src=wa$/)
+  await copyButtons.get('Copy Instagram link').copy()
+  assert.equal(notificationsSent.at(-1), 'Your link has been copied. Share only on Instagram.')
+  assert.match(copiedValues.at(-1), /src=ig$/)
+  assert.equal(
+    state.copiedLinkMessage({ label: 'Direct link', source_code: 'direct' }),
+    'Your link has been copied. You can share it anywhere.',
+  )
+  navigator.clipboard.writeText = async () => {
+    throw new Error('Clipboard unavailable')
+  }
+  globalThis.document = {
+    activeElement: null,
+    body: { append() {} },
+    createElement: () => ({ style: {}, select() {}, remove() {} }),
+    execCommand: () => false,
+  }
+  await copyButtons.get('Copy Email link').copy()
+  assert.doesNotMatch(notificationsSent.at(-1), /has been copied|Share only/)
+  assert.match(notificationsSent.at(-1), /try copying it again/)
   assert.equal(state.topLink, 'WhatsApp')
   assert.deepEqual(
     state.highestConverting.map((link) => link.label),
     ['Instagram', 'Email'],
   )
-  assert.match(html, /Highest converting/)
+  assert.match(html, /Your social links/)
+  assert.match(html, /Most buyers come from/)
+  assert.match(html, /Your highest converting link/)
+  assert.doesNotMatch(html, /Copy all/)
+  const downloadControl = html.match(
+    /<button[^>]*aria-label="Download sharing links"[\s\S]*?<\/button>/,
+  )?.[0]
+  assert.ok(downloadControl)
+  assert.match(downloadControl, /<svg/)
+  assert.doesNotMatch(downloadControl, />\s*Download links\s*</)
+  for (const platform of ['WhatsApp', 'Instagram', 'Email']) {
+    assert.match(html, new RegExp(`aria-label="Copy ${platform} link"`))
+    const share = html.match(
+      new RegExp(`<button[^>]*aria-label="Share ${platform} link"[\\s\\S]*?<\\/button>`),
+    )?.[0]
+    assert.ok(share)
+    assert.match(share, /<svg/)
+  }
   assert.match(html, /50% of tracked visitors bought tickets/)
   state.links = [{ label: 'Direct', buyers: 5, unique_visitors: 0, conversion_percent: 0 }]
   assert.equal(state.highestConverting.length, 0)

@@ -4,8 +4,8 @@ import { getOrderRecovery } from '@/utils/checkoutStorage'
 const checkoutHeaders = (checkoutToken) =>
   checkoutToken ? { 'X-Checkout-Token': checkoutToken } : {}
 
-export const quoteCheckout = async (items) => {
-  const response = await api.post('/checkout/quote', { items })
+export const quoteCheckout = async (items, discount = null) => {
+  const response = await api.post('/checkout/quote', { items, ...(discount ? { discount } : {}) })
   return response.data.data
 }
 
@@ -15,6 +15,7 @@ export const initializeCheckout = async ({
   customer,
   items,
   attendees = [],
+  discount = null,
 }) => {
   await ensureCsrfCookie()
   const response = await api.post('/checkout/initialize', {
@@ -23,6 +24,7 @@ export const initializeCheckout = async ({
     customer,
     items,
     attendees,
+    ...(discount ? { discount } : {}),
   })
   return response.data.data
 }

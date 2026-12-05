@@ -1,9 +1,11 @@
 <script setup>
+import MoneyAmount from '@/components/MoneyAmount.vue'
 import { pngIconUrl } from '@/constants/pngIcons'
-import { computed, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, nextTick, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useSlug } from '@/composables/useSlug'
 
-import { formatMoneyMinor } from '@/utils/dashboardFormat'
+import { formatMoneyMinor, formatNumber as number } from '@/utils/dashboardFormat'
 import WorkspacePromotionSkeleton from './WorkspacePromotionSkeleton.vue'
 import WorkspaceCopyButton from './WorkspaceCopyButton.vue'
 import WorkspaceDiscountDetails from './WorkspaceDiscountDetails.vue'
@@ -17,6 +19,16 @@ const props = defineProps({
 })
 const emit = defineEmits(['notify', 'navigate'])
 const route = useRoute()
+const router = useRouter()
+const { generateSlug } = useSlug()
+const discountLink = (code) => {
+  const href = router.resolve({
+    name: 'event-details',
+    params: { id: props.eventId, slug: generateSlug(props.overview.event?.title || 'event') },
+    query: { discount: code.code },
+  }).href
+  return typeof window === 'undefined' ? href : new URL(href, window.location.origin).href
+}
 const detailPage = computed(() => route.query.screen === 'discount')
 const detail = computed(() => props.codes.find((code) => code.code === route.query.code))
 const notify = (message) => emit('notify', message)
@@ -24,6 +36,15 @@ const selected = ref(null),
   dialog = ref(null),
   search = ref(''),
   filter = ref('all')
+const searchOpen = ref(false)
+const searchInput = ref(null)
+const searchToggle = ref(null)
+async function toggleSearch() {
+  searchOpen.value = !searchOpen.value
+  await nextTick()
+  if (searchOpen.value) searchInput.value?.focus()
+  else searchToggle.value?.focus()
+}
 const labels = {
   available: 'Available',
   paused: 'Paused',
@@ -37,7 +58,16 @@ const tickets = computed(() =>
     label: ticket.name,
   })),
 )
-const topDiscount = computed(() => props.overview.promotion_performance?.discounts?.[0])
+const discountPerformance = computed(() => props.overview.promotion_performance?.discounts)
+const topDiscount = computed(() =>
+  discountPerformance.value?.find((code) => Number(code.purchases) > 0),
+)
+const topDiscountName = computed(() => {
+  const top = topDiscount.value
+  if (!top) return ''
+  const code = props.codes.find((code) => code.code === top.code)
+  return code?.partner || code?.name || top.code
+})
 const eligibleLabels = (values) =>
   values?.includes('all')
     ? 'All ticket types'
@@ -55,7 +85,7 @@ const eligibleLabels = (values) =>
         .join(', ')
 const amount = (code) =>
   code.type === 'fixed'
-    ? `${formatMoneyMinor(Number(code.value) * 100, props.overview.revenue?.currency || 'NGN')} off`
+    ? `${formatMoneyMinor(Number(code.value) * 100, props.overview.revenue?.currency || 'NGN', { fractionDigits: 2 })} off`
     : `${Number(code.value)}% off`
 const prettyDate = (value) =>
   new Intl.DateTimeFormat('en-GB', {
@@ -71,7 +101,7 @@ const dateLabel = (code) =>
       ? `From ${prettyDate(code.start)}`
       : code.end
         ? `Until ${prettyDate(code.end)}`
-        : 'No additional date restriction'
+        : ''
 const filtered = computed(() =>
   props.codes.filter(
     (code) =>
@@ -120,44 +150,6 @@ function backdrop(event) {
       dialog.value.close()
   }
 }
-function exportCodes() {
-  const rows = [
-    [
-      'Code',
-      'Type',
-      'Value',
-      'Eligible tickets',
-      'Start date',
-      'End date',
-      'Uses',
-      'Max uses',
-      'Status',
-    ],
-    ...props.codes.map((code) => [
-      code.code,
-      code.type,
-      code.value,
-      eligibleLabels(code.eligible),
-      code.start || '',
-      code.end || '',
-      code.used,
-      code.limit,
-      labels[props.codeStatus(code)],
-    ]),
-  ]
-  const csv = rows
-    .map((row) => row.map((value) => '"' + String(value).replace(/"/g, '""') + '"').join(','))
-    .join('\r\n')
-  const url = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' })),
-    link = document.createElement('a')
-  link.href = url
-  link.download = 'rushhour-discount-codes.csv'
-  document.body.append(link)
-  link.click()
-  link.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 500)
-  notify('Discount codes exported.')
-}
 </script>
 
 <template>
@@ -190,16 +182,8 @@ function exportCodes() {
       <div class="rh-discount-hero-copy">
         <span class="rh-eyebrow">GROW SALES / DISCOUNT CODES</span>
         <h1 id="rh-discounts-title" class="rh-d13-icon-heading">
-          <WorkspaceDiscountIcon name="discount" :size="28" /><span
-            >Give your buyers a discount
-            <span class="rh-discount-creator-phrase" aria-hidden="true">
-              <span class="rh-discount-word-swap">
-                <span>with</span>
-                <span>or without</span>
-              </span>
-              creators</span
-            ><span class="rh-d13-sr">with or without creators</span></span
-          >
+          <WorkspaceDiscountIcon name="discount" :size="28" />
+          <span>Give your buyers a discount</span>
         </h1>
         <p>Let your guests pay less for their tickets.</p>
       </div>
@@ -226,21 +210,28 @@ function exportCodes() {
               height="20"
               alt=""
               aria-hidden="true"
-            />Codes you've created</span
-          ><strong id="rh-code-total">{{ codes.length }}</strong>
+            />Discount codes you've created</span
+          ><strong id="rh-code-total">{{
+            overview.promotion_performance?.codes_created == null
+              ? 'Not available'
+              : number(overview.promotion_performance.codes_created)
+          }}</strong>
         </article>
         <article class="rh-summary-card">
-          <span class="rh-d13-metric-label"
-            ><img
-              :src="pngIconUrl('check')"
-              width="20"
-              height="20"
-              alt=""
-              aria-hidden="true"
-            />Codes ready to use</span
-          ><strong id="rh-code-active">{{
-            codes.filter((code) => codeStatus(code) === 'available').length
+          <span class="rh-d13-metric-label">
+            <img :src="pngIconUrl('ticket')" width="20" height="20" alt="" aria-hidden="true" />
+            Your most purchased code
+          </span>
+          <strong id="rh-code-leading">{{
+            topDiscountName || (discountPerformance ? 'No purchases yet' : 'Not available')
           }}</strong>
+          <small v-if="topDiscount">
+            <span v-if="topDiscountName !== topDiscount.code" class="rh-code-leading-code">{{
+              topDiscount.code
+            }}</span>
+            {{ number(topDiscount.purchases) }}
+            {{ topDiscount.purchases === 1 ? 'purchase' : 'purchases' }}</small
+          >
         </article>
         <article class="rh-summary-card">
           <span class="rh-d13-metric-label"
@@ -250,20 +241,14 @@ function exportCodes() {
               height="20"
               alt=""
               aria-hidden="true"
-            />Times used</span
+            />Times your codes were used</span
           ><strong id="rh-code-uses">{{
-            codes.reduce((sum, code) => sum + Number(code.used || 0), 0)
+            overview.promotion_performance?.times_used == null
+              ? 'Not available'
+              : number(overview.promotion_performance.times_used)
           }}</strong>
         </article>
       </div>
-      <p v-if="topDiscount" class="rh-note">
-        Most purchases:
-        <strong>{{
-          topDiscount.partner ? `${topDiscount.partner}’s discount code` : topDiscount.name
-        }}</strong>
-        ({{ topDiscount.code }}) brought {{ topDiscount.purchases }} completed
-        {{ topDiscount.purchases === 1 ? 'purchase' : 'purchases' }}.
-      </p>
       <section class="rh-module rh-d13-list" aria-labelledby="rh-discount-list-title">
         <header class="rh-module-title rh-d13-list-head rh-card-heading">
           <div>
@@ -271,73 +256,98 @@ function exportCodes() {
               <WorkspaceDiscountIcon name="discount" />Your discount codes
             </h2>
           </div>
+          <div class="rh-d13-tools" role="group" aria-label="Discount code tools">
+            <button
+              ref="searchToggle"
+              class="rh-d13-search-toggle"
+              type="button"
+              aria-label="Search discount codes"
+              aria-controls="rh-d13-search"
+              :aria-expanded="searchOpen"
+              :class="{ 'is-active': searchOpen || search }"
+              @click="toggleSearch"
+            >
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                aria-hidden="true"
+              >
+                <circle cx="10.5" cy="10.5" r="6.5" />
+                <path d="m16 16 4.5 4.5" />
+              </svg>
+            </button>
+            <label class="rh-d13-search" :class="{ 'is-open': searchOpen }"
+              ><span class="rh-d13-sr">Search codes</span
+              ><svg
+                aria-hidden="true"
+                fill="none"
+                height="18"
+                stroke="currentColor"
+                stroke-width="1.7"
+                viewBox="0 0 24 24"
+                width="18"
+              >
+                <image
+                  :href="pngIconUrl('search')"
+                  width="24"
+                  height="24"
+                  preserveAspectRatio="xMidYMid meet"
+                /></svg
+              ><input
+                autocomplete="off"
+                id="rh-d13-search"
+                ref="searchInput"
+                @keydown.esc.prevent="searchOpen && toggleSearch()"
+                v-model="search"
+                placeholder="Search codes"
+                type="search"
+            /></label>
+            <label
+              class="rh-d13-filter"
+              :class="{ 'is-active': filter !== 'all' }"
+              :title="filter === 'all' ? 'Filter discount codes' : `Filter: ${labels[filter]}`"
+              ><span class="rh-d13-sr">Filter discount codes</span>
+              <svg
+                class="rh-d13-filter-icon"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                aria-hidden="true"
+              >
+                <path d="M4 7h16M4 17h16" />
+                <circle cx="9" cy="7" r="2" fill="var(--ds-color-surface)" />
+                <circle cx="15" cy="17" r="2" fill="var(--ds-color-surface)" /></svg
+              ><select id="rh-d13-filter" v-model="filter">
+                <option value="all">All codes</option>
+                <option value="available">Available</option>
+                <option value="scheduled">Scheduled</option>
+                <option value="paused">Paused</option>
+                <option value="expired">Expired</option>
+                <option value="used-up">Used up</option>
+              </select></label
+            >
+          </div>
         </header>
-        <div class="rh-d13-tools" role="group" aria-label="Discount code tools">
-          <label class="rh-d13-search"
-            ><span class="rh-d13-sr">Search codes</span
-            ><svg
-              aria-hidden="true"
-              fill="none"
-              height="18"
-              stroke="currentColor"
-              stroke-width="1.7"
-              viewBox="0 0 24 24"
-              width="18"
-            >
-              <image
-                :href="pngIconUrl('search')"
-                width="24"
-                height="24"
-                preserveAspectRatio="xMidYMid meet"
-              /></svg
-            ><input
-              autocomplete="off"
-              id="rh-d13-search"
-              v-model="search"
-              placeholder="Search codes"
-              type="search"
-          /></label>
-          <label class="rh-d13-filter"
-            ><span class="rh-d13-sr">Filter discount codes</span
-            ><select id="rh-d13-filter" v-model="filter">
-              <option value="all">All codes</option>
-              <option value="available">Available</option>
-              <option value="scheduled">Scheduled</option>
-              <option value="paused">Paused</option>
-              <option value="expired">Expired</option>
-              <option value="used-up">Used up</option>
-            </select></label
-          >
-          <button
-            class="rh-button rh-button-outline rh-d13-export"
-            id="rh-d13-export"
-            @click="exportCodes"
-            type="button"
-          >
-            Download codes
-          </button>
-        </div>
-        <div class="rh-d13-mobile-hint">
-          Scroll to see all columns.
-          <span aria-hidden="true"
-            ><svg
-              width="1em"
-              height="1em"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-              focusable="false"
-              style="vertical-align: middle"
-            >
-              <image :href="pngIconUrl('next')" width="24" height="24" /></svg
-          ></span>
-        </div>
         <div
           class="rh-table-scroll rh-d13-table-scroll"
           role="region"
           aria-labelledby="rh-discount-list-title"
           tabindex="0"
         >
-          <table class="rh-data-table rh-d13-table" aria-labelledby="rh-discount-list-title">
+          <table
+            role="table"
+            class="rh-data-table rh-d13-table"
+            aria-labelledby="rh-discount-list-title"
+          >
             <caption class="rh-d13-sr">
               Discount codes, offers, usage and status on this page
             </caption>
@@ -356,15 +366,17 @@ function exportCodes() {
                 <td role="cell" data-label="Code">
                   <strong class="rh-d13-code">{{ code.partner || code.name || code.code }}</strong
                   ><span class="rh-d13-code-sub"
-                    >{{ code.partner ? `${code.name} · ` : '' }}Code: {{ code.code }}</span
+                    >Code - <em>{{ code.code }}</em></span
                   >
                 </td>
                 <td role="cell" data-label="Offer">
-                  <span class="rh-d13-offer">{{ amount(code) }}</span>
+                  <span class="rh-d13-offer"><MoneyAmount :text="amount(code)" /></span>
                 </td>
                 <td role="cell" data-label="Tickets">
-                  {{ eligibleLabels(code.eligible)
-                  }}<span class="rh-d13-note">{{ dateLabel(code) }}</span>
+                  <span class="rh-d13-eligible">{{ eligibleLabels(code.eligible) }}</span
+                  ><span v-if="dateLabel(code)" class="rh-d13-note rh-d13-condition">{{
+                    dateLabel(code)
+                  }}</span>
                 </td>
                 <td role="cell" data-label="Uses">
                   <span class="rh-d13-uses">{{ code.used }} of {{ code.limit }}</span>
@@ -398,9 +410,10 @@ function exportCodes() {
                       }}</template></button
                     ><WorkspaceCopyButton
                       button-class="rh36-icon-copy"
+                      line-icon
                       compact
-                      :value="code.code"
-                      :label="`Copy ${code.code}`"
+                      :value="discountLink(code)"
+                      :label="`Copy link for ${code.code}`"
                       @notify="$emit('notify', $event)"
                     />
                   </div>
@@ -621,7 +634,8 @@ function exportCodes() {
 }
 #app .event-workspace [data-route='discounts'] .rh-d13-tools {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 180px auto;
+  grid-template-columns: minmax(100px, 160px) 150px;
+  justify-content: end;
   align-items: center;
   gap: var(--ds-space-16);
   margin: 0;
@@ -633,7 +647,7 @@ function exportCodes() {
   width: 100%;
   min-width: 0;
   max-width: none;
-  height: 44px;
+  height: 38px;
   margin: 0;
   box-sizing: border-box;
   border-color: var(--ds-color-border-control);
@@ -641,26 +655,12 @@ function exportCodes() {
   background: var(--ds-color-surface);
 }
 #app .event-workspace [data-route='discounts'] :is(.rh-d13-search input, .rh-d13-filter select) {
-  min-height: 42px;
+  min-height: 36px;
   margin: 0;
   color: var(--ds-color-text);
   font: inherit;
   font-size: var(--ds-size-body);
   box-shadow: none;
-}
-#app .event-workspace [data-route='discounts'] .rh-d13-tools .rh-d13-export {
-  align-self: stretch;
-  min-height: 44px;
-  padding: var(--ds-space-8) var(--ds-space-16);
-  margin: 0;
-  border: 1px solid var(--ds-color-border-control);
-  border-radius: var(--ds-radius-control);
-  background: var(--ds-color-surface);
-  color: var(--ds-color-text);
-  font-weight: var(--ds-weight-medium);
-}
-#app .event-workspace [data-route='discounts'] .rh-d13-tools .rh-d13-export:hover {
-  background: var(--ds-color-surface-subtle);
 }
 #app .event-workspace [data-route='discounts'] .rh-d13-table {
   width: 100%;
@@ -674,14 +674,14 @@ function exportCodes() {
   overflow-wrap: anywhere;
 }
 #app .event-workspace [data-route='discounts'] .rh-d13-table :is(th, td):first-child {
-  width: 22%;
+  width: 25%;
   padding-left: var(--discount-table-gutter);
 }
 #app .event-workspace [data-route='discounts'] .rh-d13-table :is(th, td):nth-child(2) {
   width: 10%;
 }
 #app .event-workspace [data-route='discounts'] .rh-d13-table :is(th, td):nth-child(3) {
-  width: 21%;
+  width: 18%;
 }
 #app .event-workspace [data-route='discounts'] .rh-d13-table :is(th, td):nth-child(4) {
   width: 15%;
@@ -720,20 +720,6 @@ function exportCodes() {
 @media (max-width: 760px) {
   #app .event-workspace [data-route='discounts'] .rh-d13-list {
     --discount-table-gutter: var(--ds-space-24);
-  }
-  #app .event-workspace [data-route='discounts'] .rh-d13-tools {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-  #app .event-workspace [data-route='discounts'] .rh-d13-search {
-    grid-column: 1 / -1;
-  }
-  #app .event-workspace [data-route='discounts'] .rh-d13-mobile-hint {
-    display: flex;
-    align-items: center;
-    gap: var(--ds-space-8);
-    padding: var(--ds-space-12) var(--discount-table-gutter);
-    margin: 0;
-    color: var(--ds-color-text-secondary);
   }
 }
 .event-workspace .rh-d13-icon-heading {

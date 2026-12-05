@@ -179,7 +179,10 @@ function openTickets() {
         id: profile.value.id,
         slug: currentEvent.value?.slug || generateSlug(profile.value.title),
       },
-      query: typeof route.query.ticket === 'string' ? { ticket: route.query.ticket } : {},
+      query: {
+        ...(typeof route.query.ticket === 'string' ? { ticket: route.query.ticket } : {}),
+        ...(typeof route.query.discount === 'string' ? { discount: route.query.discount } : {}),
+      },
     })
 }
 function updateScroll() {

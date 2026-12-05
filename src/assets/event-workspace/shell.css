@@ -301,3 +301,91 @@
     line-height: 1.5 !important;
   }
 }
+
+@media (max-width: 760px) {
+  #app .event-workspace .workspace-mobile-toggle {
+    display: inline-grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid var(--ds-color-border);
+    border-radius: var(--ds-radius-control);
+    background: var(--ds-color-surface);
+    color: var(--ds-color-text);
+  }
+  #app .event-workspace .workspace-mobile-toggle[aria-expanded='true'] {
+    border-color: color-mix(in srgb, var(--ds-color-logo-pink) 25%, transparent);
+    color: var(--ds-color-logo-pink);
+  }
+  #app .event-workspace .workspace-mobile-nav {
+    inset: 63px 0 0;
+    height: calc(100dvh - 63px);
+    box-sizing: border-box;
+    gap: var(--ds-space-24);
+    padding: var(--ds-space-20)
+      max(var(--ds-space-24), calc((100% - var(--rh-auth-page-width)) / 2));
+    padding-bottom: calc(var(--ds-space-32) + env(safe-area-inset-bottom));
+    background: var(--ds-color-surface);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  #app .event-workspace .workspace-mobile-nav button {
+    display: flex;
+    align-items: center;
+    gap: var(--ds-space-12);
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 48px;
+    padding: var(--ds-space-12);
+    color: var(--ds-color-text);
+    background: transparent;
+    font: 400 14px/1.5 var(--ds-font-body);
+    text-align: left;
+  }
+  #app .event-workspace .workspace-mobile-nav button[aria-current='page'] {
+    color: var(--ds-color-text);
+    font-weight: var(--ds-weight-medium);
+    background: var(--ds-color-surface-subtle);
+    box-shadow: inset 2px 0 var(--ds-color-logo-pink);
+  }
+  #app .event-workspace .workspace-mobile-back {
+    color: var(--ds-color-text-secondary);
+  }
+  #app .event-workspace .workspace-mobile-event {
+    display: grid;
+    gap: var(--ds-space-8);
+    padding: var(--ds-space-16);
+    border: 1px solid var(--ds-color-border);
+    border-radius: var(--ds-radius-card);
+    background: color-mix(in srgb, var(--ds-color-surface-subtle) 40%, var(--ds-color-surface));
+  }
+  #app .event-workspace .workspace-mobile-event :is(span, small),
+  #app .event-workspace .workspace-mobile-group h2 {
+    margin: 0;
+    color: var(--ds-color-text-secondary);
+    font: 400 12px/1.5 var(--ds-font-body) !important;
+  }
+  #app .event-workspace .workspace-mobile-event strong {
+    color: var(--ds-color-text);
+    font: 500 16px/1.4 var(--ds-font-body);
+    overflow-wrap: anywhere;
+  }
+  #app .event-workspace .workspace-mobile-group {
+    display: grid;
+    gap: var(--ds-space-4);
+  }
+  #app .event-workspace .workspace-mobile-group h2 {
+    padding: 0 var(--ds-space-12) var(--ds-space-8);
+  }
+  #app .event-workspace .workspace-mobile-section-icon {
+    flex: none;
+    width: 20px;
+    height: 20px;
+  }
+  #app .event-workspace .workspace-mobile-current {
+    margin-left: auto;
+    flex: none;
+    color: var(--ds-color-logo-pink);
+  }
+}

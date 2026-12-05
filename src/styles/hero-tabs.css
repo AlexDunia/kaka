@@ -269,16 +269,16 @@
   }
 }
 
-/* A single section header owns the sharing list, count and bulk actions. */
+/* Sharing title and its download action stay together on every screen. */
 #app .event-workspace .workspace-promote .rh-sharing-header {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: var(--ds-space-24);
+  gap: var(--ds-space-16);
 }
 #app .event-workspace .rh-sharing-header-copy {
-  flex: 1 1 320px;
+  flex: 1 1 auto;
   min-width: 0;
 }
 #app .event-workspace .rh-sharing-header h2 {
@@ -312,10 +312,10 @@
 }
 @media (max-width: 760px) {
   #app .event-workspace .rh-sharing-header-copy {
-    flex-basis: 100%;
+    flex-basis: auto;
   }
   #app .event-workspace .rh-sharing-tools {
-    width: 100%;
+    width: auto;
   }
   #app .event-workspace .rh-sharing-tools > button {
     flex: 1 1 auto;
@@ -329,7 +329,7 @@
   border-top: 0;
 }
 #app .event-workspace .rh-sharing-list-area .rh33-link-list {
-  gap: var(--rh-auth-section-gap);
+  gap: calc(var(--rh-auth-section-gap) - var(--ds-space-8));
 }
 #app .event-workspace .rh-sharing-list-area .rh33-link-entry {
   position: relative;
@@ -342,7 +342,7 @@
   content: '';
   position: absolute;
   inset-inline: 0;
-  top: calc(var(--rh-auth-section-gap) / -2);
+  top: calc((var(--rh-auth-section-gap) - var(--ds-space-8)) / -2);
   height: 1px;
   background: color-mix(in srgb, var(--ds-color-border-control) 20%, transparent);
   pointer-events: none;
@@ -417,5 +417,108 @@
   }
   50% {
     translate: 0 calc(-1 * var(--ds-space-8));
+  }
+}
+
+/* Scrolled tabs share the dynamic header's full-width surface and content rail. */
+#app .event-workspace .content .rh-promotion-header.is-pinned-workspace-tabs {
+  position: fixed;
+  z-index: 24;
+  box-sizing: border-box;
+  isolation: isolate;
+  padding: var(--ds-space-8) 0 var(--ds-space-16) !important;
+  margin: 0 !important;
+}
+#app .event-workspace .rh-promotion-header.is-pinned-workspace-tabs::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: calc(-1 * var(--pinned-tabs-cover-top, 0px));
+  bottom: 0;
+  left: var(--pinned-tabs-background-left);
+  width: var(--pinned-tabs-background-width);
+  background: var(--ds-color-surface);
+  border-bottom: 1px solid color-mix(in srgb, var(--ds-color-text) 6%, transparent);
+  pointer-events: none;
+}
+#app .event-workspace .content .is-pinned-workspace-tabs .rh-tabbar.rh-hero-tabs {
+  border-radius: 0;
+  background: transparent;
+  border-bottom-color: transparent !important;
+}
+
+/* A transformed entrance-animation ancestor must not contain fixed tab bars. */
+#app
+  .event-workspace
+  .content
+  :is(.rh-screen, .workspace-attendees, .workspace-door-checkin, .workspace-view-host):has(
+    .is-pinned-workspace-tabs
+  ) {
+  transform: none !important;
+  opacity: 1 !important;
+  animation: none !important;
+}
+
+/* Neither header surface may reveal the moving page underneath. */
+#app .event-workspace .topbar {
+  background: var(--ds-color-surface) !important;
+  opacity: 1;
+}
+
+/* Mobile promotion heroes share a compact, readable hierarchy. */
+@media (max-width: 760px) {
+  #app .event-workspace .workspace-promote .rh33-intro,
+  #app .event-workspace [data-route='discounts'] .rh-d13-page-heading {
+    min-height: 0;
+    grid-template-rows: auto auto;
+    gap: var(--ds-space-20);
+    padding: var(--ds-space-24) !important;
+  }
+  #app .event-workspace .workspace-promote .rh33-intro h1,
+  #app .event-workspace [data-route='discounts'] .rh-d13-page-heading h1 {
+    font-size: 20px !important;
+    line-height: 1.3 !important;
+    margin-bottom: var(--ds-space-12) !important;
+  }
+  #app .event-workspace .workspace-promote .rh33-intro p,
+  #app .event-workspace [data-route='discounts'] .rh-d13-page-heading p {
+    font-size: 14px !important;
+    line-height: 1.6 !important;
+    margin: 0 !important;
+  }
+  #app .event-workspace .rh-promotion-hero-action {
+    width: 100%;
+    justify-self: stretch;
+    align-self: start;
+  }
+  #app .event-workspace .rh-promotion-hero-action > button,
+  #app .event-workspace [data-route='discounts'] .rh-d13-page-heading #rh-d13-create {
+    width: 100%;
+    margin: 0 !important;
+    align-self: start;
+    justify-self: stretch;
+  }
+}
+
+#app .event-workspace .workspace-promote .rh-sharing-icon-action {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  min-width: 38px;
+  height: 38px;
+  padding: 0;
+}
+#app .event-workspace .workspace-promote .rh-sharing-icon-action svg {
+  width: 18px !important;
+  height: 18px !important;
+}
+#app .event-workspace .rh-sharing-tools {
+  flex: none;
+}
+@media (max-width: 760px) {
+  #app .event-workspace .workspace-promote .rh-sharing-icon-action {
+    width: 44px;
+    height: 44px;
   }
 }

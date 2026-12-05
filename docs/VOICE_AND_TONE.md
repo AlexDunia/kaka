@@ -65,6 +65,15 @@ because a larger share has sold. Explain tracking limits simply. Keep unknown
 data, zero activity and hidden monetary amounts distinct. Change copy without
 changing the approved layout.
 
+For organiser summaries, name both the measure and the organiser's relationship
+to it: “Tickets you've sold”, “Money you've made”, “Times your event page was
+viewed”, “Discount codes you've created”, and “Times your codes were used”. Keep
+the reporting period visible. For a leading discount, say “Code used in the most
+purchases” and show its code and completed-purchase count. Guests buy tickets
+with codes; they do not buy the codes themselves. Avoid repeating the same
+result in a separate sentence below the summary.
+Summary totals refer to the whole event, not just the codes on the current page.
+
 - Creation: optimistic and guiding — “Let’s build your event.”
 - Dashboard: supportive and useful — “See how your event is growing.”
 - Sales: encouraging, never pressuring — “A simple offer could help more people buy tickets.”

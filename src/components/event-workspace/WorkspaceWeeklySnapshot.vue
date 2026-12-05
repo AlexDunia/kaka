@@ -63,8 +63,19 @@ const discounts = computed(() =>
 const maxDiscountOrders = computed(() =>
   Math.max(0, ...discounts.value.map((discount) => discount.orders)),
 )
-const discountWidth = (count) =>
-  `${maxDiscountOrders.value > 0 ? Math.max(0, Math.min(100, (count / maxDiscountOrders.value) * 100)) : 0}%`
+const discountLimit = (discount) => {
+  const limit = Number(discount.usage_limit)
+  return Number.isSafeInteger(limit) && limit > 0 ? limit : null
+}
+const discountCount = (discount) => {
+  const limit = discountLimit(discount)
+  const sold = `${number(discount.orders)} sold`
+  return limit ? `${sold} · ${number(Math.max(0, limit - discount.orders))} left` : sold
+}
+const discountWidth = (discount) => {
+  const maximum = discountLimit(discount) ?? maxDiscountOrders.value
+  return `${maximum > 0 ? Math.max(0, Math.min(100, (discount.orders / maximum) * 100)) : 0}%`
+}
 const sourceWidth = (count) =>
   `${total.value > 0 ? Math.max(0, Math.min(100, (count / total.value) * 100)) : 0}%`
 const periodLabel = computed(() => {
@@ -150,21 +161,21 @@ const periodLabel = computed(() => {
                     : 'tickets sold'
               }}
             </p>
+            <p
+              v-if="!loading && selectedWeek === currentWeek && weeklyStatus"
+              class="snapshot-week-status"
+            >
+              {{ weeklyStatus }}
+            </p>
           </section>
           <div class="snapshot-period-label">
             <SkeletonBlock v-if="loading" shape="label" />
             <p v-else-if="periodLabel">{{ periodLabel }}</p>
           </div>
-          <p
-            v-if="!loading && selectedWeek === currentWeek && weeklyStatus"
-            class="snapshot-week-status"
-          >
-            {{ weeklyStatus }}
-          </p>
         </div>
         <section class="panel snapshot-card" aria-labelledby="snapshot-discounts-title">
           <header class="rh-card-heading rh-card-heading--stacked snapshot-card-heading">
-            <h4 id="snapshot-discounts-title">From your discount codes</h4>
+            <h4 id="snapshot-discounts-title">Purchases made with your codes</h4>
           </header>
           <div
             class="snapshot-card-body"
@@ -175,7 +186,7 @@ const periodLabel = computed(() => {
               class="snapshot-table"
               aria-labelledby="snapshot-discounts-title"
             >
-              <SkeletonTableRows v-if="loading" :columns="3" :rows="3" />
+              <SkeletonTableRows v-if="loading" :columns="2" :rows="3" />
               <tbody v-else>
                 <tr v-for="discount in discounts" :key="discount.code">
                   <th scope="row" class="snapshot-row-label">
@@ -184,11 +195,9 @@ const periodLabel = computed(() => {
                   </th>
                   <td class="snapshot-meter">
                     <span class="snapshot-track" aria-hidden="true"
-                      ><span :style="{ width: discountWidth(discount.orders) }"></span
+                      ><span :style="{ width: discountWidth(discount) }"></span
                     ></span>
-                  </td>
-                  <td class="snapshot-count">
-                    {{ number(discount.orders) }} {{ discount.orders === 1 ? 'order' : 'orders' }}
+                    <span class="snapshot-count">{{ discountCount(discount) }}</span>
                   </td>
                 </tr>
               </tbody>
@@ -221,7 +230,11 @@ const periodLabel = computed(() => {
         </section>
         <section class="panel snapshot-card" aria-labelledby="snapshot-sources-title">
           <header class="rh-card-heading rh-card-heading--stacked snapshot-card-heading">
-            <h4 id="snapshot-sources-title">From your sharing links</h4>
+            <h4 id="snapshot-sources-title">
+              {{
+                isFree ? 'Places registered through your links' : 'Tickets sold through your links'
+              }}
+            </h4>
           </header>
           <div
             class="snapshot-card-body"
@@ -232,7 +245,7 @@ const periodLabel = computed(() => {
               class="snapshot-table"
               aria-labelledby="snapshot-sources-title"
             >
-              <SkeletonTableRows v-if="loading" :columns="3" :rows="3" />
+              <SkeletonTableRows v-if="loading" :columns="2" :rows="3" />
               <tbody v-else>
                 <tr v-for="(source, index) in sources" :key="index">
                   <th scope="row" class="snapshot-row-label">{{ source.label }}</th>
@@ -240,18 +253,9 @@ const periodLabel = computed(() => {
                     <span class="snapshot-track" aria-hidden="true"
                       ><span :style="{ width: sourceWidth(source.units_sold) }"></span
                     ></span>
-                  </td>
-                  <td class="snapshot-count">
-                    {{ number(source.units_sold) }}
-                    {{
-                      isFree
-                        ? source.units_sold === 1
-                          ? 'place'
-                          : 'places'
-                        : source.units_sold === 1
-                          ? 'ticket'
-                          : 'tickets'
-                    }}
+                    <span class="snapshot-count">
+                      {{ number(source.units_sold) }} {{ isFree ? 'registered' : 'sold' }}
+                    </span>
                   </td>
                 </tr>
               </tbody>
@@ -411,7 +415,7 @@ const periodLabel = computed(() => {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: var(--ds-space-8);
+  gap: var(--ds-space-4);
 }
 .snapshot-metric .snapshot-number {
   font-size: clamp(48px, 4vw, 56px);
@@ -445,22 +449,27 @@ const periodLabel = computed(() => {
   white-space: normal;
 }
 .snapshot-count {
-  width: 32%;
+  display: block;
+  margin-top: var(--ds-space-8);
   font-weight: var(--ds-weight-semibold);
   font-variant-numeric: tabular-nums;
   white-space: normal;
 }
 .snapshot-card :is(th, td) {
-  padding: var(--ds-space-12) 0;
+  padding-inline: 0;
   box-sizing: border-box;
   text-align: left;
   vertical-align: middle;
   border-bottom: 1px solid var(--overview-stroke, var(--ds-color-border));
   overflow-wrap: anywhere;
 }
+#app .event-workspace .weekly-snapshot .snapshot-table :is(th, td) {
+  padding-top: var(--ds-space-20);
+  padding-bottom: var(--ds-space-20);
+}
 .snapshot-card :is(th, td):last-child {
-  padding-left: var(--ds-space-12);
-  text-align: right;
+  padding-left: var(--ds-space-16);
+  text-align: left;
 }
 .snapshot-card tbody tr:last-child :is(th, td) {
   border-bottom: 0;
@@ -470,14 +479,14 @@ const periodLabel = computed(() => {
   color: var(--ds-color-text-secondary);
 }
 .snapshot-card td.snapshot-meter {
-  width: 24%;
-  padding-inline: var(--ds-space-8);
+  width: 56%;
+  padding-inline: var(--ds-space-16) 0;
 }
 .snapshot-track {
   display: block;
   height: 6px;
   border-radius: var(--ds-radius-control);
-  background: var(--ds-color-surface-subtle);
+  background: color-mix(in srgb, var(--ds-color-text) 10%, transparent);
   overflow: hidden;
 }
 .snapshot-track > span {

@@ -6,11 +6,12 @@ import { workspaceSkeletonVariant } from './workspaceSkeleton'
 import { pngIconUrl } from '@/constants/pngIcons'
 import { isDiscountWorkspace, discountDestination } from './discountRoutes'
 import { bookingHeader } from './bookingNavigation'
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { createOverviewNavigator } from './overviewNavigation'
 import designTokens from '@/design-system/tokens.json'
 import { useRoute } from 'vue-router'
 import { useSlidingWorkspaceTabs } from '@/composables/useSlidingWorkspaceTabs'
+import { usePinnedWorkspaceTabs } from '@/composables/usePinnedWorkspaceTabs'
 import { useAuthStore } from '@/stores/auth'
 import WorkspaceIcons from './WorkspaceIcons.vue'
 import WorkspaceOverview from './WorkspaceOverview.vue'
@@ -61,6 +62,60 @@ const { amountsHidden } = useWorkspacePrivacy()
 const mobileOpen = ref(false),
   notifications = ref(false)
 const notificationPanel = ref(null)
+const mobileToggle = ref(null)
+const mobileNavigation = ref(null)
+let previousOverflow
+let desktopMedia
+function backFromMobileNavigation() {
+  closeMobileNavigation()
+  emit('back')
+}
+function closeMobileNavigation() {
+  mobileOpen.value = false
+}
+function mobileNavigationKeys(event) {
+  if (!mobileOpen.value) return
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    closeMobileNavigation()
+  } else if (event.key === 'Tab') {
+    const controls = [
+      mobileToggle.value,
+      ...mobileNavigation.value.querySelectorAll('button, a[href]'),
+    ].filter(Boolean)
+    const index = controls.indexOf(document.activeElement)
+    if ((event.shiftKey && index <= 0) || (!event.shiftKey && index === controls.length - 1)) {
+      event.preventDefault()
+      controls[event.shiftKey ? controls.length - 1 : 0]?.focus()
+    }
+  }
+}
+watch(mobileOpen, async (open) => {
+  if (open) {
+    previousOverflow = document.documentElement.style.overflow
+    document.documentElement.style.overflow = 'hidden'
+    await nextTick()
+    if (mobileOpen.value)
+      (
+        mobileNavigation.value?.querySelector('[aria-current="page"]') ||
+        mobileNavigation.value?.querySelector('button')
+      )?.focus()
+  } else {
+    if (previousOverflow !== undefined) document.documentElement.style.overflow = previousOverflow
+    previousOverflow = undefined
+    await nextTick()
+    mobileToggle.value?.focus()
+  }
+})
+watch(() => route.fullPath, closeMobileNavigation)
+onMounted(() => {
+  desktopMedia = window.matchMedia('(min-width: 761px)')
+  desktopMedia.addEventListener('change', closeMobileNavigation)
+})
+onBeforeUnmount(() => {
+  desktopMedia?.removeEventListener('change', closeMobileNavigation)
+  if (previousOverflow !== undefined) document.documentElement.style.overflow = previousOverflow
+})
 const stage = computed(() => overviewStage(props.overview?.event || props.event))
 const activeView = computed(() =>
   props.view === 'purchase'
@@ -193,6 +248,7 @@ const showPageSkeleton = computed(
 )
 const workspaceRoot = ref(null)
 useSlidingWorkspaceTabs(workspaceRoot)
+usePinnedWorkspaceTabs(workspaceRoot)
 const navigationGuide = ref(null)
 let expectedOverviewRoute
 let overviewJourneyOrigin
@@ -294,6 +350,7 @@ const phase = computed(
     class="event-workspace"
     :class="{ 'amounts-hidden': amountsHidden }"
     :data-rh-page="page"
+    @keydown="mobileNavigationKeys"
     :data-navigation-cue="navigationGuide?.cue"
     @pointerdown.capture="overviewNavigator.cancel()"
     @click.capture="overviewNavigator.cancel()"
@@ -468,13 +525,28 @@ const phase = computed(
               }}</span></button
             ><span class="avatar" :title="displayName">{{ initials }}</span
             ><button
+              ref="mobileToggle"
               class="workspace-mobile-toggle"
+              type="button"
               :aria-expanded="mobileOpen"
               aria-controls="workspace-mobile-nav"
-              aria-label="Open workspace navigation"
+              :aria-label="mobileOpen ? 'Close workspace navigation' : 'Open workspace navigation'"
               @click="mobileOpen = !mobileOpen"
             >
-              <svg class="icon" aria-hidden="true"><use href="#ico-menu" /></svg>
+              <svg
+                class="workspace-menu-icon"
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                aria-hidden="true"
+              >
+                <path v-if="mobileOpen" d="m6 6 12 12M18 6 6 18" />
+                <path v-else d="M4 6h16M4 12h16M4 18h16" />
+              </svg>
             </button>
           </div>
         </div>
@@ -482,28 +554,74 @@ const phase = computed(
       <Transition name="rh-popup" appear
         ><nav
           v-if="mobileOpen"
+          ref="mobileNavigation"
           id="workspace-mobile-nav"
           class="workspace-mobile-nav"
           aria-label="Mobile event navigation"
         >
-          <button @click="$emit('back')">My events</button>
-          <button v-if="accountWorkspace" @click="navigateMobile('create')">Create event</button>
-          <strong v-else>{{ event?.title }}</strong
-          ><template v-for="group in visibleGroups" :key="group.name"
-            ><span>{{ group.name }}</span
-            ><button
+          <button class="workspace-mobile-back" type="button" @click="backFromMobileNavigation">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m14 6-6 6 6 6M8 12h12" />
+            </svg>
+            My events
+          </button>
+          <button v-if="accountWorkspace" type="button" @click="navigateMobile('create')">
+            Create event
+          </button>
+          <div v-else class="workspace-mobile-event">
+            <span>Your event</span>
+            <strong>{{ event?.title }}</strong>
+            <small>{{ phase }}</small>
+          </div>
+          <section
+            v-for="group in visibleGroups"
+            :key="group.name"
+            class="workspace-mobile-group"
+            :aria-label="group.name"
+          >
+            <h2>{{ group.name }}</h2>
+            <button
               v-for="item in group.items"
               :key="item.key"
+              type="button"
               :aria-current="activeView === item.key ? 'page' : undefined"
               @click="navigateMobile(item.key)"
             >
-              {{ item.label }}
-            </button></template
-          >
-        </nav></Transition
-      >
+              <svg class="workspace-mobile-section-icon" width="20" height="20" aria-hidden="true">
+                <use :href="`#ico-${item.icon}`" />
+              </svg>
+              <span>{{ item.label }}</span>
+              <svg
+                v-if="activeView === item.key"
+                class="workspace-mobile-current"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="m9 5 7 7-7 7" />
+              </svg>
+            </button>
+          </section></nav
+      ></Transition>
       <main
         class="main-inner content"
+        :inert="mobileOpen || undefined"
         :aria-busy="showPageSkeleton"
         :data-page-loading="showPageSkeleton || undefined"
       >

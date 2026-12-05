@@ -1,4 +1,5 @@
 <script setup>
+import MoneyAmount from '@/components/MoneyAmount.vue'
 import AuthenticatedEmoji from '@/components/AuthenticatedEmoji.vue'
 import AuthenticatedPageSkeleton from '@/components/AuthenticatedPageSkeleton.vue'
 import { usePageLoading } from '@/composables/usePageLoading'
@@ -27,7 +28,7 @@ const money = (value, currency) =>
     ? 'Not yet known'
     : amountsHidden.value
       ? '••••••'
-      : formatMoneyMinor(value, currency)
+      : formatMoneyMinor(value, currency, { fractionDigits: 2 })
 const metrics = ref(null),
   purchases = ref(null),
   refunds = ref(null),
@@ -194,7 +195,7 @@ onBeforeUnmount(() => {
         <div class="rhe-ledger">
           <div v-for="[key, label] in financialRows" :key="key">
             <span>{{ label }}</span
-            ><strong>{{ money(group[key], group.currency) }}</strong>
+            ><strong><MoneyAmount :text="money(group[key], group.currency)" fit /></strong>
           </div>
         </div>
         <p v-if="group.legacy_refund_amounts_unknown">
@@ -234,9 +235,10 @@ onBeforeUnmount(() => {
           {{ item.quantity }} units · {{ item.people_per_unit }} people per unit
         </p>
         <p>
-          Original value {{ money(item.line_total_minor, item.currency) }} · Discounts
-          {{ money(item.discount_minor, item.currency) }} · Confirmed refunds
-          {{ money(item.refunded_minor, item.currency) }}
+          Original value <MoneyAmount :text="money(item.line_total_minor, item.currency)" /> ·
+          Discounts <MoneyAmount :text="money(item.discount_minor, item.currency)" /> · Confirmed
+          refunds
+          <MoneyAmount :text="money(item.refunded_minor, item.currency)" />
         </p>
         <button
           v-if="
@@ -308,7 +310,7 @@ onBeforeUnmount(() => {
         class="rhe-ledger"
       >
         <strong>{{ row.public_id }} · {{ financeStatus(row.status) }}</strong>
-        <p>{{ money(row.amount_minor, row.currency) }} · {{ row.reason }}</p>
+        <p><MoneyAmount :text="money(row.amount_minor, row.currency)" /> · {{ row.reason }}</p>
         <button
           v-if="row.status === 'attention'"
           class="rh-button rh-button-outline"

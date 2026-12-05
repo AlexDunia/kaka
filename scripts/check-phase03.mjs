@@ -28,6 +28,14 @@ try {
     }
   }
   axios.defaults.adapter = api.defaults.adapter
+  const discount = { event_id: 31, code: 'SELECT4' }
+  const items = [{ ticket_type_id: 3, quantity: 1 }]
+  await service.quoteCheckout(items, discount)
+  assert.deepEqual(JSON.parse(calls.at(-1).data), { items, discount })
+  await service.quoteCheckout(items)
+  assert.deepEqual(JSON.parse(calls.at(-1).data), { items })
+  await service.initializeCheckout({ checkoutToken: 'attempt', items, discount, customer: {} })
+  assert.deepEqual(JSON.parse(calls.at(-1).data).discount, discount)
   const attempt = storage.getOrCreateCheckoutToken()
   assert.equal(storage.getOrCreateCheckoutToken(), attempt)
   storage.rememberActiveCheckout({

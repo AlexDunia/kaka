@@ -1,4 +1,5 @@
 <script setup>
+import MoneyAmount from '@/components/MoneyAmount.vue'
 import AuthenticatedEmoji from '@/components/AuthenticatedEmoji.vue'
 import { pngIconUrl } from '@/constants/pngIcons'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -93,7 +94,7 @@ const bookingTrend = computed(() => {
       ? 'This week matches your highest registration week.'
       : 'This week matches your highest-selling week.',
     higher: 'This week is higher than last week.',
-    lower: 'This week is lower than last week.',
+    lower: 'Lower than last week.',
     same: 'This week is level with last week.',
     first_sales: isFree.value
       ? 'Your first registrations are this week.'
@@ -139,8 +140,7 @@ const phase = computed(
 )
 const daysToGo = computed(() => daysUntilEvent(event.value))
 const eventDate = computed(() => overviewEventDate(event.value))
-const amount = (value, compact = false) =>
-  money(value, revenue.value.currency || 'NGN', { compact })
+const amount = (value) => money(value, revenue.value.currency || 'NGN', { fractionDigits: 2 })
 const points = computed(() => weeklySales(props.overview.sales_trend?.all || []))
 onMounted(() => {
   mounted = true
@@ -292,7 +292,7 @@ function navigate(view, query = {}) {
     <div class="metrics-surface overview-section-card-body">
       <article class="metric overview-summary-card">
         <div class="metric-label">
-          {{ isFree ? 'Your guests have registered for' : "You've sold"
+          {{ isFree ? 'Places your guests registered for' : "Tickets you've sold"
           }}<svg class="icon" aria-hidden="true">
             <use href="#ico-ticket" />
           </svg>
@@ -307,11 +307,11 @@ function navigate(view, query = {}) {
       </article>
       <article class="metric revenue-metric overview-summary-card">
         <div class="metric-label">
-          {{ isFree ? 'Your ticket charges' : "You've made"
+          {{ isFree ? 'Your ticket charges' : "Money you've made"
           }}<svg class="icon" aria-hidden="true"><use href="#ico-wallet" /></svg>
         </div>
-        <div class="metric-value">
-          {{ amount(isFree ? revenue.total_minor : revenue.this_week_minor, true) }}
+        <div class="metric-value metric-value--money">
+          <MoneyAmount :text="amount(isFree ? revenue.total_minor : revenue.this_week_minor)" fit />
         </div>
         <div class="metric-foot">
           <span v-if="isFree">Your event is free</span>
@@ -320,7 +320,7 @@ function navigate(view, query = {}) {
       </article>
       <article class="metric overview-summary-card">
         <div class="metric-label">
-          {{ isFree ? 'Places left' : 'Tickets left'
+          {{ isFree ? 'Places still available' : 'Tickets you have left'
           }}<svg class="icon" aria-hidden="true"><use href="#ico-ticket" /></svg>
         </div>
         <div class="metric-value">
@@ -336,7 +336,7 @@ function navigate(view, query = {}) {
       </article>
       <article class="metric overview-summary-card">
         <div class="metric-label">
-          Your event page was viewed<img class="icon" :src="pngIconUrl('eye')" alt="" />
+          Times your event page was viewed<img class="icon" :src="pngIconUrl('eye')" alt="" />
         </div>
         <div class="metric-value">
           {{ number(traffic.page_views) }} {{ traffic.page_views === 1 ? 'time' : 'times' }}
@@ -560,7 +560,9 @@ function navigate(view, query = {}) {
         <div class="small-label">
           {{ isFree ? 'Your ticket charges' : 'On average, each buyer spent' }}
         </div>
-        <strong>{{ isFree ? 'Free' : amount(overview.buyers?.average_spend_minor) }}</strong>
+        <strong
+          ><MoneyAmount :text="isFree ? 'Free' : amount(overview.buyers?.average_spend_minor)" fit
+        /></strong>
         <p>{{ averageNote }}</p>
       </article>
       <article class="mini-item">
@@ -1028,6 +1030,10 @@ function navigate(view, query = {}) {
   font-weight: var(--ds-weight-medium);
   font-size: var(--ds-size-metric) !important;
   padding-block: var(--ds-space-8);
+}
+#app .event-workspace .content #rh-overview-glance .metric-value.metric-value--money {
+  width: 100%;
+  min-width: 0;
 }
 
 @media (hover: hover) and (pointer: fine) {

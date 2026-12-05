@@ -1,4 +1,5 @@
 <script setup>
+import MoneyAmount from '@/components/MoneyAmount.vue'
 import WorkspaceTabEmoji from './WorkspaceTabEmoji.vue'
 import AuthenticatedEmoji from '@/components/AuthenticatedEmoji.vue'
 import AuthenticatedPageSkeleton from '@/components/AuthenticatedPageSkeleton.vue'
@@ -188,6 +189,7 @@ const money = (value) =>
   formatMoneyMinor(
     value,
     selectedOrder.value?.currency || props.overview.revenue?.currency || 'NGN',
+    { fractionDigits: 2 },
   )
 function loadReceipt(page = 1, itemPage = 1) {
   return model.loadPurchase(String(route.query.order), { page, item_page: itemPage })
@@ -1268,7 +1270,7 @@ onBeforeUnmount(() => {
           </div>
           <p v-if="selectedOrder.discount">
             They used <strong>{{ selectedOrder.discount.code }}</strong> and saved
-            {{ money(selectedOrder.discountMinor) }}.
+            <MoneyAmount :text="money(selectedOrder.discountMinor)" />.
           </p>
           <div class="rh-table-scroll">
             <table class="rh-data-table">
@@ -1284,14 +1286,19 @@ onBeforeUnmount(() => {
                 <tr v-for="line in selectedOrder.lines" :key="line.id">
                   <td>{{ line.ticket_name }}</td>
                   <td>{{ line.quantity }}</td>
-                  <td>{{ money(line.discount_minor || 0) }}</td>
-                  <td>{{ money(line.line_total_minor - (line.discount_minor || 0)) }}</td>
+                  <td><MoneyAmount :text="money(line.discount_minor || 0)" /></td>
+                  <td>
+                    <MoneyAmount
+                      :text="money(line.line_total_minor - (line.discount_minor || 0))"
+                    />
+                  </td>
                 </tr>
               </tbody>
             </table>
           </div>
           <p v-if="selectedOrder.refundedMinor">
-            {{ money(selectedOrder.refundedMinor) }} has been refunded for this event.
+            <MoneyAmount :text="money(selectedOrder.refundedMinor)" /> has been refunded for this
+            event.
           </p>
           <nav
             v-if="model.purchaseItemPage.value.last_page > 1"
@@ -1886,7 +1893,7 @@ onBeforeUnmount(() => {
               <td>{{ line.quantity }}</td>
               <td>{{ line.people_per_unit }}</td>
               <td class="rh-v24-print-money">
-                {{ money(line.line_total_minor - (line.discount_minor || 0)) }}
+                <MoneyAmount :text="money(line.line_total_minor - (line.discount_minor || 0))" />
               </td>
             </tr>
           </tbody>
@@ -1898,11 +1905,12 @@ onBeforeUnmount(() => {
           >
           <div v-if="!free || context !== 'door'">
             <small>{{ free ? 'Amount paid' : 'Order total for this event' }}</small
-            ><strong>{{ free ? 'Free' : money(model.orderTotal(selectedOrder)) }}</strong>
+            ><strong
+              ><MoneyAmount :text="free ? 'Free' : money(model.orderTotal(selectedOrder))" fit
+            /></strong>
           </div>
-        </div>
-      </div></Teleport
-    >
+        </div></div
+    ></Teleport>
   </div>
 </template>
 

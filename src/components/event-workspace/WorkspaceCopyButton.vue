@@ -5,8 +5,10 @@ const props = defineProps({
   value: String,
   label: String,
   compact: Boolean,
+  lineIcon: Boolean,
   text: String,
   buttonClass: String,
+  successMessage: String,
 })
 const emit = defineEmits(['notify'])
 const copied = ref(false)
@@ -40,7 +42,7 @@ async function copy() {
   emit(
     'notify',
     ok
-      ? 'Copied to your clipboard.'
+      ? props.successMessage || 'Copied to your clipboard.'
       : 'We couldn’t copy that. Select the text and try copying it again.',
   )
   clearTimeout(timer)
@@ -60,6 +62,24 @@ onBeforeUnmount(() => clearTimeout(timer))
     @click="copy"
   >
     <span v-if="text">{{ copied ? 'Copied' : text }}</span>
+    <svg
+      v-else-if="lineIcon"
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.6"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path v-if="copied" d="m5 12 4 4L19 6" />
+      <template v-else>
+        <rect x="8" y="8" width="12" height="12" rx="2" />
+        <path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" />
+      </template>
+    </svg>
     <svg v-else viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
       <image :href="pngIconUrl(copied ? 'check' : 'copy')" width="24" height="24" />
     </svg>

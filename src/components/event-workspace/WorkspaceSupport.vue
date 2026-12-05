@@ -1,4 +1,5 @@
 <script setup>
+import MoneyAmount from '@/components/MoneyAmount.vue'
 import AuthenticatedEmoji from '@/components/AuthenticatedEmoji.vue'
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import QrcodeVue from 'qrcode.vue'
@@ -19,7 +20,8 @@ let stream = null,
   cameraVersion = 0,
   disposed = false
 
-const money = (value) => formatMoneyMinor(value, order.value?.currency || 'NGN')
+const money = (value) =>
+  formatMoneyMinor(value, order.value?.currency || 'NGN', { fractionDigits: 2 })
 const orderGuests = computed(() =>
   (props.guests || []).filter((guest) => order.value?.itemIds?.includes(guest.orderItemId)),
 )
@@ -189,14 +191,18 @@ defineExpose({ open })
                 <strong>{{ guest.name }}</strong
                 ><small class="workspace-cell-note">{{ guest.type }} · {{ guest.id }}</small>
               </td>
-              <td>{{ guest.amountMinor == null ? 'Not available' : money(guest.amountMinor) }}</td>
+              <td>
+                <MoneyAmount
+                  :text="guest.amountMinor == null ? 'Not available' : money(guest.amountMinor)"
+                />
+              </td>
             </tr>
           </tbody>
           <tfoot>
             <tr>
               <th>Total</th>
               <td>
-                <strong>{{ money(receiptTotal) }}</strong>
+                <strong><MoneyAmount :text="money(receiptTotal)" fit /></strong>
               </td>
             </tr>
           </tfoot>
