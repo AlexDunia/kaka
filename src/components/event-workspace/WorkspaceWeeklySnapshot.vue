@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue'
+import { ArrowRightIcon, PlusIcon } from '@heroicons/vue/24/outline'
 import AuthenticatedEmoji from '@/components/AuthenticatedEmoji.vue'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
 import SkeletonTableRows from '@/components/SkeletonTableRows.vue'
@@ -162,42 +163,23 @@ const periodLabel = computed(() => {
             class="panel snapshot-card snapshot-metric"
             :aria-label="isFree ? 'Places registered' : 'Tickets sold'"
           >
-            <p>{{ isFree ? 'Your guests registered for' : "You've sold" }}</p>
+            <p>{{ isFree ? 'Places registered' : 'Tickets sold' }}</p>
             <SkeletonBlock v-if="loading" shape="value" />
             <strong v-else class="snapshot-number">{{
               total == null ? 'Not available' : number(total)
             }}</strong>
-            <p>
-              {{
-                isFree
-                  ? total === 1
-                    ? 'place registered'
-                    : 'places registered'
-                  : total === 1
-                    ? selectedWeek === 'all'
-                      ? 'Ticket so far'
-                      : selectedWeek === currentWeek
-                        ? 'Ticket this week'
-                        : 'Ticket that week'
-                    : selectedWeek === 'all'
-                      ? 'Tickets so far'
-                      : selectedWeek === currentWeek
-                        ? 'Tickets this week'
-                        : 'Tickets that week'
-              }}
-            </p>
             <p v-if="!loading && comparison" class="snapshot-week-status">
               {{ comparison }}
             </p>
+            <div class="snapshot-period-label">
+              <SkeletonBlock v-if="loading" shape="label" />
+              <p v-else-if="periodLabel">{{ periodLabel }}</p>
+            </div>
           </section>
-          <div class="snapshot-period-label">
-            <SkeletonBlock v-if="loading" shape="label" />
-            <p v-else-if="periodLabel">{{ periodLabel }}</p>
-          </div>
         </div>
         <section class="panel snapshot-card" aria-labelledby="snapshot-discounts-title">
           <header class="rh-card-heading rh-card-heading--stacked snapshot-card-heading">
-            <h4 id="snapshot-discounts-title">Sales made with your discount codes</h4>
+            <h4 id="snapshot-discounts-title">Sales with your discount codes</h4>
             <AuthenticatedEmoji name="discount" />
           </header>
           <div
@@ -238,7 +220,17 @@ const periodLabel = computed(() => {
                 class="snapshot-link"
                 @click="followLink($event, hasDiscountCodes ? 'view-discounts' : 'create-discount')"
               >
-                {{ hasDiscountCodes ? 'See all your discount codes' : 'Create discount code' }}
+                <PlusIcon
+                  v-if="!hasDiscountCodes"
+                  class="overview-action-icon"
+                  aria-hidden="true"
+                />
+                {{ hasDiscountCodes ? 'View discount codes' : 'Create discount code' }}
+                <ArrowRightIcon
+                  v-if="hasDiscountCodes"
+                  class="overview-action-icon"
+                  aria-hidden="true"
+                />
               </a>
             </div>
             <a
@@ -247,7 +239,7 @@ const periodLabel = computed(() => {
               class="snapshot-link"
               @click="followLink($event, 'view-discounts')"
             >
-              See all your discount codes
+              View discount codes<ArrowRightIcon class="overview-action-icon" aria-hidden="true" />
             </a>
           </div>
         </section>
@@ -301,7 +293,13 @@ const periodLabel = computed(() => {
                 class="snapshot-link"
                 @click="followLink($event, hasSharingLinks ? 'view-links' : 'create-link')"
               >
-                {{ hasSharingLinks ? 'See all your sharing links' : 'Create sharing link' }}
+                <PlusIcon v-if="!hasSharingLinks" class="overview-action-icon" aria-hidden="true" />
+                {{ hasSharingLinks ? 'View sharing links' : 'Create sharing link' }}
+                <ArrowRightIcon
+                  v-if="hasSharingLinks"
+                  class="overview-action-icon"
+                  aria-hidden="true"
+                />
               </a>
             </div>
             <a
@@ -310,7 +308,7 @@ const periodLabel = computed(() => {
               class="snapshot-link"
               @click="followLink($event, 'view-links')"
             >
-              See all your sharing links
+              View sharing links<ArrowRightIcon class="overview-action-icon" aria-hidden="true" />
             </a>
           </div>
         </section>
@@ -404,14 +402,20 @@ const periodLabel = computed(() => {
   margin: 0;
   font-size: var(--ds-size-small) !important;
   line-height: 1.5 !important;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .snapshot-summary {
   min-width: 0;
+  display: flex;
+}
+.snapshot-summary > .snapshot-metric {
+  width: 100%;
+  box-sizing: border-box;
 }
 .snapshot-cards {
   display: grid;
-  grid-template-columns: minmax(130px, 0.53fr) minmax(0, 1fr) minmax(0, 1.1fr);
+  grid-template-columns: minmax(160px, 0.65fr) repeat(2, minmax(0, 1fr));
   gap: var(--rh-auth-card-gap, var(--ds-rhythm-card-gap));
   align-items: start;
 }
@@ -449,7 +453,7 @@ const periodLabel = computed(() => {
   gap: var(--ds-space-4);
 }
 .snapshot-metric .snapshot-number {
-  font-size: clamp(48px, 4vw, 56px);
+  font-size: 40px;
   font-weight: var(--ds-weight-semibold);
   line-height: 1.1;
   letter-spacing: -0.04em;
@@ -535,16 +539,24 @@ const periodLabel = computed(() => {
   margin: 0 !important;
 }
 .snapshot-link {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-8);
+  min-height: 44px;
   color: var(--ds-color-brand);
   font-size: var(--ds-size-small);
   font-weight: var(--ds-weight-medium);
-  text-decoration: underline;
+  text-decoration: none;
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
 }
 .snapshot-link:hover {
   color: var(--ds-color-brand-hover);
+  text-decoration: underline;
+}
+.snapshot-link:focus-visible {
+  outline: 2px solid var(--ds-color-brand);
+  outline-offset: 4px;
 }
 .snapshot-error {
   display: grid;
@@ -566,7 +578,7 @@ const periodLabel = computed(() => {
   }
   .snapshot-summary {
     grid-column: 1 / -1;
-    max-width: 180px;
+    max-width: none;
   }
 }
 @media (max-width: 600px) {

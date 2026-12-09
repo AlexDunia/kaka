@@ -1,4 +1,5 @@
 <script setup>
+import { ArrowRightIcon } from '@heroicons/vue/24/outline'
 import MoneyAmount from '@/components/MoneyAmount.vue'
 import AuthenticatedEmoji from '@/components/AuthenticatedEmoji.vue'
 import { pngIconUrl } from '@/constants/pngIcons'
@@ -334,8 +335,10 @@ function navigate(view, query = {}) {
             class="overview-section-link"
             :href="destination('edit', { tab: 'tickets' })"
             @click="followOverviewLink($event, 'edit', { tab: 'tickets' })"
-            >See all your ticket types</a
-          >
+            >See all your ticket types<ArrowRightIcon
+              class="overview-action-icon"
+              aria-hidden="true"
+          /></a>
         </div>
         <div class="overview-ticket-list">
           <div

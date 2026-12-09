@@ -71,8 +71,8 @@
   --ds-radius-card: 8px;
   --ds-radius-overlay: 12px;
   --ds-radius-pill: 999px;
-  --ds-font-body: "DM Sans", system-ui, sans-serif;
-  --ds-font-heading: "Outfit", system-ui, sans-serif;
+  --ds-font-body: 'DM Sans', system-ui, sans-serif;
+  --ds-font-heading: 'Outfit', system-ui, sans-serif;
   --ds-size-h1: 22px;
   --ds-size-h2: 18px;
   --ds-size-h3: 17px;
@@ -109,8 +109,8 @@
   --ds-rhythm-page-max: 1440px;
   --ds-rhythm-auth-section-gap: 62.5px;
   --ds-rhythm-auth-section-gap-mobile: 52px;
-  --ds-rhythm-overview-section-gap: 104px;
-  --ds-rhythm-overview-section-gap-mobile: 80px;
+  --ds-rhythm-overview-section-gap: 48px;
+  --ds-rhythm-overview-section-gap-mobile: 48px;
   --ds-rhythm-auth-tab-gap: 40px;
   --ds-rhythm-auth-tab-gap-mobile: 32px;
   --ds-shadow-card: 0 2px 12px rgba(17, 17, 17, 0.045);
@@ -133,7 +133,8 @@
   --ds-event-grid-row-gap: var(--ds-space-64);
   --ds-event-grid-row-gap-mobile: var(--ds-space-40);
 }
-#app, #app :is(.public-site, .event-profile, .event-workspace, .app-container) {
+#app,
+#app :is(.public-site, .event-profile, .event-workspace, .app-container) {
   --rh-color-canvas: var(--ds-color-canvas);
   --rh-color-surface: var(--ds-color-surface);
   --rh-color-surface-subtle: var(--ds-color-surface-subtle);
