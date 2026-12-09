@@ -43,7 +43,11 @@ export function overviewNavigationPlan(value) {
       destination,
       steps: [
         { cue: 'settings', label: labels.settings, destination: { view: 'settings' } },
-        { cue: 'details', label: 'Event details', destination },
+        {
+          cue: destination.tab || 'details',
+          label: destination.tab === 'tickets' ? 'Ticket types' : 'Event details',
+          destination,
+        },
       ],
     }
   }

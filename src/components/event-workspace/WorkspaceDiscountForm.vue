@@ -2,6 +2,7 @@
 import { fieldIconStyle, pngIconUrl } from '@/constants/pngIcons'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import EventPublishedDialog from '@/components/EventPublishedDialog.vue'
+import WorkspacePromoterField from './WorkspacePromoterField.vue'
 import WorkspaceDiscountCaption from './WorkspaceDiscountCaption.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useSlug } from '@/composables/useSlug'
@@ -194,6 +195,11 @@ async function saveDiscount() {
                     name="partner"
                     placeholder="e.g. Sydney Talker, Taaooma"
                 /></label>
+                <WorkspacePromoterField
+                  :event-id="eventId"
+                  v-model="offer.promoter_id"
+                  :current="offer.promoter"
+                />
                 <label class="rh-field" for="rh-d13-code"
                   ><span>What code will guests enter?</span
                   ><input

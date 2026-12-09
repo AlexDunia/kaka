@@ -18,6 +18,7 @@ export const platforms = [
   ['email', 'Email'],
 ].map(([key, label]) => ({ key, label }))
 export const platformFor = (link) =>
+  platforms.find((p) => p.key === link.channel) ||
   platforms.find(
     (p) =>
       p.label.toLowerCase() === String(link.label).toLowerCase() ||
@@ -53,6 +54,7 @@ export const story = [
 export const freshDiscount = () => ({
   name: '',
   partner: '',
+  promoter_id: null,
   code: '',
   type: 'percent',
   value: '',

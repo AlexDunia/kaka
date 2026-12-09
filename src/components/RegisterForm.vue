@@ -1,7 +1,8 @@
 <script setup>
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { rememberAuthDestination, takeAuthDestination } from '@/utils/authDestination'
 
 const name = ref('')
 const email = ref('')
@@ -13,8 +14,11 @@ const success = ref(false)
 
 const authStore = useAuthStore()
 const router = useRouter()
+const route = useRoute()
+if (route.query.redirect != null) rememberAuthDestination(route.query.redirect)
 
 const register = async () => {
+  if (loading.value) return
   // Reset states
   error.value = ''
   success.value = false
@@ -30,8 +34,8 @@ const register = async () => {
     return
   }
 
-  if (password.value.length < 6) {
-    error.value = 'Choose a password with at least 6 characters.'
+  if (password.value.length < 8) {
+    error.value = 'Choose a password with at least 8 characters.'
     return
   }
 
@@ -55,10 +59,7 @@ const register = async () => {
     password.value = ''
     confirmPassword.value = ''
 
-    // Redirect to login after a short delay
-    setTimeout(() => {
-      router.push('/login')
-    }, 2000)
+    await router.replace(takeAuthDestination() || '/dashboard')
   } catch (err) {
     error.value = err.message || 'We couldn’t create your account. Please try again.'
   } finally {
@@ -79,7 +80,7 @@ const goToLogin = () => {
       {{ error }}
     </div>
 
-    <div v-if="success" class="register-form__success">You’re all set. Taking you to log in...</div>
+    <div v-if="success" class="register-form__success">You’re all set. Opening your account…</div>
 
     <form v-if="!success" @submit.prevent="register" class="register-form__form">
       <div class="register-form__field">

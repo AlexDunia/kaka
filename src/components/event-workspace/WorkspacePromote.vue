@@ -4,10 +4,16 @@ import { pngIconUrl } from '@/constants/pngIcons'
 import EventPublishedDialog from '@/components/EventPublishedDialog.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { getEventShareLinks, createEventShareLink } from '@/services/dashboardShareService'
+import {
+  getEventShareLinks,
+  createEventShareLink,
+  updateEventShareLink,
+} from '@/services/dashboardShareService'
 
 import { useSlug } from '@/composables/useSlug'
 
+import WorkspacePromoterField from './WorkspacePromoterField.vue'
+import { operationsError } from '@/services/eventOperationsService'
 import WorkspacePromotionSkeleton from './WorkspacePromotionSkeleton.vue'
 import WorkspacePlatformIcon from './WorkspacePlatformIcon.vue'
 import WorkspaceCopyButton from './WorkspaceCopyButton.vue'
@@ -101,7 +107,7 @@ async function loadLinks() {
 onMounted(loadLinks)
 onBeforeUnmount(() => {
   disposed = true
-  ;[createDialog, shareDialog].forEach((d) => d.value?.close())
+  ;[createDialog, shareDialog, ownerDialog].forEach((d) => d.value?.close())
 })
 const sourceUrl = (link) => {
   const url = new URL(
@@ -171,13 +177,7 @@ async function generateLinks() {
     creating.value = false
   }
 }
-const copiedLinkMessage = (link) => {
-  if (!link) return 'Your link has been copied.'
-  const platform = platformFor(link)
-  if (platform.key === 'other') return 'Your link has been copied. You can share it anywhere.'
-  if (platform.key === 'email') return 'Your link has been copied. Share only by email.'
-  return `Your link has been copied. Share only on ${link.label}.`
-}
+const copiedLinkMessage = () => 'Your link has been copied. You can share it anywhere.'
 const linkText = (records) =>
   records.map((l) => `${l.label}\n  - ${sourceUrl(l)}`).join('\n\n\n') + '\n'
 function downloadLinks(records = links.value) {
@@ -243,9 +243,52 @@ watch(
   () => [route.query.view, route.query.tab, route.query.screen],
   () => {
     linksReady.value = false
-    ;[createDialog, shareDialog].forEach((d) => d.value?.close())
+    ;[createDialog, shareDialog, ownerDialog].forEach((d) => d.value?.close())
   },
 )
+const ownerDialog = ref(null),
+  ownerForm = ref(null),
+  ownerSaving = ref(false),
+  ownerError = ref('')
+function editOwnership(link = null) {
+  ownerForm.value = {
+    id: link?.id || null,
+    label: link?.label || '',
+    channel: link?.channel || '',
+    promoter_id: link?.promoter_id || null,
+    promoter: link?.promoter || null,
+  }
+  ownerError.value = ''
+  openDialog(ownerDialog.value)
+}
+async function saveOwnership() {
+  if (ownerSaving.value) return
+  ownerSaving.value = true
+  ownerError.value = ''
+  const eventId = props.eventId,
+    form = { ...ownerForm.value }
+  try {
+    const payload = {
+      label: form.label.trim(),
+      channel: form.channel || null,
+      promoter_id: form.promoter_id || null,
+    }
+    if (form.id) {
+      const record = await updateEventShareLink(eventId, form.id, payload)
+      if (!disposed && eventId === props.eventId)
+        links.value = links.value.map((l) => (l.id === record.id ? { ...l, ...record } : l))
+    } else {
+      const records = await createEventShareLink(eventId, payload.label, payload)
+      if (!disposed && eventId === props.eventId)
+        links.value = mergeShareLinks(links.value, records)
+    }
+    if (!disposed) ownerDialog.value?.close()
+  } catch (e) {
+    if (!disposed) ownerError.value = operationsError(e)
+  } finally {
+    ownerSaving.value = false
+  }
+}
 </script>
 
 <template>
@@ -292,6 +335,9 @@ watch(
           <button class="rh-button rh-button-dark" type="button" @click="openCreate">
             Create sharing links
           </button>
+          <button class="rh-button" type="button" @click="editOwnership()">
+            Create another link
+          </button>
         </div>
       </header>
       <WorkspacePromotionSkeleton v-if="pageSkeleton" variant="promote" body-only />
@@ -309,8 +355,8 @@ watch(
           </article>
           <article class="rh35-summary">
             <span
-              ><img class="rh-promotion-emoji" :src="pngIconUrl('chart')" alt="" />Most buyers come
-              from</span
+              ><img class="rh-promotion-emoji" :src="pngIconUrl('chart')" alt="" />Link with the
+              most buyers</span
             ><strong class="rh36-top-platform">{{ topLink }}</strong>
           </article>
           <article class="rh35-summary">
@@ -338,7 +384,8 @@ watch(
                   links
                 </h2>
                 <p class="rh-sharing-description">
-                  Copy each link and share it on its matching app.
+                  Copy each link and share it on its matching app. Link labels don’t confirm which
+                  app a guest used.
                 </p>
                 <p v-if="loading" class="rh-sharing-status" role="status">
                   Getting your sharing links...
@@ -424,6 +471,13 @@ watch(
                         <path d="m8.6 10.5 6.8-4M8.6 13.5l6.8 4" />
                       </svg>
                     </button>
+                    <button
+                      class="rh33-action tertiary small"
+                      type="button"
+                      @click="editOwnership(link)"
+                    >
+                      Edit link
+                    </button>
                   </div>
                 </div>
               </div>
@@ -454,7 +508,10 @@ watch(
                 <div class="rh35-source-bar">
                   <span :style="{ width: `${(Number(link.buyers || 0) / maxBuyers) * 100}%` }" />
                 </div>
-                <small>{{ Number(link.views || link.unique_visitors || 0) }} visitors</small>
+                <small
+                  >{{ Number(link.unique_visitors || 0) }} measured visitors ·
+                  {{ Number(link.views || 0) }} recorded views</small
+                >
               </div>
             </div>
           </div>
@@ -606,6 +663,60 @@ watch(
           />
         </div>
       </div>
+    </dialog>
+    <dialog
+      ref="ownerDialog"
+      class="rh33-modal"
+      aria-labelledby="rh-promoter-link-title"
+      @close="closed"
+      @click="!ownerSaving && backdrop($event)"
+      @cancel="ownerSaving && $event.preventDefault()"
+    >
+      <form v-if="ownerForm" @submit.prevent="saveOwnership">
+        <div class="rh33-modal-header">
+          <h2 id="rh-promoter-link-title">
+            {{ ownerForm.id ? 'Edit sharing link' : 'Create another link' }}
+          </h2>
+        </div>
+        <div class="rh33-modal-body">
+          <label class="rh-field"
+            ><span>Link name</span
+            ><input
+              v-model="ownerForm.label"
+              required
+              minlength="2"
+              maxlength="60"
+              :disabled="ownerSaving"
+          /></label>
+          <label class="rh-field"
+            ><span>Assigned app <em>Optional</em></span
+            ><select v-model="ownerForm.channel" :disabled="ownerSaving">
+              <option value="">No assigned app</option>
+              <option v-for="p in platforms" :key="p.key" :value="p.key">{{ p.label }}</option>
+              <option value="other">Other</option></select
+            ><small>This is a label. The link can be shared anywhere.</small></label
+          >
+          <WorkspacePromoterField
+            :event-id="eventId"
+            :disabled="ownerSaving"
+            v-model="ownerForm.promoter_id"
+            :current="ownerForm.promoter"
+          />
+          <p v-if="ownerError" role="alert">{{ ownerError }}</p>
+          <div class="rh33-modal-actions">
+            <button
+              class="rh-button"
+              type="button"
+              :disabled="ownerSaving"
+              @click="ownerDialog.close()"
+            >
+              Cancel</button
+            ><button class="rh-button rh-button-dark" :disabled="ownerSaving">
+              {{ ownerSaving ? 'Saving…' : 'Save link' }}
+            </button>
+          </div>
+        </div>
+      </form>
     </dialog>
   </section>
 </template>

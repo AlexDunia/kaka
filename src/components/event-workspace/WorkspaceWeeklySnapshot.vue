@@ -9,7 +9,7 @@ const props = defineProps({
   points: { type: Array, required: true },
   selectedWeek: { type: String, default: 'all' },
   currentWeek: String,
-  weeklyStatus: String,
+  previousWeekUnits: Number,
   details: Object,
   loading: Boolean,
   error: String,
@@ -36,17 +36,27 @@ const selectedIndex = computed(() =>
 )
 const title = computed(() => {
   const subject = props.isFree ? 'Your registrations' : 'Your ticket sales'
-  if (props.selectedWeek === 'all') return subject
+  if (props.selectedWeek === 'all') return `${subject} so far`
   return props.selectedWeek === props.currentWeek
     ? `${subject} this week`
     : `${subject} in week ${selectedIndex.value + 1}`
 })
-const total = computed(
-  () =>
-    props.details?.units_sold ??
-    props.details?.days?.reduce((sum, day) => sum + day.units_sold, 0) ??
-    0,
-)
+const total = computed(() => props.details?.units_sold ?? null)
+const comparison = computed(() => {
+  if (props.selectedWeek === 'all' || total.value == null) return ''
+  const previous =
+    props.selectedWeek === props.currentWeek
+      ? props.previousWeekUnits
+      : selectedIndex.value > 0
+        ? props.points[selectedIndex.value - 1]?.units_sold
+        : null
+  if (previous == null) return 'Comparison is not available for this week.'
+  return total.value > previous
+    ? 'More than last week'
+    : total.value < previous
+      ? 'Fewer than last week'
+      : 'Same as last week'
+})
 const sources = computed(() =>
   (props.details?.sources || [])
     .filter((source) => Number(source.units_sold) > 0)
@@ -68,9 +78,11 @@ const discountLimit = (discount) => {
   return Number.isSafeInteger(limit) && limit > 0 ? limit : null
 }
 const discountCount = (discount) => {
-  const limit = discountLimit(discount)
-  const sold = `${number(discount.orders)} sold`
-  return limit ? `${sold} · ${number(Math.max(0, limit - discount.orders))} left` : sold
+  const sold = `${number(discount.orders)} ${discount.orders === 1 ? 'sale' : 'sales'}`
+  if (discount.usage_limit === null) return `${sold} \u00b7 Unlimited uses`
+  if (discount.remaining_uses != null)
+    return `${sold} \u00b7 ${number(discount.remaining_uses)} ${discount.remaining_uses === 1 ? 'use' : 'uses'} left`
+  return `${sold} \u00b7 Uses left not available`
 }
 const discountWidth = (discount) => {
   const maximum = discountLimit(discount) ?? maxDiscountOrders.value
@@ -148,8 +160,11 @@ const periodLabel = computed(() => {
             class="panel snapshot-card snapshot-metric"
             :aria-label="isFree ? 'Places registered' : 'Tickets sold'"
           >
+            <p>{{ isFree ? 'Your guests registered for' : "You've sold" }}</p>
             <SkeletonBlock v-if="loading" shape="value" />
-            <strong v-else class="snapshot-number">{{ number(total) }}</strong>
+            <strong v-else class="snapshot-number">{{
+              total == null ? 'Not available' : number(total)
+            }}</strong>
             <p>
               {{
                 isFree
@@ -157,15 +172,20 @@ const periodLabel = computed(() => {
                     ? 'place registered'
                     : 'places registered'
                   : total === 1
-                    ? 'ticket sold'
-                    : 'tickets sold'
+                    ? selectedWeek === 'all'
+                      ? 'Ticket so far'
+                      : selectedWeek === currentWeek
+                        ? 'Ticket this week'
+                        : 'Ticket that week'
+                    : selectedWeek === 'all'
+                      ? 'Tickets so far'
+                      : selectedWeek === currentWeek
+                        ? 'Tickets this week'
+                        : 'Tickets that week'
               }}
             </p>
-            <p
-              v-if="!loading && selectedWeek === currentWeek && weeklyStatus"
-              class="snapshot-week-status"
-            >
-              {{ weeklyStatus }}
+            <p v-if="!loading && comparison" class="snapshot-week-status">
+              {{ comparison }}
             </p>
           </section>
           <div class="snapshot-period-label">
@@ -175,7 +195,7 @@ const periodLabel = computed(() => {
         </div>
         <section class="panel snapshot-card" aria-labelledby="snapshot-discounts-title">
           <header class="rh-card-heading rh-card-heading--stacked snapshot-card-heading">
-            <h4 id="snapshot-discounts-title">Purchases made with your codes</h4>
+            <h4 id="snapshot-discounts-title">Sales made with your discount codes</h4>
           </header>
           <div
             class="snapshot-card-body"
@@ -190,8 +210,8 @@ const periodLabel = computed(() => {
               <tbody v-else>
                 <tr v-for="discount in discounts" :key="discount.code">
                   <th scope="row" class="snapshot-row-label">
-                    {{ discount.partner || discount.code
-                    }}<small v-if="discount.partner">{{ discount.code }}</small>
+                    {{ discount.name || discount.partner || discount.code
+                    }}<small v-if="discount.name || discount.partner">{{ discount.code }}</small>
                   </th>
                   <td class="snapshot-meter">
                     <span class="snapshot-track" aria-hidden="true"
@@ -215,7 +235,7 @@ const periodLabel = computed(() => {
                 class="snapshot-link"
                 @click="followLink($event, hasDiscountCodes ? 'view-discounts' : 'create-discount')"
               >
-                {{ hasDiscountCodes ? 'Go to discount codes' : 'Create discount code' }}
+                {{ hasDiscountCodes ? 'See all your discount codes' : 'Create discount code' }}
               </a>
             </div>
             <a
@@ -224,7 +244,7 @@ const periodLabel = computed(() => {
               class="snapshot-link"
               @click="followLink($event, 'view-discounts')"
             >
-              Go to discount codes
+              See all your discount codes
             </a>
           </div>
         </section>
@@ -277,7 +297,7 @@ const periodLabel = computed(() => {
                 class="snapshot-link"
                 @click="followLink($event, hasSharingLinks ? 'view-links' : 'create-link')"
               >
-                {{ hasSharingLinks ? 'Go to sharing links' : 'Create sharing link' }}
+                {{ hasSharingLinks ? 'See all your sharing links' : 'Create sharing link' }}
               </a>
             </div>
             <a
@@ -286,7 +306,7 @@ const periodLabel = computed(() => {
               class="snapshot-link"
               @click="followLink($event, 'view-links')"
             >
-              Go to sharing links
+              See all your sharing links
             </a>
           </div>
         </section>
@@ -297,7 +317,7 @@ const periodLabel = computed(() => {
             ? 'Getting your sales stats...'
             : error
               ? ''
-              : `${title}. ${periodLabel}. ${number(total)} ${isFree ? 'places registered' : 'tickets sold'}.`
+              : `${title}. ${periodLabel}. ${total == null ? 'Not available' : number(total)} ${isFree ? 'places registered' : 'tickets sold'}.`
         }}
       </p>
     </div>

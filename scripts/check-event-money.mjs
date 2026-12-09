@@ -18,7 +18,7 @@ assert.equal(
 )
 
 const server = await createServer({
-  server: { middlewareMode: true, hmr: false },
+  server: { middlewareMode: true, hmr: false, watch: null },
   optimizeDeps: { noDiscovery: true, include: [] },
   appType: 'custom',
 })

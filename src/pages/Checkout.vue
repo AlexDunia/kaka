@@ -6,7 +6,7 @@ import EventPublicControls from '@/components/EventPublicControls.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useSlug } from '@/composables/useSlug'
 import { useCartStore } from '@/stores/cart'
-import { getVisitorId } from '@/services/eventViewService'
+import { getVisitorId, settleEventTracking } from '@/services/eventViewService'
 import {
   clearCheckoutAttempt,
   clearActiveCheckout,
@@ -375,9 +375,11 @@ const pay = async () => {
     try {
       checkoutToken.value = getOrCreateCheckoutToken()
       rememberActiveCheckout({ orderId: '', reference: '', checkoutToken: checkoutToken.value })
+      await settleEventTracking()
       const order = await registerFreeEvent(freeEvent.value.id, {
         checkout_token: checkoutToken.value,
         quantity: registrationQuantity.value,
+        visitor_id: getVisitorId(),
         customer: {
           first_name: form.value.firstName.trim(),
           last_name: form.value.lastName.trim(),
@@ -409,6 +411,7 @@ const pay = async () => {
       reference: reference.value,
       checkoutToken: checkoutToken.value,
     })
+    await settleEventTracking()
     const result = await initializeCheckout({
       checkoutToken: checkoutToken.value,
       visitorId: getVisitorId(),

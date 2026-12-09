@@ -1,4 +1,5 @@
 <script setup>
+import WorkspacePromoterReport from './WorkspacePromoterReport.vue'
 import MoneyAmount from '@/components/MoneyAmount.vue'
 import AuthenticatedEmoji from '@/components/AuthenticatedEmoji.vue'
 import { computed, nextTick, reactive, ref, watch } from 'vue'
@@ -87,13 +88,18 @@ async function loadDiscounts(page = 1) {
   discountsLoading.value = true
   discountsError.value = ''
   try {
-    const result = await getDiscounts(props.eventId, { page, per_page: 30 })
+    const result = await getDiscounts(props.eventId, {
+      page,
+      per_page: 30,
+      include_report: props.page === 'discount-detail' ? 1 : 0,
+    })
     if (request !== discountsRequest) return
     codes.value = result.data.map(discountFromApi)
     if (route.query.code && !codes.value.some((code) => code.code === route.query.code)) {
       const detail = await getDiscounts(props.eventId, {
         code: String(route.query.code),
         per_page: 1,
+        include_report: props.page === 'discount-detail' ? 1 : 0,
       })
       if (request !== discountsRequest) return
       codes.value.push(...detail.data.map(discountFromApi))
@@ -1009,6 +1015,11 @@ function handleSubmit(e) {
         </div>
       </div>
     </section>
+    <WorkspacePromoterReport
+      v-if="['promote', 'discounts'].includes(page)"
+      :event-id="eventId"
+      :free="overview?.event?.ticket_mode === 'free'"
+    />
     <dialog ref="bankDialog" class="workspace-dialog" aria-labelledby="workspace-bank-title">
       <h2 id="workspace-bank-title"><AuthenticatedEmoji name="wallet" />Payout account setup</h2>
       <p>

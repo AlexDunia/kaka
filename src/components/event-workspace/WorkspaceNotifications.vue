@@ -1,20 +1,24 @@
 <script setup>
 import AuthenticatedEmoji from '@/components/AuthenticatedEmoji.vue'
 import { pngIconUrl } from '@/constants/pngIcons'
-import { computed, ref } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import { overviewStage } from './overviewModel'
-import { formatMoneyMinor } from '@/utils/dashboardFormat'
+import { useRouter } from 'vue-router'
+import { operationsError } from '@/services/eventOperationsService'
+import {
+  getOrganizerNotifications,
+  getOrganizerUnreadCount,
+  readOrganizerNotification,
+  readAllOrganizerNotifications,
+} from '@/services/organizerNotificationService'
 const props = defineProps({ event: Object, overview: Object, page: String, eventType: String })
 const emit = defineEmits(['navigate', 'open-change'])
 const panel = ref(null),
-  dismissed = ref(false),
-  read = ref([])
+  dismissed = ref(false)
 const storageKey = () => `rushhour:notifications:${props.event?.id || 'workspace'}`
 const reminderKey = () => `${storageKey()}:payout-dismissed`
 try {
   if (typeof window !== 'undefined') {
-    const saved = JSON.parse(window.sessionStorage.getItem(storageKey()) || '[]')
-    read.value = Array.isArray(saved) ? saved : []
     dismissed.value = window.sessionStorage.getItem(reminderKey()) === 'yes'
   }
 } catch {
@@ -121,20 +125,83 @@ const pending = computed(() =>
 )
 const locked = computed(() => tasks.value.filter((t) => !t.done && t.from > stageIndex.value))
 const completed = computed(() => tasks.value.filter((t) => t.done))
-const updates = computed(() => {
-  const title = props.event?.title
-  const discounts = props.overview?.promotion_performance?.discounts || []
-  const summaries = title
-    ? discounts.map((discount) => ({
-        id: `discount-sales:${discount.id}:${discount.purchases}:${discount.revenue_minor}`,
-        icon: 'ticket',
-        title: `Your event, ${title}, has made ${formatMoneyMinor(discount.revenue_minor, props.overview.revenue?.currency || 'NGN')} with ${discount.partner ? `${discount.partner}’s discount code` : `discount code ${discount.code}`}.`,
-        text: `From ${discount.purchases} completed ${discount.purchases === 1 ? 'purchase' : 'purchases'}, after recorded refunds.`,
-      }))
-    : []
-  return [...(props.overview?.notifications || []), ...summaries]
+const router = useRouter()
+const updates = ref([]),
+  unread = ref(0),
+  loading = ref(false),
+  inboxError = ref(''),
+  nextCursor = ref(null),
+  marking = ref(false)
+let active = true,
+  request = 0,
+  controller
+async function refreshCount() {
+  try {
+    const count = await getOrganizerUnreadCount(props.event.id)
+    if (active) unread.value = count
+  } catch {
+    /* The inbox displays actionable errors when opened. */
+  }
+}
+async function loadUpdates(more = false) {
+  if (loading.value || !props.event?.id) return
+  const generation = ++request
+  controller?.abort()
+  controller = new AbortController()
+  loading.value = true
+  inboxError.value = ''
+  try {
+    const result = await getOrganizerNotifications(
+      props.event.id,
+      more ? nextCursor.value : null,
+      controller.signal,
+    )
+    if (!active || generation !== request) return
+    updates.value = more
+      ? [...new Map([...updates.value, ...result.data].map((n) => [n.id, n])).values()]
+      : result.data
+    nextCursor.value = result.meta.next_cursor
+    await refreshCount()
+  } catch (e) {
+    if (active && generation === request && e.code !== 'ERR_CANCELED') {
+      inboxError.value = operationsError(e)
+      if ([401, 403].includes(e.response?.status)) updates.value = []
+    }
+  } finally {
+    if (active && generation === request) loading.value = false
+  }
+}
+onMounted(refreshCount)
+onBeforeUnmount(() => {
+  active = false
+  request++
+  controller?.abort()
 })
-const unread = computed(() => updates.value.filter((u) => !read.value.includes(u.id)).length)
+async function markRead(update) {
+  if (update.read_at) return
+  try {
+    const record = await readOrganizerNotification(update.id)
+    if (!active) return
+    updates.value = updates.value.map((n) => (n.id === record.id ? record : n))
+    await refreshCount()
+  } catch (e) {
+    if (active) inboxError.value = operationsError(e)
+  }
+}
+function safeAction(update) {
+  return /^\/dashboard\/events\/\d+(?:\?[^#]*)?$/.test(update.action?.route || '')
+    ? update.action.route
+    : null
+}
+function openUpdate(e, update) {
+  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+  e.preventDefault()
+  const destination = safeAction(update)
+  if (!destination) return
+  void markRead(update)
+  close()
+  void router.push(destination)
+}
 const showReminder = computed(
   () =>
     Boolean(props.event?.id && props.overview) &&
@@ -153,18 +220,24 @@ function toggle() {
   else {
     panel.value.showModal()
     emit('open-change', true)
+    void loadUpdates()
   }
 }
 function go(task) {
   close()
   emit('navigate', { view: task.view, ...(task.tab ? { tab: task.tab } : {}) })
 }
-function markAllRead() {
-  read.value = updates.value.map((u) => u.id)
+async function markAllRead() {
+  if (marking.value || !updates.value.length) return
+  marking.value = true
+  inboxError.value = ''
   try {
-    window.sessionStorage.setItem(storageKey(), JSON.stringify(read.value))
-  } catch {
-    /* Keep the current state. */
+    await readAllOrganizerNotifications(props.event.id, Math.max(...updates.value.map((n) => n.id)))
+    if (active) await loadUpdates()
+  } catch (e) {
+    if (active) inboxError.value = operationsError(e)
+  } finally {
+    if (active) marking.value = false
   }
 }
 function dismissReminder() {
@@ -181,7 +254,7 @@ function closeFromBackdrop(e) {
   if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
     close()
 }
-defineExpose({ toggle, pending })
+defineExpose({ toggle, pending, unread })
 </script>
 <template>
   <div
@@ -299,16 +372,32 @@ defineExpose({ toggle, pending })
             <AuthenticatedEmoji name="calendar" /> Updates
             <span v-if="unread" class="np-count">{{ unread }}</span>
           </h3>
-          <button v-if="unread" class="np-markall" @click="markAllRead">Mark all as read</button>
+          <button
+            v-if="unread && updates.length"
+            class="np-markall"
+            :disabled="marking || loading"
+            @click="markAllRead"
+          >
+            Mark all as read
+          </button>
         </div>
-        <p class="np-sub">News and sales activity.</p>
+        <p class="np-sub">Saved updates for your event.</p>
+        <p v-if="loading" role="status">Getting your updates…</p>
+        <p v-if="inboxError" role="alert">
+          {{ inboxError }}
+          <button class="np-link" type="button" :disabled="loading" @click="loadUpdates()">
+            Try again
+          </button>
+        </p>
         <ul class="np-list">
-          <li v-if="!updates.length" class="np-empty">Your event updates will appear here.</li>
+          <li v-if="!updates.length && !loading && !inboxError" class="np-empty">
+            Your event updates will appear here.
+          </li>
           <li
             v-for="update in updates"
             :key="update.id"
             class="np-item upd"
-            :class="{ unread: !read.includes(update.id) }"
+            :class="{ unread: !update.read_at }"
           >
             <span class="np-ic"
               ><svg aria-hidden="true"><use :href="`#ico-${update.icon || 'bell'}`" /></svg
@@ -317,11 +406,37 @@ defineExpose({ toggle, pending })
               <div class="np-top">
                 <strong>{{ update.title }}</strong>
               </div>
-              <p>{{ update.text }}</p>
-              <span v-if="update.time" class="np-time">{{ update.time }}</span>
+              <p>{{ update.body }}</p>
+              <time class="np-time" :datetime="update.created_at">{{
+                new Date(update.created_at).toLocaleString()
+              }}</time>
+              <a
+                v-if="safeAction(update)"
+                class="np-link"
+                :href="router.resolve(safeAction(update)).href"
+                @click="openUpdate($event, update)"
+                >{{ update.action.label }}</a
+              >
+              <button
+                v-if="!update.read_at"
+                class="np-link"
+                type="button"
+                @click="markRead(update)"
+              >
+                Mark as read
+              </button>
             </div>
           </li>
         </ul>
+        <button
+          v-if="nextCursor"
+          class="np-link"
+          type="button"
+          :disabled="loading"
+          @click="loadUpdates(true)"
+        >
+          Load more updates
+        </button>
       </section>
     </div>
   </dialog>

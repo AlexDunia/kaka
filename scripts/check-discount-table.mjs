@@ -92,7 +92,13 @@ try {
   )
   assert.match(namedTop.html, /id="rh-code-leading"[^>]*>Lagos community</)
   assert.match(namedTop.html, /rh-code-leading-code/)
-  assert.match(namedTop.html, /300 purchases/)
+  assert.match(namedTop.html, /300 purchases on/)
+  assert.ok(
+    namedTop.html.indexOf('300 purchases on') < namedTop.html.indexOf('id="rh-code-leading"'),
+  )
+  assert.ok(
+    namedTop.html.indexOf('id="rh-code-leading"') < namedTop.html.indexOf('rh-code-leading-code'),
+  )
   assert.doesNotMatch(namedTop.html, /Most purchases:/)
   assert.doesNotMatch(all.html, /No additional date restriction|Creator guest offer/)
   assert.match(all.html, /Code - <em>FRIENDS<\/em>/)

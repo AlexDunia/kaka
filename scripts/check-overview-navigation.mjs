@@ -156,7 +156,9 @@ try {
   ).default
   Workspace.render = () => null
   globalThis.window = {
-    matchMedia: () => ({ matches: false }),
+    addEventListener() {},
+    removeEventListener() {},
+    matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
     sessionStorage: { getItem: () => null },
   }
   const renderer = createRenderer({
@@ -221,7 +223,11 @@ try {
   state.overviewNavigator.cancel()
   await new Promise((resolve) => setTimeout(resolve, 500))
   assert.equal(router.currentRoute.value.query.view, 'settings')
-  globalThis.window.matchMedia = () => ({ matches: true })
+  globalThis.window.matchMedia = () => ({
+    matches: true,
+    addEventListener() {},
+    removeEventListener() {},
+  })
   state.navigateOverview({ view: 'promo' })
   await until(() => router.currentRoute.value.query.tab === 'discounts')
   assert.equal(state.navigationGuide, null)

@@ -1,10 +1,12 @@
 <script setup>
 import { onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { safeAuthDestination, takeAuthDestination } from '@/utils/authDestination'
 
 const router = useRouter()
 const authStore = useAuthStore()
+const route = useRoute()
 
 onMounted(async () => {
   const urlParams = new URLSearchParams(window.location.search)
@@ -22,14 +24,19 @@ onMounted(async () => {
       return
     }
 
+    const remembered = takeAuthDestination()
+    const destination = safeAuthDestination(route.query.redirect) || remembered
+    if (destination) {
+      await router.replace(destination)
+      return
+    }
     if (authenticatedUser?.role === 'admin') {
       await router.replace('/admin')
       return
     }
 
     await router.replace('/dashboard')
-  } catch (callbackError) {
-    console.error('Google session verification failed', callbackError)
+  } catch {
     await router.replace('/login?error=session_not_established')
   }
 })

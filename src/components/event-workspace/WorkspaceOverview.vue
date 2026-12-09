@@ -7,9 +7,8 @@ import { getDashboardSalesWeek } from '@/services/dashboardService'
 import WorkspaceWeeklySnapshot from './WorkspaceWeeklySnapshot.vue'
 import {
   formatMoneyMinor as money,
-  formatNumber as number,
-  formatPercent as percent,
-  unitNoun,
+  formatNumber as formatNumber,
+  formatPercent as formatPercent,
 } from '@/utils/dashboardFormat'
 
 import {
@@ -19,6 +18,8 @@ import {
   overviewEventDate,
   weeklySales,
 } from './overviewModel'
+const number = (value) => (value == null ? 'Not available' : formatNumber(value))
+const percent = (value) => (value == null ? 'Not available' : formatPercent(value))
 const props = defineProps({ overview: { type: Object, required: true } })
 const emit = defineEmits(['navigate', 'public', 'edit'])
 let mounted = false
@@ -67,10 +68,8 @@ onBeforeUnmount(() => {
 const event = computed(() => props.overview.event || {})
 const arrivedGuests = computed(() => props.overview.metrics?.actual_attendance ?? null)
 const metricGroups = computed(() => props.overview.metrics?.by_currency || [])
-const registrationGuestTotal = computed(() =>
-  metricGroups.value.length
-    ? metricGroups.value.reduce((total, group) => total + group.admissions_covered, 0)
-    : null,
+const registrationGuestTotal = computed(
+  () => props.overview.sales?.admission_entries_covered ?? null,
 )
 // An order can contain different currencies in historical data; do not sum distinct-order counts.
 const registrationOrders = computed(() =>
@@ -78,42 +77,25 @@ const registrationOrders = computed(() =>
 )
 const sales = computed(() => props.overview.sales || {})
 const revenue = computed(() => props.overview.revenue || {})
+const ticketRevenue = computed(() => {
+  const group = metricGroups.value.find((item) => item.currency === revenue.value.currency)
+  if (!group) return revenue.value.total_minor === 0 ? 0 : null
+  return group.ticket_revenue_minor ?? null
+})
 const traffic = computed(() => props.overview.traffic || {})
 const tiers = computed(() => props.overview.ticket_types || [])
 const isFree = computed(() => event.value.ticket_mode === 'free')
 const bookingNoun = (count) =>
   isFree.value ? (count === 1 ? 'place' : 'places') : count === 1 ? 'ticket' : 'tickets'
 const unitAction = computed(() => (isFree.value ? 'taken' : 'sold'))
-const bookingTrend = computed(() => {
-  if (event.value.phase === 'ended') return ''
-  const statuses = {
-    highest: isFree.value
-      ? 'This is your highest registration week.'
-      : 'This is your highest-selling week.',
-    tied_highest: isFree.value
-      ? 'This week matches your highest registration week.'
-      : 'This week matches your highest-selling week.',
-    higher: 'This week is higher than last week.',
-    lower: 'Lower than last week.',
-    same: 'This week is level with last week.',
-    first_sales: isFree.value
-      ? 'Your first registrations are this week.'
-      : 'Your first sales are this week.',
-    no_sales: isFree.value
-      ? 'Your first registration is still to come.'
-      : 'Your first sale is still to come.',
-  }
-  return statuses[sales.value.week_status] || 'Weekly status is not available.'
-})
-const ticketSummary = computed(() => {
-  const { units_sold: sold, capacity_units: capacity } = sales.value
-  if (sold != null && capacity != null)
-    return isFree.value
-      ? `Your guests have registered for ${number(sold)} ${bookingNoun(sold)} out of ${number(capacity)} ${bookingNoun(capacity)}`
-      : `You've sold ${number(sold)} ${bookingNoun(sold)} out of ${number(capacity)} ${bookingNoun(capacity)}`
-  return isFree.value ? 'Place capacity is not available.' : 'Ticket capacity is not available.'
-})
+const ticketSummary = computed(() =>
+  sales.value.capacity_units == null
+    ? 'Ticket capacity is not available.'
+    : `Out of ${number(sales.value.capacity_units)} ${bookingNoun(sales.value.capacity_units)}`,
+)
 const conversionMessage = computed(() => {
+  if (traffic.value.unique_visitors == null || traffic.value.converted_visitors == null)
+    return 'Visitor conversion is not available.'
   if (!traffic.value.unique_visitors) return 'Your first recorded visit will show up here.'
   if (!traffic.value.converted_visitors)
     return isFree.value
@@ -130,7 +112,6 @@ const averageNote = computed(() => {
   return `From ${number(buyers)} ${buyers === 1 ? 'ticket buyer' : 'ticket buyers'}`
 })
 const sources = computed(() => leadingBuyerSources(props.overview.sources))
-const hasBookings = computed(() => tiers.value.some((tier) => tier.sold_units > 0))
 const sourceLabel = (source) => (source.source_code === 'direct' ? 'Your event link' : source.label)
 const phase = computed(
   () =>
@@ -140,7 +121,10 @@ const phase = computed(
 )
 const daysToGo = computed(() => daysUntilEvent(event.value))
 const eventDate = computed(() => overviewEventDate(event.value))
-const amount = (value) => money(value, revenue.value.currency || 'NGN', { fractionDigits: 2 })
+const amount = (value) =>
+  value == null || !revenue.value.currency
+    ? 'Not available'
+    : money(value, revenue.value.currency, { fractionDigits: 2 })
 const points = computed(() => weeklySales(props.overview.sales_trend?.all || []))
 onMounted(() => {
   mounted = true
@@ -217,7 +201,7 @@ function navigate(view, query = {}) {
             data-overview-preview
             @click="followOverviewLink($event, 'event-page')"
           >
-            View event page
+            View your event page
           </a>
           <a
             class="btn btn-quiet"
@@ -292,13 +276,13 @@ function navigate(view, query = {}) {
     <div class="metrics-surface overview-section-card-body">
       <article class="metric overview-summary-card">
         <div class="metric-label">
-          {{ isFree ? 'Places your guests registered for' : "Tickets you've sold"
+          {{ isFree ? 'Places your guests registered for' : "You've sold"
           }}<svg class="icon" aria-hidden="true">
             <use href="#ico-ticket" />
           </svg>
         </div>
         <div class="metric-value">
-          {{ number(sales.units_sold) }} {{ bookingNoun(sales.units_sold) }}
+          {{ number(sales.units_sold) }}
         </div>
         <div class="metric-foot">
           <span>{{ ticketSummary }}</span>
@@ -307,46 +291,58 @@ function navigate(view, query = {}) {
       </article>
       <article class="metric revenue-metric overview-summary-card">
         <div class="metric-label">
-          {{ isFree ? 'Your ticket charges' : "Money you've made"
+          {{ isFree ? 'Your ticket charges' : "You've made"
           }}<svg class="icon" aria-hidden="true"><use href="#ico-wallet" /></svg>
         </div>
         <div class="metric-value metric-value--money">
-          <MoneyAmount :text="amount(isFree ? revenue.total_minor : revenue.this_week_minor)" fit />
+          <MoneyAmount :text="amount(ticketRevenue)" fit />
         </div>
         <div class="metric-foot">
           <span v-if="isFree">Your event is free</span>
-          <template v-else>This week</template>
+          <template v-else>From ticket sales</template>
         </div>
       </article>
       <article class="metric overview-summary-card">
         <div class="metric-label">
-          {{ isFree ? 'Places still available' : 'Tickets you have left'
+          {{ isFree ? 'Places still available' : 'You have'
           }}<svg class="icon" aria-hidden="true"><use href="#ico-ticket" /></svg>
         </div>
         <div class="metric-value">
-          {{
-            sales.available_units == null
-              ? 'Not available'
-              : `${number(sales.available_units)} ${bookingNoun(sales.available_units)}`
-          }}
+          {{ sales.available_units == null ? 'Not available' : number(sales.available_units) }}
         </div>
         <div class="metric-foot">
-          <span>{{ availabilityNote }}</span>
+          <span>{{
+            isFree
+              ? availabilityNote
+              : sales.available_units === 1
+                ? 'Ticket left to sell'
+                : 'Tickets left to sell'
+          }}</span>
         </div>
       </article>
       <article class="metric overview-summary-card">
         <div class="metric-label">
-          Times your event page was viewed<img class="icon" :src="pngIconUrl('eye')" alt="" />
+          Your event page has been viewed<img class="icon" :src="pngIconUrl('eye')" alt="" />
         </div>
         <div class="metric-value">
-          {{ number(traffic.page_views) }} {{ traffic.page_views === 1 ? 'time' : 'times' }}
+          {{ number(traffic.page_views) }}
         </div>
         <div class="metric-foot">
-          <template v-if="traffic.unique_visitors"
-            ><span class="positive">{{ percent(traffic.conversion_percent) }}</span> of visitors
-            {{ isFree ? 'registered' : 'bought tickets' }}</template
+          <template
+            v-if="
+              traffic.unique_visitors > 0 &&
+              traffic.converted_visitors != null &&
+              traffic.conversion_percent != null
+            "
+            >{{ traffic.page_views === 1 ? 'Time' : 'Times' }}, with
+            <span class="positive">{{ percent(traffic.conversion_percent) }}</span> of visitors
+            {{ isFree ? 'registering' : 'buying tickets' }}</template
           >
-          <template v-else>Your first recorded visit will show up here</template>
+          <template v-else>{{
+            traffic.page_views == null
+              ? 'Page views are not available.'
+              : 'Visitor conversion is not available yet.'
+          }}</template>
         </div>
       </article>
     </div>
@@ -362,7 +358,7 @@ function navigate(view, query = {}) {
         :sharing-links-href="destination('share')"
         :selected-week="salesPeriod"
         :current-week="currentWeek"
-        :weekly-status="bookingTrend"
+        :previous-week-units="sales.previous_week_units"
         :details="periodDetails"
         :loading="periodLoading"
         :error="periodError"
@@ -386,7 +382,7 @@ function navigate(view, query = {}) {
             <AuthenticatedEmoji name="ticket" />{{
               isFree
                 ? 'Which places did your guests register for?'
-                : 'Which tickets did your guests buy?'
+                : 'Which tickets are your guests buying?'
             }}
           </h3>
         </div>
@@ -407,24 +403,8 @@ function navigate(view, query = {}) {
               ><b>{{ percent(tier.sold_percent) }} {{ unitAction }}</b>
             </div>
             <div class="tier-meta">
-              <template v-if="event.phase === 'ended'"
-                >{{ number(tier.sold_units) }} {{ unitAction
-                }}<template v-if="tier.effective_capacity_units != null">
-                  out of {{ number(tier.effective_capacity_units) }}
-                  {{
-                    isFree
-                      ? bookingNoun(tier.effective_capacity_units)
-                      : unitNoun(tier, tier.effective_capacity_units)
-                  }}</template
-                ></template
-              >
-              <template v-else
-                >{{ number(tier.sold_units) }} {{ unitAction }} · {{ number(tier.available_units) }}
-                {{
-                  isFree ? bookingNoun(tier.available_units) : unitNoun(tier, tier.available_units)
-                }}
-                left</template
-              >
+              {{ isFree ? 'Your guests registered for' : "You've sold" }}
+              {{ number(tier.sold_units) }} with {{ number(tier.available_units) }} left
             </div>
             <div
               class="bar"
@@ -441,13 +421,13 @@ function navigate(view, query = {}) {
         <p v-if="!tiers.length" class="workspace-empty">
           Your ticket types will appear here once they're set up.
         </p>
-        <div v-if="hasBookings" class="tier-footer">
+        <div class="tier-footer">
           <a
             class="rh-row-button"
-            :href="destination('attendees')"
-            @click="followOverviewLink($event, 'attendees')"
+            :href="destination('edit', { tab: 'tickets' })"
+            @click="followOverviewLink($event, 'edit', { tab: 'tickets' })"
           >
-            {{ isFree ? 'See who registered' : 'See who bought tickets' }}
+            See all your ticket types
           </a>
         </div>
       </article>

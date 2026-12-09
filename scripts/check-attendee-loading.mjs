@@ -139,6 +139,43 @@ try {
     model.orders.value[0].socialSources.map((source) => source.code),
     ['wa', 'ig'],
   )
+  api.get = async (url, config) => {
+    assert.equal(config.params.group_orders, 1)
+    return {
+      data: {
+        data: [
+          {
+            id: 3,
+            summary: true,
+            order_id: 2,
+            quantity: 2,
+            people: 9,
+            total_minor: 12345,
+            line_total_minor: 20000,
+            discount_minor: 2000,
+            arrived_guests: 8,
+            guest_places: 9,
+            ticket_names: 'Table,Single ticket',
+            currency: 'NGN',
+            order: { public_id: 'COMPLETE', status: 'paid' },
+          },
+        ],
+        current_page: 1,
+        last_page: 1,
+        total: 1,
+      },
+    }
+  }
+  await model.loadPurchases()
+  assert.equal(model.orders.value[0].amountMinor, 12345, 'Use the complete server total')
+  assert.equal(model.orders.value[0].quantity, 2)
+  assert.equal(model.orders.value[0].people, 9)
+  assert.equal(
+    model.orders.value[0].arrivedGuests,
+    8,
+    'Arrival counts do not depend on guest pagination',
+  )
+  assert.equal(model.orders.value[0].guestPlaces, 9)
   const detailRequests = []
   api.get = () => new Promise((resolve, reject) => detailRequests.push({ resolve, reject }))
   const receipt = (id) => ({

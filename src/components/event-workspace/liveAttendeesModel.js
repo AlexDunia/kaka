@@ -47,6 +47,7 @@ function createModel(eventId, actualMode, account) {
     purchasePage = pageState(),
     historyPage = pageState()
   const queries = { attendees: { page: 1 }, purchases: { page: 1 }, history: { page: 1 } }
+  const salesSummary = ref(null)
   const purchaseDetail = ref(null),
     purchaseGuests = ref([]),
     purchaseDetailLoading = ref(false)
@@ -68,25 +69,54 @@ function createModel(eventId, actualMode, account) {
     attendeeId: row.id,
     ticketPublicId: row.ticket?.public_id,
     type: row.order_item?.ticket_name || 'Admission',
-    name: row.name || 'Guest name not added',
+    name: row.name || (row.guest_number ? `Guest ${row.guest_number}` : 'Guest'),
     originalName: row.name,
     email: row.email || '',
     purchased: row.created_at,
     version: row.lock_version,
     schema: row.order_item?.registration_schema || [],
     orderItemId: row.order_item_id,
+    orderPublicId: row.order_item?.order?.public_id,
   })
   function normalizeOrders(rows, guestRows = guests.value) {
     const grouped = new Map()
     for (const row of rows) {
       const order = row.order
       if (!order) continue
+      if (row.summary) {
+        const pageGuests = guestRows.filter((guest) => guest.orderPublicId === order.public_id)
+        grouped.set(order.public_id, {
+          id: order.public_id,
+          buyer: [order.customer_first_name, order.customer_last_name].filter(Boolean).join(' '),
+          email: order.customer_email,
+          purchased: order.paid_at || (order.status === 'registered' ? order.created_at : null),
+          payment: order.status,
+          discount: row.attribution?.discount || null,
+          social: row.attribution?.social || null,
+          socialSources: row.attribution?.social ? [row.attribution.social] : [],
+          ticketIds: pageGuests.map((guest) => guest.id),
+          itemIds: [...new Set(pageGuests.map((guest) => guest.orderItemId))],
+          amountMinor: row.total_minor,
+          amountPaidMinor: row.amount_paid_minor,
+          refundedMinor: row.refunded_minor,
+          products: row.products,
+          ticketNames: row.ticket_names,
+          arrivedGuests: row.arrived_guests,
+          guestPlaces: row.guest_places,
+          currency: row.currency,
+          quantity: Number(row.quantity),
+          people: Number(row.people),
+          lines: [],
+          partial: false,
+        })
+        continue
+      }
       if (!grouped.has(order.public_id))
         grouped.set(order.public_id, {
           id: order.public_id,
           buyer: [order.customer_first_name, order.customer_last_name].filter(Boolean).join(' '),
           email: order.customer_email,
-          purchased: order.created_at,
+          purchased: order.paid_at || (order.status === 'registered' ? order.created_at : null),
           payment: order.status,
           discount: row.attribution?.discount || null,
           social: row.attribution?.social || null,
@@ -117,9 +147,10 @@ function createModel(eventId, actualMode, account) {
   }
   function setListFilters(filters = {}) {
     queries.attendees = { ...filters, page: 1, per_page: 30 }
-    queries.purchases = { ...filters, page: 1, per_page: 30 }
+    queries.purchases = { ...filters, group_orders: 1, page: 1, per_page: 30 }
     guests.value = []
     orders.value = []
+    salesSummary.value = null
     if (consumers > 0) return Promise.all([loadAttendees(), loadPurchases()])
   }
   async function loadPurchase(publicId, params = {}, { background = false } = {}) {
@@ -144,9 +175,17 @@ function createModel(eventId, actualMode, account) {
           .filter(Boolean)
           .join(' '),
         email: data.order.customer_email,
-        purchased: data.order.created_at,
+        purchased:
+          data.order.paid_at || (data.order.status === 'registered' ? data.order.created_at : null),
+        buyerFirstName: data.order.customer_first_name,
+        amountPaidMinor: data.totals.amount_paid_minor,
+        expectedGuests: data.totals.expected_guests,
+        complimentary: data.totals.complimentary,
+        products: data.totals.products,
         payment: data.order.status,
-        currency: data.order.currency,
+        currency: Object.hasOwn(data.totals, 'currency')
+          ? data.totals.currency
+          : data.order.currency,
         lines: rows,
         itemIds: rows.map((row) => row.id),
         amountMinor: data.totals.total_minor,
@@ -202,7 +241,7 @@ function createModel(eventId, actualMode, account) {
       attendeePage.value = result
       for (const order of orders.value)
         order.ticketIds = guests.value
-          .filter((g) => order.itemIds.includes(g.orderItemId))
+          .filter((g) => g.orderPublicId === order.id || order.itemIds.includes(g.orderItemId))
           .map((g) => g.id)
     } catch (err) {
       if (version === versions.attendees)
@@ -212,7 +251,7 @@ function createModel(eventId, actualMode, account) {
     }
   }
   async function loadPurchases(params = queries.purchases, { background = false } = {}) {
-    queries.purchases = { ...queries.purchases, ...params, per_page: 30 }
+    queries.purchases = { ...queries.purchases, ...params, group_orders: 1, per_page: 30 }
     const version = ++versions.purchases
     if (!background) purchasesLoading.value = true
     try {
@@ -220,14 +259,17 @@ function createModel(eventId, actualMode, account) {
       if (!active || version !== versions.purchases) return
       orders.value = normalizeOrders(result.data)
       purchasePage.value = result
+      salesSummary.value = result.summary ?? null
     } catch (err) {
-      if (version === versions.purchases)
+      if (version === versions.purchases) {
+        salesSummary.value = null
         fail(
           err,
           mode.value === 'free'
             ? 'We couldn’t load your registrations. Please try again.'
             : 'We couldn’t load your purchases. Please try again.',
         )
+      }
     } finally {
       if (version === versions.purchases) purchasesLoading.value = false
     }
@@ -325,6 +367,7 @@ function createModel(eventId, actualMode, account) {
     movements.value = []
     entrances.value = []
     context.value = null
+    salesSummary.value = null
     purchaseDetail.value = null
     purchaseGuests.value = []
     leavePurchase()
@@ -524,6 +567,7 @@ function createModel(eventId, actualMode, account) {
     busy,
     attendeePage,
     purchasePage,
+    salesSummary,
     historyPage,
     loadAttendees,
     loadPurchases,

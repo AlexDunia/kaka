@@ -4,9 +4,10 @@ const post = async (path, payload) => {
   await ensureCsrfCookie()
   return (await api.post(path, payload)).data.data
 }
-export const getEventEarnings = async (id) => (await api.get(`${root(id)}/earnings`)).data.data
-export const getRefunds = async (id, page = 1) =>
-  (await api.get(`${root(id)}/refunds`, { params: { page, per_page: 30 } })).data
+export const getEventEarnings = async (id, params) =>
+  (await api.get(`${root(id)}/earnings`, { params })).data.data
+export const getRefunds = async (id, page = 1, filters = {}) =>
+  (await api.get(`${root(id)}/refunds`, { params: { ...filters, page, per_page: 30 } })).data
 export const requestRefund = (id, order, payload) =>
   post(`${root(id)}/orders/${encodeURIComponent(order)}/refunds`, payload)
 export const retryRefund = (id, refund) =>

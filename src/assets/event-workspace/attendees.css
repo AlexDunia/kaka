@@ -44,3 +44,29 @@
     display: block !important;
   }
 }
+/* Make room for the requested payment column within the existing table. */
+@media (min-width: 761px) {
+  #app .event-workspace [data-route='attendees'] .rh-v19-table thead .rh-purchase-buyer-head {
+    width: 26%;
+  }
+  #app .event-workspace [data-route='attendees'] .rh-v19-table thead .rh-purchase-ticket-head {
+    width: 17%;
+  }
+  #app .event-workspace [data-route='attendees'] .rh-v19-table thead .rh-purchase-amount-head {
+    width: 13%;
+  }
+  #app .event-workspace [data-route='attendees'] .rh-v19-table thead .rh-purchase-arrival-head {
+    width: 17%;
+  }
+  #app .event-workspace [data-route='attendees'] .rh-v19-table thead .rh-purchase-date-head {
+    width: 15%;
+  }
+  #app .event-workspace [data-route='attendees'] .rh-v19-table thead .rh-purchase-details-head {
+    width: 12%;
+  }
+}
+@media (max-width: 760px) {
+  #app .event-workspace [data-route='attendees'] .rh-v19-table thead .rh-purchase-amount-head {
+    display: none;
+  }
+}

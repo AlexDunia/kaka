@@ -24,23 +24,31 @@ export const useAuthStore = defineStore('auth', () => {
   const getError = computed(() => error.value)
   const isAdmin = computed(() => user.value?.role === 'admin')
 
-  const persistUser = (userData) => {
-    if (userData) localStorage.setItem('user', JSON.stringify(userData))
-    else localStorage.removeItem('user')
+  const persistUser = () => {
+    // Profiles come from the session API; do not retain personal data in browser storage.
+    try {
+      localStorage.removeItem('user')
+    } catch {
+      /* Storage is optional. */
+    }
   }
   const persistProvider = (provider) => {
-    if (provider) localStorage.setItem('authProvider', provider)
-    else localStorage.removeItem('authProvider')
+    try {
+      if (provider) localStorage.setItem('authProvider', provider)
+      else localStorage.removeItem('authProvider')
+    } catch {
+      /* The verified session remains authoritative. */
+    }
   }
   const clearLocalSession = () => {
     user.value = null
     authProvider.value = null
-    persistUser(null)
+    persistUser()
     persistProvider(null)
   }
   const applyUser = (userData) => {
     user.value = userData
-    persistUser(userData)
+    persistUser()
     return userData
   }
 

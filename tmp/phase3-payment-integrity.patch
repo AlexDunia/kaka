@@ -1,0 +1,864 @@
+--- a/app/Jobs/ProcessRefund.php
++++ b/app/Jobs/ProcessRefund.php
+@@ -40,7 +40,7 @@
+                 return;
+             }
+             $p = \App\Models\Payment::findOrFail($r->payment_id);
+-            $data = $provider->findRefund($r->reference);
++            $data = $r->provider_id ? $provider->fetchRefund($r->provider_id) : $provider->findRefund($r->reference);
+             if (! $data) {
+                 $data = $provider->createRefund(['transaction' => $p->reference, 'reference' => $r->reference, 'amount' => (int) $r->amount_minor, 'currency' => $r->currency, 'merchant_note' => $r->reference, 'customer_note' => $r->reason]);
+             }
+--- a/app/Jobs/ReconcilePayment.php
++++ b/app/Jobs/ReconcilePayment.php
+@@ -23,27 +23,29 @@
+ 
+     public int $tries = 3;
+ 
+-    public int $timeout = 30;
++    public int $timeout = 45;
+ 
+     public function __construct(public int $paymentId) {}
+ 
+     public function handle(PaystackService $provider, PaymentFinalizer $finalizer): void
+     {
++        $lease = now()->addMinutes(5);
+         $claimed = DB::table('payment_reconciliations')->where('payment_id', $this->paymentId)
+             ->whereNull('finished_at')->where('next_attempt_at', '<=', now())
+-            ->update(['next_attempt_at' => now()->addMinutes(5), 'attempts' => DB::raw('attempts + 1'), 'updated_at' => now()]);
++            ->update(['next_attempt_at' => $lease, 'attempts' => DB::raw('attempts + 1'), 'updated_at' => now()]);
+         if (! $claimed) {
+             return;
+         }
+         $payment = Payment::findOrFail($this->paymentId);
+         try {
+-            if (! in_array($payment->status, [Payment::STATUS_SUCCESS, Payment::STATUS_REVIEW], true)) {
++            if ($payment->status !== Payment::STATUS_REVIEW || in_array($payment->gateway_response, ['provider_reversal', 'post_success_status'], true)) {
+                 // No order or inventory transaction is open during the HTTP request.
+                 $finalizer->finalizePaystack($payment->reference, $provider->verify($payment->reference));
+             }
+             $payment->refresh();
+-            $terminal = in_array($payment->status, [Payment::STATUS_SUCCESS, Payment::STATUS_REVIEW], true);
+-            if (! $terminal && $payment->created_at->lt(now()->subDays(14))) {
++            $unexplainedReversal = $payment->status === Payment::STATUS_REVIEW && in_array($payment->gateway_response, ['provider_reversal', 'post_success_status'], true);
++            $terminal = in_array($payment->status, [Payment::STATUS_SUCCESS, Payment::STATUS_REVIEW], true) && ! $unexplainedReversal;
++            if (! $terminal && ! $unexplainedReversal && $payment->created_at->lt(now()->subDays(14))) {
+                 DB::table('payment_resolutions')->insertOrIgnore([
+                     'payment_id' => $payment->id, 'reason' => 'unresolved_provider_status',
+                     'evidence' => json_encode(['reference' => $payment->reference, 'status' => $payment->status]),
+@@ -51,12 +53,12 @@
+                 ]);
+                 $terminal = true;
+             }
+-            DB::table('payment_reconciliations')->where('payment_id', $payment->id)->update([
++            DB::table('payment_reconciliations')->where('payment_id', $payment->id)->where('next_attempt_at', $lease)->update([
+                 'finished_at' => $terminal ? now() : null, 'last_error' => null,
+-                'next_attempt_at' => now()->addMinutes($payment->status === Payment::STATUS_FAILED ? 360 : 5), 'updated_at' => now(),
++                'next_attempt_at' => now()->addMinutes($payment->status === Payment::STATUS_FAILED || $unexplainedReversal ? 360 : 5), 'updated_at' => now(),
+             ]);
+         } catch (\Throwable $exception) {
+-            DB::table('payment_reconciliations')->where('payment_id', $payment->id)->update([
++            DB::table('payment_reconciliations')->where('payment_id', $payment->id)->where('next_attempt_at', $lease)->update([
+                 'last_error' => 'Provider reconciliation failed: '.class_basename($exception),
+                 'next_attempt_at' => now()->addMinutes(5), 'updated_at' => now(),
+             ]);
+--- a/app/Services/Commerce/FinancialWebhookService.php
++++ b/app/Services/Commerce/FinancialWebhookService.php
+@@ -2,6 +2,7 @@
+ 
+ namespace App\Services\Commerce;
+ 
++use App\Models\Payment;
+ use Illuminate\Support\Facades\DB;
+ 
+ class FinancialWebhookService
+@@ -9,30 +10,40 @@
+     public function record(array $event): void
+     {
+         $name = $event['event'] ?? '';
+-        if (! is_string($name) || ! str_starts_with($name, 'refund.')) {
++        if (! is_string($name) || (! str_starts_with($name, 'refund.') && ! in_array($name, ['charge.dispute.create', 'charge.dispute.remind', 'charge.dispute.resolve'], true))) {
+             return;
+         }
+         $data = $event['data'] ?? [];
+         if (! is_array($data)) {
+             return;
+         }
+-        $reference = $data['reference'] ?? null;
++        $reference = $data['reference'] ?? $data['refund_reference'] ?? null;
+         $providerId = $data['id'] ?? null;
+-        $query = DB::table('commerce_refunds')->whereIn('status', ['queued', 'processing']);
+-        $query->where(function ($q) use ($reference, $providerId, $data) {
+-            $q->whereRaw('1=0');
+-            if (is_string($reference) && strlen($reference) <= 64) {
+-                $q->orWhere('reference', $reference);
+-            }
+-            if ((is_int($providerId) || is_string($providerId)) && strlen((string) $providerId) <= 40) {
+-                $q->orWhere('provider_id', (string) $providerId);
+-            }
+-            $transaction = $data['transaction_reference'] ?? (is_array($data['transaction'] ?? null) ? ($data['transaction']['reference'] ?? null) : null);
+-            if (is_string($transaction) && strlen($transaction) <= 100) {
+-                $q->orWhereIn('payment_id', \App\Models\Payment::where('reference', $transaction)->select('id'));
+-            }
+-        });
+-        $query->update(['next_attempt_at' => now(), 'updated_at' => now()]);
+-        // Never mark a refund processed from a notification alone: durable jobs independently fetch provider evidence.
++        $transaction = $data['transaction_reference'] ?? (is_array($data['transaction'] ?? null) ? ($data['transaction']['reference'] ?? null) : null);
++        $paymentIds = [];
++        if (is_string($transaction) && strlen($transaction) <= 100) {
++            $paymentIds = Payment::where('provider', 'paystack')->where('reference', $transaction)->pluck('id')->all();
++        }
++        if (str_starts_with($name, 'refund.')) {
++            $query = DB::table('commerce_refunds')->where(function ($q) use ($reference, $providerId, $paymentIds) {
++                $q->whereRaw('1=0');
++                if (is_string($reference) && strlen($reference) <= 64) {
++                    $q->orWhere('reference', $reference);
++                }
++                if ((is_int($providerId) || is_string($providerId)) && ctype_digit((string) $providerId) && strlen((string) $providerId) <= 40) {
++                    $q->orWhere('provider_id', (string) $providerId);
++                }
++                $q->orWhereIn('payment_id', $paymentIds);
++            });
++            $paymentIds = array_unique([...$paymentIds, ...(clone $query)->whereNotNull('payment_id')->pluck('payment_id')->all()]);
++            (clone $query)->whereIn('status', ['queued', 'processing'])->update(['next_attempt_at' => now(), 'updated_at' => now()]);
++            (clone $query)->where('status', 'attention')->whereNotNull('provider_id')->update(['status' => 'processing', 'next_attempt_at' => now(), 'updated_at' => now()]);
++        }
++        foreach ($paymentIds as $paymentId) {
++            DB::table('payment_reconciliations')->updateOrInsert(['payment_id' => $paymentId], [
++                'next_attempt_at' => now(), 'finished_at' => null, 'updated_at' => now(),
++            ]);
++        }
++        // Notifications only schedule independent provider verification; no refund totals are trusted here.
+     }
+ }
+--- a/app/Services/Commerce/PaymentFinalizer.php
++++ b/app/Services/Commerce/PaymentFinalizer.php
+@@ -27,9 +27,6 @@
+             $types = TicketType::whereIn('id', $inventoryIds)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+             $offer = app(DiscountService::class)->lockForOrder($order);
+             $payment = Payment::whereKey($attempt->id)->lockForUpdate()->firstOrFail();
+-            if ($payment->status === Payment::STATUS_SUCCESS) {
+-                return $order->load('items.tickets', 'payments', 'allocations');
+-            }
+             $status = strtolower((string) ($providerData['status'] ?? ''));
+             // Validate identity on every response, including failures. Do not coerce
+             // fractional/string-garbage amounts into a valid integer amount.
+@@ -38,11 +35,26 @@
+                 && (string) $amount === (string) $payment->amount_minor;
+             $matches = ($providerData['reference'] ?? null) === $payment->reference
+                 && $validAmount && strtoupper((string) ($providerData['currency'] ?? '')) === strtoupper($payment->currency);
+-            if (! $matches) {
++            if (! $matches || $payment->provider !== 'paystack') {
+                 return $this->review($payment, $order, $providerData, 'verification_mismatch');
+             }
++            $providerId = $providerData['id'] ?? null;
++            $validId = (is_int($providerId) || is_string($providerId)) && ctype_digit((string) $providerId) && strlen((string) $providerId) <= 40;
++            if ($payment->provider_transaction_id !== null && (! $validId || (string) $providerId !== (string) $payment->provider_transaction_id)) {
++                return $this->review($payment, $order, $providerData, 'verification_mismatch');
++            }
++            if ($status === 'reversed') {
++                return $this->reversal($payment, $order, $providerData);
++            }
++            if ($payment->status === Payment::STATUS_SUCCESS) {
++                if ($status !== 'success') {
++                    return $this->review($payment, $order, $providerData, 'post_success_status');
++                }
++
++                return $order->load('items.tickets', 'payments', 'allocations');
++            }
+             if ($status !== 'success') {
+-                if (in_array($status, ['failed', 'abandoned', 'reversed'], true) && $payment->status !== Payment::STATUS_REVIEW) {
++                if (in_array($status, ['failed', 'abandoned'], true) && $payment->status !== Payment::STATUS_REVIEW) {
+                     $payment->update(['status' => Payment::STATUS_FAILED, 'verified_at' => now(), 'gateway_response' => $status]);
+                     $latestId = $order->payments()->orderByDesc('id')->value('id');
+                     if ((int) $latestId === (int) $payment->id && $order->status === Order::STATUS_PENDING_PAYMENT) {
+@@ -63,7 +75,7 @@
+                 return $this->review($payment, $order, $providerData, 'additional_successful_payment');
+             }
+             $providerId = isset($providerData['id']) ? (string) $providerData['id'] : null;
+-            if (! $providerId || strlen($providerId) > 40 || Payment::where('provider_transaction_id', $providerId)->where('id', '!=', $payment->id)->exists()) {
++            if (! $validId || ! $providerId || Payment::where('provider_transaction_id', $providerId)->where('id', '!=', $payment->id)->exists()) {
+                 return $this->review($payment, $order, $providerData, 'duplicate_or_invalid_provider_transaction');
+             }
+             $items = $order->items()->with('tickets')->orderBy('id')->get();
+@@ -132,13 +144,80 @@
+ 
+     }
+ 
++    private function reversal(Payment $payment, Order $order, array $data): Order
++    {
++        $refunds = $data['_verified_refunds'] ?? null;
++        $explained = ($data['_verified_no_disputes'] ?? false) === true && is_array($refunds) && count($refunds) > 0 && $payment->provider_transaction_id !== null && $payment->paid_at !== null;
++        $total = 0;
++        $seen = [];
++        foreach (is_array($refunds) ? $refunds : [] as $row) {
++            if (! is_array($row)) {
++                $explained = false;
++
++                continue;
++            }
++            $id = $row['id'] ?? null;
++            $reference = $row['reference'] ?? null;
++            if ((! is_int($id) && ! is_string($id)) || ! ctype_digit((string) $id) || strlen((string) $id) > 40 || isset($seen[(string) $id])) {
++                $explained = false;
++
++                continue;
++            }
++            $seen[(string) $id] = true;
++            $refund = DB::table('commerce_refunds')->where('payment_id', $payment->id)->where(function ($q) use ($id, $reference) {
++                $q->where('provider_id', (string) $id);
++                if (is_string($reference) && strlen($reference) <= 64) {
++                    $q->orWhere('reference', $reference);
++                }
++            })->first();
++            if (! $refund) {
++                $explained = false;
++
++                continue;
++            }
++            // The existing refund validator owns amounts, identity and item revocation.
++            app(RefundService::class)->apply($refund->id, $row);
++            $refund = DB::table('commerce_refunds')->find($refund->id);
++            $valid = app(RefundService::class)->matchesProviderRefund($payment, $refund, $row)
++                && ($row['status'] ?? null) === 'processed' && $refund->status === 'processed';
++            if (! $valid) {
++                $explained = false;
++            } else {
++                $total += (int) $refund->amount_minor;
++            }
++        }
++        $payment->refresh();
++        $order->refresh();
++        if (! $explained || $total <= 0 || $total !== $payment->refunded_minor) {
++            return $this->review($payment, $order, $data, 'provider_reversal');
++        }
++        // Refunds explain the provider status. Preserve the original successful capture.
++        $otherReview = DB::table('payment_resolutions')->where('payment_id', $payment->id)->where('reason', '!=', 'provider_reversal')->whereNull('resolved_at')->exists();
++        if ($payment->status === Payment::STATUS_REVIEW && $payment->gateway_response === 'provider_reversal' && ! $otherReview) {
++            $payment->update(['status' => Payment::STATUS_SUCCESS, 'gateway_response' => 'Verified refund reversal', 'verified_at' => now()]);
++            Ticket::whereIn('order_item_id', $order->items()->select('id'))->where('status', 'refund_pending')
++                ->whereNotIn('order_item_id', DB::table('commerce_refund_items')->select('order_item_id'))->update(['status' => 'valid']);
++        }
++        DB::table('payment_resolutions')->where('payment_id', $payment->id)->where('reason', 'provider_reversal')->whereNull('resolved_at')->update(['resolved_at' => now(), 'updated_at' => now()]);
++
++        return $order->load('items.tickets', 'payments', 'allocations');
++    }
++
+     private function review(Payment $payment, Order $order, array $data, string $reason): Order
+     {
+-        DB::table('payment_resolutions')->insertOrIgnore([
+-            'payment_id' => $payment->id, 'reason' => $reason,
+-            'evidence' => json_encode(array_intersect_key($data, array_flip(['id', 'reference', 'amount', 'currency', 'status', 'paid_at'])), JSON_THROW_ON_ERROR),
+-            'created_at' => now(), 'updated_at' => now(),
++        $evidence = array_intersect_key($data, array_flip(['id', 'reference', 'amount', 'currency', 'status', 'paid_at']));
++        if (is_array($data['_verified_refunds'] ?? null)) {
++            $evidence['refunds'] = array_map(fn ($row) => is_array($row) ? array_intersect_key($row, array_flip(['id', 'reference', 'amount', 'currency', 'status'])) : [], $data['_verified_refunds']);
++        }
++        DB::table('payment_resolutions')->insertOrIgnore(['payment_id' => $payment->id, 'reason' => $reason, 'created_at' => now(), 'updated_at' => now()]);
++        DB::table('payment_resolutions')->where('payment_id', $payment->id)->where('reason', $reason)->update([
++            'resolved_at' => null, 'evidence' => json_encode($evidence, JSON_THROW_ON_ERROR), 'updated_at' => now(),
+         ]);
++        if ($order->isFulfilled() && ($payment->status === Payment::STATUS_SUCCESS || $payment->paid_at !== null)) {
++            $tickets = Ticket::whereIn('order_item_id', $order->items()->select('id'))->orderBy('id')->lockForUpdate()->get();
++            Ticket::whereIn('id', $tickets->pluck('id'))->where('status', 'valid')->update(['status' => 'refund_pending']);
++            // Retain the fulfilled order's inventory commitment and admission history.
++        }
+         $payment->update(['status' => Payment::STATUS_REVIEW, 'gateway_response' => $reason, 'verified_at' => now()]);
+         if (! $order->isFulfilled() && ! in_array($order->status, [Order::STATUS_CANCELLED, Order::STATUS_REFUNDED], true)) {
+             $order->update(['status' => Order::STATUS_PAYMENT_REVIEW]);
+--- a/app/Services/Commerce/PaystackService.php
++++ b/app/Services/Commerce/PaystackService.php
+@@ -43,11 +43,35 @@
+     {
+         [$s,$u] = $this->config();
+         $r = Http::withToken($s)->acceptJson()->timeout(8)->get("$u/transaction/verify/".rawurlencode($ref));
+-        if (! $r->successful() || ! $r->json('status')) {
+-            throw new RuntimeException($r->json('message') ?: 'Payment verification failed.');
++        if (! $r->successful() || $r->json('status') !== true || ! is_array($r->json('data'))) {
++            throw new RuntimeException('Payment verification failed.');
++        }
++        $data = $r->json('data');
++        // A reversed transaction can represent a partial refund or a chargeback.
++        // Fetch bounded refund evidence outside the finalizer's database locks.
++        if (($data['status'] ?? null) === 'reversed') {
++            $data['_verified_refunds'] = null;
++            $data['_verified_no_disputes'] = false;
++            $id = $data['id'] ?? null;
++            if ((is_int($id) || is_string($id)) && ctype_digit((string) $id) && strlen((string) $id) <= 40) {
++                try {
++                    $body = $this->request('GET', '/refund', ['transaction' => (string) $id, 'perPage' => 100, 'page' => 1]);
++                    // Large or ambiguous histories require review, never a truncated total.
++                    if (array_is_list($body['data']) && count($body['data']) < 100 && (int) ($body['meta']['pageCount'] ?? 1) <= 1) {
++                        $data['_verified_refunds'] = $body['data'];
++                        if ($body['data'] !== []) {
++                            $disputes = $this->request('GET', '/dispute', ['transaction' => (string) $id, 'perPage' => 1, 'page' => 1]);
++                            // Do not mistake a known refund for a separate chargeback.
++                            $data['_verified_no_disputes'] = $disputes['data'] === [] && (int) ($disputes['meta']['total'] ?? 0) === 0;
++                        }
++                    }
++                } catch (\Throwable) {
++                    // Still record the verified reversal and hold admission if refund lookup fails.
++                }
++            }
+         }
+ 
+-        return $r->json('data');
++        return $data;
+     }
+ 
+     public function request(string $method, string $path, array $data = []): array
+@@ -71,6 +95,11 @@
+         return $this->request('POST', '/refund', $data)['data'];
+     }
+ 
++    public function fetchRefund(string $id): array
++    {
++        return $this->request('GET', '/refund/'.rawurlencode($id))['data'];
++    }
++
+     public function findRefund(string $reference): ?array
+     {
+         $rows = $this->request('GET', '/refund', ['reference' => $reference, 'perPage' => 2, 'page' => 1])['data'];
+--- a/app/Services/Commerce/RefundService.php
++++ b/app/Services/Commerce/RefundService.php
+@@ -43,7 +43,7 @@
+                     abort_if(DB::table('attendees')->whereIn('order_item_id', $ids)->where('entries', '>', 0)->lockForUpdate()->first(), 409, 'An admitted ticket cannot be refunded automatically.');
+                 }
+                 $amount = (int) $items->sum(fn ($i) => $i->line_total_minor - $i->discount_minor);
+-                abort_unless($amount === 0 || ($payment && $payment->provider_transaction_id), 409, 'A verified successful provider payment is required.');
++                abort_unless($amount === 0 || ($payment && $payment->provider === 'paystack' && $payment->verified_at && $payment->provider_transaction_id && ctype_digit((string) $payment->provider_transaction_id) && $payment->amount_minor === $o->total_minor && $payment->currency === $o->currency), 409, 'A verified successful provider payment is required.');
+                 $committed = (int) DB::table('commerce_refunds')->where('payment_id', $payment?->id)->whereNotIn('status', ['voided'])->sum('amount_minor');
+                 abort_if($payment && $committed + $amount > $payment->amount_minor, 409, 'Refund commitments exceed the captured charge.');
+                 $public = (string) Str::ulid();
+@@ -107,9 +107,7 @@
+             }
+             $zero = $r->amount_minor == 0;
+             if (! $zero) {
+-                $transaction = $data['transaction'] ?? null;
+-                $transactionMatches = is_array($transaction) ? (string) ($transaction['id'] ?? '') === (string) $p->provider_transaction_id && ($transaction['reference'] ?? null) === $p->reference : (string) $transaction === (string) $p->provider_transaction_id;
+-                $valid = $transactionMatches && ($data['reference'] ?? null) === $r->reference && ProviderFeeService::integer($data['amount'] ?? null) === (int) $r->amount_minor && ($data['currency'] ?? null) === $r->currency && isset($data['id']) && ctype_digit((string) $data['id']) && strlen((string) $data['id']) <= 40;
++                $valid = $p && $p->amount_minor === $o->total_minor && $this->matchesProviderRefund($p, $r, $data ?? []);
+                 if (! $valid) {
+                     $this->attention($r, 'Provider refund identity or amount mismatch');
+ 
+@@ -126,6 +124,11 @@
+ 
+                     return;
+                 }
++            }
++            if ($p && (int) $p->refunded_minor + (int) $r->amount_minor > $p->amount_minor) {
++                $this->attention($r, 'Confirmed refunds exceed the captured charge');
++
++                return;
+             }
+             $items = DB::table('commerce_refund_items as ri')->join('order_items as i', 'i.id', '=', 'ri.order_item_id')->where('ri.refund_id', $r->id)->orderBy('i.id')->get(['ri.*', 'i.seller_user_id', 'i.event_id']);
+             $tickets = Ticket::whereIn('order_item_id', $items->pluck('order_item_id'))->orderBy('id')->lockForUpdate()->get();
+@@ -146,6 +149,24 @@
+         }, 3);
+     }
+ 
++    public function matchesProviderRefund(Payment $payment, object $refund, array $data): bool
++    {
++        $transaction = $data['transaction'] ?? null;
++        $transactionId = is_array($transaction) ? ($transaction['id'] ?? null) : $transaction;
++        $id = $data['id'] ?? null;
++        if ((! is_int($id) && ! is_string($id)) || ! ctype_digit((string) $id) || strlen((string) $id) > 40 || (! is_int($transactionId) && ! is_string($transactionId))) {
++            return false;
++        }
++        $referenceMatches = isset($data['reference']) ? $data['reference'] === $refund->reference : ($refund->provider_id !== null && (string) $id === (string) $refund->provider_id);
++
++        return $payment->provider === 'paystack' && $payment->verified_at !== null
++            && $payment->currency === $refund->currency && ($data['currency'] ?? null) === $refund->currency
++            && (string) $transactionId === (string) $payment->provider_transaction_id
++            && (! is_array($transaction) || ($transaction['reference'] ?? null) === $payment->reference)
++            && ($refund->provider_id === null || (string) $id === (string) $refund->provider_id)
++            && $referenceMatches && ProviderFeeService::integer($data['amount'] ?? null) === (int) $refund->amount_minor;
++    }
++
+     private function attention(object $r, string $reason): void
+     {
+         DB::table('commerce_refunds')->where('id', $r->id)->update(['status' => 'attention', 'last_error' => $reason, 'next_attempt_at' => null, 'updated_at' => now()]);
+--- a/app/Services/Dashboard/EventMetricsService.php
++++ b/app/Services/Dashboard/EventMetricsService.php
+@@ -9,6 +9,8 @@
+ {
+     public function metrics(Event $event, ?string $from = null, ?string $until = null, bool $verifiedOnly = false): array
+     {
++        $captured = "(i.currency = o.currency AND (o.total_minor = 0 OR EXISTS (SELECT 1 FROM payments p WHERE p.order_id = o.id AND p.provider = 'paystack' AND (p.status = 'success' OR (p.status = 'review' AND p.paid_at IS NOT NULL)) AND p.verified_at IS NOT NULL AND p.provider_transaction_id IS NOT NULL AND p.amount_minor = o.total_minor AND p.currency = o.currency)))";
++        $settled = "(a.settlement_status = 'settled' AND a.settled_at IS NOT NULL AND a.settled_minor = a.seller_net_minor AND a.currency = i.currency)";
+         $rows = DB::table('order_items as i')->join('orders as o', 'o.id', '=', 'i.order_id')->leftJoin('order_allocations as a', function ($j) {
+             $j->on('a.order_id', '=', 'i.order_id')->on('a.seller_user_id', '=', 'i.seller_user_id');
+         })->where('i.event_id', $event->id)
+@@ -27,9 +29,12 @@
+                 SUM(i.platform_fee_minor) AS platform_fee_minor, SUM(i.refunded_minor) AS refunds_minor, SUM(i.provider_fee_minor) AS provider_fee_minor, SUM(CASE WHEN i.provider_fee_minor IS NULL AND i.line_total_minor > i.discount_minor THEN 1 ELSE 0 END) AS unknown_provider_fee_items,
+                 SUM(i.line_total_minor - i.discount_minor - i.platform_fee_minor) AS seller_net_minor,
+                 SUM(CASE WHEN i.refunded_quantity = i.quantity THEN i.platform_fee_minor ELSE 0 END) AS platform_fee_reversed_minor,
+-                SUM(CASE WHEN a.settlement_status = 'settled' THEN i.line_total_minor - i.discount_minor - i.platform_fee_minor ELSE 0 END) AS confirmed_settled_minor,
+-                SUM(CASE WHEN COALESCE(a.settlement_status,'pending') != 'settled' AND i.refunded_quantity < i.quantity THEN i.line_total_minor - i.discount_minor - i.platform_fee_minor ELSE 0 END) AS pending_settlement_minor,
+-                SUM(CASE WHEN a.settlement_status = 'settled' AND i.refunded_quantity = i.quantity THEN i.line_total_minor - i.discount_minor - i.platform_fee_minor ELSE 0 END) AS seller_recovery_due_minor,
++                SUM(CASE WHEN {$settled} THEN i.line_total_minor - i.discount_minor - i.platform_fee_minor ELSE 0 END) AS confirmed_settled_minor,
++                SUM(CASE WHEN a.currency = i.currency AND a.settlement_status IN ('pending','platform_received') AND i.refunded_quantity < i.quantity THEN i.line_total_minor - i.discount_minor - i.platform_fee_minor ELSE 0 END) AS pending_settlement_minor,
++                SUM(CASE WHEN {$settled} AND i.refunded_quantity = i.quantity THEN i.line_total_minor - i.discount_minor - i.platform_fee_minor ELSE 0 END) AS seller_recovery_due_minor,
++                SUM(CASE WHEN {$captured} THEN 0 ELSE 1 END) AS unverified_payment_items,
++                SUM(CASE WHEN i.line_total_minor > i.discount_minor AND (a.id IS NULL OR a.currency != i.currency OR NOT (a.settlement_status IN ('pending','platform_received') OR {$settled})) THEN 1 ELSE 0 END) AS unknown_settlement_items,
++                SUM(CASE WHEN EXISTS (SELECT 1 FROM payments rp WHERE rp.order_id = o.id AND rp.status = 'review' AND rp.paid_at IS NOT NULL) THEN 1 ELSE 0 END) AS financial_review_items,
+                 SUM(CASE WHEN o.status = 'refunded' THEN i.line_total_minor - i.discount_minor ELSE 0 END) AS refunded_order_totals_minor")
+             ->get()->map(function ($r) {
+                 $a = (array) $r;
+@@ -50,6 +55,19 @@
+                 $a['seller_net_minor'] -= $a['refunds_minor'] - $a['platform_fee_reversed_minor'];
+                 $a['platform_net_minor'] = $a['provider_fee_minor'] === null ? null : $a['platform_fee_minor'] - $a['platform_fee_reversed_minor'] - $a['provider_fee_minor'];
+                 $a['provider_fee_bearer'] = 'platform';
++                // Recorded purchase values remain intact; missing evidence is not a zero balance.
++                $a['recorded_charge_minor'] = $a['charged_minor'];
++                $a['confirmed_refunds_minor'] = $a['refunds_minor'];
++                $a['financial_evidence_unknown'] = $a['unverified_payment_items'] > 0 || $a['financial_review_items'] > 0 || $a['legacy_refund_amounts_unknown'];
++                if ($a['unverified_payment_items'] > 0) {
++                    $a['charged_minor'] = $a['provider_fee_minor'] = null;
++                }
++                if ($a['financial_evidence_unknown']) {
++                    $a['refunds_minor'] = $a['seller_net_minor'] = $a['seller_net_before_refunds_minor'] = $a['platform_net_minor'] = $a['pending_settlement_minor'] = $a['seller_recovery_due_minor'] = null;
++                }
++                if ($a['unknown_settlement_items'] > 0 || $a['unverified_payment_items'] > 0) {
++                    $a['pending_settlement_minor'] = $a['confirmed_settled_minor'] = $a['seller_recovery_due_minor'] = null;
++                }
+ 
+                 return $a;
+             })->all();
+--- a/tests/Feature/CommercePaymentLifecycleTest.php
++++ b/tests/Feature/CommercePaymentLifecycleTest.php
+@@ -1210,15 +1210,7 @@
+                         'status' => true,
+                         'message' => 'Verification complete',
+                         'data' => [
+-                            'id' => 'txn_'
+-                                .substr(
+-                                    hash(
+-                                        'sha256',
+-                                        $reference
+-                                    ),
+-                                    0,
+-                                    16
+-                                ),
++                            'id' => (string) hexdec(substr(hash('sha256', $reference), 0, 12)),
+                             'status' => $stub['status'],
+                             'reference' => $reference,
+                             'amount' => $stub['amount_minor'],
+--- a/tests/Feature/DashboardAnalyticsTest.php
++++ b/tests/Feature/DashboardAnalyticsTest.php
+@@ -392,7 +392,7 @@
+         Http::fake(function (HttpRequest $request) {
+             if (str_contains($request->url(), '/transaction/verify/')) {
+                 return Http::response(['status' => true, 'data' => [
+-                    'id' => 'conversion-payment', 'status' => 'success', 'reference' => basename($request->url()),
++                    'id' => 900123, 'status' => 'success', 'reference' => basename($request->url()),
+                     'amount' => 100000, 'currency' => 'NGN', 'channel' => 'card', 'paid_at' => now()->toIso8601String(),
+                 ]]);
+             }
+--- a/tests/Feature/DemoEventTest.php
++++ b/tests/Feature/DemoEventTest.php
+@@ -64,7 +64,11 @@
+         $this->getJson($base.'/purchases')->assertOk()->assertJsonPath('total', 12);
+         $this->getJson($base.'/discounts')->assertOk()->assertJsonPath('data.0.used', 3);
+         $this->getJson($base.'/admission/history')->assertOk()->assertJsonPath('total', 6);
+-        $this->getJson($base.'/earnings')->assertOk()->assertJsonPath('data.by_currency.0.charged_minor', 11650000);
++        $this->getJson($base.'/earnings')->assertOk()
++            ->assertJsonPath('data.by_currency.0.recorded_charge_minor', 11650000)
++            ->assertJsonPath('data.by_currency.0.charged_minor', null)
++            ->assertJsonPath('data.by_currency.0.seller_net_minor', null)
++            ->assertJsonPath('data.by_currency.0.pending_settlement_minor', null);
+         $this->getJson($base.'/messages')->assertOk()->assertJsonPath('data.0.status', 'draft')
+             ->assertJsonPath('data.0.purpose', 'event_update')
+             ->assertJsonPath('data.0.audience', 'all_ticket_holders');
+--- a/tests/Feature/OrganizerMilestoneAutomationTest.php
++++ b/tests/Feature/OrganizerMilestoneAutomationTest.php
+@@ -182,7 +182,7 @@
+         $this->postJson('/api/checkout/payments/'.$payment->reference.'/verify')->assertOk();
+         $this->assertSame(1, $this->sales());
+         $this->assertDatabaseCount('tickets', 1);
+-        Http::assertSentCount(3);
++        Http::assertSentCount(4); // Each explicit verification rechecks provider evidence, including after success.
+     }
+ 
+     public function test_multi_event_charge_excludes_fully_discounted_event_and_zero_total_paid_checkout_is_not_free_milestone(): void
+--- a/tests/Feature/RegistrationAdmissionTest.php
++++ b/tests/Feature/RegistrationAdmissionTest.php
+@@ -27,7 +27,7 @@
+         $event = $this->lifecycleEvent($owner, true);
+         $order = $this->lifecycleOrder($event, units: 1);
+         $payment = Payment::create(['order_id' => $order->id, 'provider' => 'paystack', 'reference' => 'KT-'.Str::ulid(), 'amount_minor' => $order->total_minor, 'currency' => 'NGN', 'status' => 'initialized']);
+-        app(PaymentFinalizer::class)->finalizePaystack($payment->reference, ['id' => (string) Str::ulid(), 'reference' => $payment->reference, 'amount' => $payment->amount_minor, 'currency' => 'NGN', 'status' => 'success']);
++        app(PaymentFinalizer::class)->finalizePaystack($payment->reference, ['id' => (string) (900000 + $payment->id), 'reference' => $payment->reference, 'amount' => $payment->amount_minor, 'currency' => 'NGN', 'status' => 'success']);
+         $entrance = DB::table('event_entrances')->insertGetId(['event_id' => $event->id, 'name' => 'Main gate', 'active' => true, 'opens_at' => '2020-01-01', 'closes_at' => '2040-01-01', 'created_at' => now(), 'updated_at' => now()]);
+ 
+         return [$owner, $event, Ticket::where('event_id', $event->id)->firstOrFail(), $entrance];
+--- /dev/null
++++ b/tests/Feature/PaymentIntegrityTest.php
+@@ -0,0 +1,367 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Jobs\ProcessRefund;
++use App\Jobs\ReconcilePayment;
++use App\Models\Order;
++use App\Models\Payment;
++use App\Models\User;
++use App\Services\Commerce\CheckoutService;
++use App\Services\Commerce\FinancialWebhookService;
++use App\Services\Commerce\InventoryService;
++use App\Services\Commerce\PaymentFinalizer;
++use App\Services\Commerce\PaystackService;
++use App\Services\Commerce\RefundService;
++use App\Services\Dashboard\EventMetricsService;
++use Illuminate\Foundation\Testing\RefreshDatabase;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Facades\Http;
++use Illuminate\Support\Str;
++use Tests\Support\EventLifecycleFixtures;
++use Tests\TestCase;
++
++class PaymentIntegrityTest extends TestCase
++{
++    use EventLifecycleFixtures, RefreshDatabase;
++
++    private User $owner;
++
++    private \App\Models\Event $event;
++
++    protected function setUp(): void
++    {
++        parent::setUp();
++        config(['services.paystack.secret_key' => 'sk_test_fake', 'commerce.platform_fee_bps' => 1000, 'commerce.dynamic_splits_enabled' => false]);
++        $this->owner = User::factory()->create();
++        $this->event = $this->lifecycleEvent($this->owner, true);
++        $this->fake(fn ($r) => Http::response(['status' => true, 'data' => ['reference' => $r['reference'], 'access_code' => 'fake']]));
++    }
++
++    private function fake(callable $callback, array $disputes = []): void
++    {
++        Http::swap(new \Illuminate\Http\Client\Factory);
++        Http::preventStrayRequests();
++        Http::fake(fn ($request) => str_contains($request->url(), '/dispute?')
++            ? Http::response(['status' => true, 'data' => $disputes, 'meta' => ['total' => count($disputes)]])
++            : $callback($request));
++    }
++
++    private function order(bool $paid = true): Order
++    {
++        $data = app(CheckoutService::class)->initialize(['checkout_token' => (string) Str::uuid(), 'customer' => ['first_name' => 'Ada', 'last_name' => 'Buyer', 'email' => 'isolated@example.com', 'phone' => '123'], 'items' => [['ticket_type_id' => $this->event->ticketTypes->first()->id, 'quantity' => 1]]], null);
++        $o = Order::where('public_id', $data['order']['public_id'])->firstOrFail();
++        if ($paid) {
++            $p = $o->payments()->first();
++            app(PaymentFinalizer::class)->finalizePaystack($p->reference, $this->transaction($p));
++        }
++
++        return $o->fresh();
++    }
++
++    private function transaction(Payment $p, array $overrides = []): array
++    {
++        return [...['id' => $p->provider_transaction_id ?? (string) (800000 + $p->id), 'reference' => $p->reference, 'amount' => $p->amount_minor, 'currency' => $p->currency, 'status' => 'success', 'fees' => 500], ...$overrides];
++    }
++
++    private function refund(Order $o): object
++    {
++        return app(RefundService::class)->request($this->event, $this->owner->id, $o, $o->items()->pluck('id')->all(), (string) Str::uuid(), 'Buyer requested refund');
++    }
++
++    private function refundData(object $r, array $overrides = []): array
++    {
++        return [...['id' => 700000 + $r->id, 'reference' => $r->reference, 'transaction' => Payment::findOrFail($r->payment_id)->provider_transaction_id, 'amount' => (int) $r->amount_minor, 'currency' => $r->currency, 'status' => 'processed'], ...$overrides];
++    }
++
++    public function test_reversed_payment_holds_admission_without_inventing_a_full_refund_or_releasing_stock(): void
++    {
++        $o = $this->order();
++        $p = $o->payments()->first();
++        $ticket = $o->items()->first()->tickets()->first();
++        $attendee = $o->attendees()->first();
++        $attendee->update(['entries' => 1, 'inside' => true]);
++        $snapshot = $o->items()->first()->only(['unit_price_minor', 'quantity', 'people_per_unit', 'line_total_minor']);
++        app(PaymentFinalizer::class)->finalizePaystack($p->reference, $this->transaction($p, ['status' => 'reversed']));
++        $this->assertSame('review', $p->fresh()->status);
++        $this->assertSame('refund_pending', $ticket->fresh()->status);
++        $this->assertSame('paid', $o->fresh()->status);
++        $this->assertSame(0, $p->fresh()->refunded_minor);
++        $this->assertSame(10000, $o->fresh()->total_minor);
++        $this->assertSame($snapshot, $o->items()->first()->only(array_keys($snapshot)));
++        $this->assertTrue($attendee->fresh()->inside);
++        $this->assertSame(1, app(InventoryService::class)->commitments([$ticket->ticket_type_id])[$ticket->ticket_type_id]['sold_units']);
++        $this->assertDatabaseHas('payment_resolutions', ['payment_id' => $p->id, 'reason' => 'provider_reversal', 'resolved_at' => null]);
++        $metrics = app(EventMetricsService::class)->metrics($this->event)['by_currency'][0];
++        $this->assertNull($metrics['refunds_minor']);
++        $this->assertNull($metrics['seller_net_minor']);
++        $this->assertNull($metrics['pending_settlement_minor']);
++    }
++
++    public function test_success_reverification_checks_identity_and_never_reissues_tickets(): void
++    {
++        $o = $this->order();
++        $p = $o->payments()->first();
++        app(PaymentFinalizer::class)->finalizePaystack($p->reference, $this->transaction($p, ['id' => '9999999']));
++        $this->assertSame('review', $p->fresh()->status);
++        $this->assertSame('refund_pending', $o->items()->first()->tickets()->first()->status);
++        $this->assertDatabaseCount('tickets', 1);
++        $this->assertDatabaseCount('commerce_deliveries', 1);
++    }
++
++    public function test_reconciliation_rechecks_a_success_after_a_refund_signal_and_applies_only_verified_local_items(): void
++    {
++        $o = $this->order();
++        $p = $o->payments()->first();
++        $r = $this->refund($o);
++        $refund = $this->refundData($r);
++        $this->fake(fn ($request) => Http::response(['status' => true, 'data' => str_contains($request->url(), '/refund?') ? [$refund] : $this->transaction($p, ['status' => 'reversed'])]));
++        app(FinancialWebhookService::class)->record(['event' => 'refund.processed', 'data' => ['transaction_reference' => $p->reference]]);
++        (new ReconcilePayment($p->id))->handle(app(PaystackService::class), app(PaymentFinalizer::class));
++        $this->assertSame('refunded', $o->fresh()->status);
++        $this->assertSame('success', $p->fresh()->status);
++        $this->assertSame(10000, $p->fresh()->refunded_minor);
++        $this->assertDatabaseHas('commerce_refunds', ['id' => $r->id, 'status' => 'processed']);
++        $this->assertDatabaseCount('tickets', 1);
++        Http::assertSentCount(3);
++    }
++
++    public function test_unknown_external_partial_refund_never_guesses_which_tickets_to_release(): void
++    {
++        $o = $this->order();
++        $p = $o->payments()->first();
++        $external = ['id' => 99901, 'reference' => 'external-refund', 'transaction' => $p->provider_transaction_id, 'amount' => 2000, 'currency' => 'NGN', 'status' => 'processed'];
++        $this->fake(fn ($request) => Http::response(['status' => true, 'data' => str_contains($request->url(), '/refund?') ? [$external] : $this->transaction($p, ['status' => 'reversed'])]));
++        $data = app(PaystackService::class)->verify($p->reference);
++        app(PaymentFinalizer::class)->finalizePaystack($p->reference, $data);
++        $this->assertSame('review', $p->fresh()->status);
++        $this->assertSame(0, $p->fresh()->refunded_minor);
++        $this->assertSame(0, $o->items()->first()->refunded_quantity);
++        $this->assertDatabaseCount('commerce_refunds', 0);
++    }
++
++    public function test_a_reversal_with_unavailable_refund_evidence_still_blocks_admission_and_retries(): void
++    {
++        $o = $this->order();
++        $p = $o->payments()->first();
++        $this->fake(fn ($request) => str_contains($request->url(), '/refund?') ? Http::response([], 503) : Http::response(['status' => true, 'data' => $this->transaction($p, ['status' => 'reversed'])]));
++        app(FinancialWebhookService::class)->record(['event' => 'charge.dispute.resolve', 'data' => ['transaction' => ['reference' => $p->reference]]]);
++        (new ReconcilePayment($p->id))->handle(app(PaystackService::class), app(PaymentFinalizer::class));
++        $this->assertSame('review', $p->fresh()->status);
++        $this->assertSame('refund_pending', $o->items()->first()->tickets()->first()->status);
++        $this->assertNull(DB::table('payment_reconciliations')->where('payment_id', $p->id)->value('finished_at'));
++    }
++
++    public function test_failed_refund_can_be_verified_again_by_id_after_a_later_provider_webhook(): void
++    {
++        $o = $this->order();
++        $r = $this->refund($o);
++        app(RefundService::class)->apply($r->id, $this->refundData($r, ['status' => 'failed']));
++        $this->assertDatabaseHas('commerce_refunds', ['id' => $r->id, 'status' => 'attention']);
++        app(FinancialWebhookService::class)->record(['event' => 'refund.processed', 'data' => ['id' => 700000 + $r->id]]);
++        // Older provider responses can omit the merchant refund reference; the stored ID still binds identity.
++        $data = $this->refundData($r);
++        unset($data['reference']);
++        $this->fake(fn () => Http::response(['status' => true, 'data' => $data]));
++        (new ProcessRefund($r->id))->handle(app(PaystackService::class), app(RefundService::class));
++        $this->assertSame('refunded', $o->fresh()->status);
++        Http::assertSent(fn ($request) => $request->method() === 'GET' && str_ends_with($request->url(), '/refund/'.(700000 + $r->id)));
++        Http::assertSentCount(1);
++    }
++
++    public function test_missing_payment_and_settlement_evidence_stays_unknown(): void
++    {
++        $o = $this->lifecycleOrder($this->event, 'paid', 1);
++        $metrics = app(EventMetricsService::class)->metrics($this->event)['by_currency'][0];
++        $this->assertSame(10000, $metrics['gross_minor']);
++        $this->assertNull($metrics['charged_minor']);
++        $this->assertNull($metrics['seller_net_minor']);
++        $this->assertNull($metrics['pending_settlement_minor']);
++        $this->assertNull($metrics['confirmed_settled_minor']);
++        $this->assertSame(1, $metrics['unverified_payment_items']);
++        $this->assertDatabaseCount('payments', 0);
++        $this->assertSame('paid', $o->fresh()->status);
++    }
++
++    public function test_verified_payment_without_allocation_does_not_become_pending_settlement(): void
++    {
++        $o = $this->order();
++        $o->allocations()->delete();
++        $metrics = app(EventMetricsService::class)->metrics($this->event)['by_currency'][0];
++        $this->assertSame(10000, $metrics['charged_minor']);
++        $this->assertSame(9000, $metrics['seller_net_minor']);
++        $this->assertNull($metrics['pending_settlement_minor']);
++        $this->assertNull($metrics['confirmed_settled_minor']);
++    }
++
++    public function test_an_unverified_success_flag_cannot_authorize_a_provider_refund(): void
++    {
++        $o = $this->order();
++        $o->payments()->update(['verified_at' => null]);
++        $this->actingAs($this->owner)->postJson('/api/event-operations/'.$this->event->id.'/orders/'.$o->public_id.'/refunds', ['request_key' => (string) Str::uuid(), 'order_item_ids' => $o->items()->pluck('id')->all(), 'reason' => 'Buyer requested refund'])->assertStatus(409);
++        $this->assertDatabaseCount('commerce_refunds', 0);
++        Http::assertSentCount(1); // Checkout initialization only.
++    }
++
++    public function test_partial_reversal_keeps_other_event_tickets_valid_and_restores_only_a_temporary_reversal_hold(): void
++    {
++        $other = $this->lifecycleEvent(User::factory()->create(), true);
++        $data = app(CheckoutService::class)->initialize(['checkout_token' => (string) Str::uuid(), 'customer' => ['first_name' => 'Ada', 'last_name' => 'Buyer', 'email' => 'isolated@example.com', 'phone' => '123'], 'items' => [['ticket_type_id' => $this->event->ticketTypes->first()->id, 'quantity' => 1], ['ticket_type_id' => $other->ticketTypes->first()->id, 'quantity' => 1]]], null);
++        $o = Order::where('public_id', $data['order']['public_id'])->firstOrFail();
++        $p = $o->payments()->first();
++        app(PaymentFinalizer::class)->finalizePaystack($p->reference, $this->transaction($p));
++        $p->refresh();
++        $item = $o->items()->where('event_id', $this->event->id)->first();
++        $otherItem = $o->items()->where('event_id', $other->id)->first();
++        $r = app(RefundService::class)->request($this->event, $this->owner->id, $o, [$item->id], (string) Str::uuid(), 'Buyer requested refund');
++        app(PaymentFinalizer::class)->finalizePaystack($p->reference, $this->transaction($p, ['status' => 'reversed']));
++        $this->assertSame('refund_pending', $otherItem->tickets()->first()->status);
++        $refund = $this->refundData($r);
++        $this->fake(fn ($request) => Http::response(['status' => true, 'data' => str_contains($request->url(), '/refund?') ? [$refund] : $this->transaction($p, ['status' => 'reversed'])]));
++        $verified = app(PaystackService::class)->verify($p->reference);
++        app(PaymentFinalizer::class)->finalizePaystack($p->reference, $verified);
++        app(PaymentFinalizer::class)->finalizePaystack($p->reference, $verified);
++        $this->assertSame('partially_refunded', $o->fresh()->status);
++        $this->assertSame('success', $p->fresh()->status);
++        $this->assertSame('refunded', $item->tickets()->first()->status);
++        $this->assertSame('valid', $otherItem->tickets()->first()->status);
++        $this->assertSame(10000, $p->fresh()->refunded_minor);
++        $this->assertSame(20000, $o->fresh()->total_minor);
++        $this->assertNotNull(DB::table('payment_resolutions')->where('payment_id', $p->id)->where('reason', 'provider_reversal')->value('resolved_at'));
++        $this->assertDatabaseCount('tickets', 2);
++        $this->assertDatabaseCount('commerce_deliveries', 1);
++    }
++
++    public function test_a_financial_webhook_during_verification_is_not_lost_when_the_job_finishes(): void
++    {
++        $o = $this->order();
++        $p = $o->payments()->first();
++        app(FinancialWebhookService::class)->record(['event' => 'refund.processed', 'data' => ['transaction_reference' => $p->reference]]);
++        $this->fake(function () use ($p) {
++            app(FinancialWebhookService::class)->record(['event' => 'charge.dispute.resolve', 'data' => ['transaction' => ['reference' => $p->reference]]]);
++
++            return Http::response(['status' => true, 'data' => $this->transaction($p)]);
++        });
++        (new ReconcilePayment($p->id))->handle(app(PaystackService::class), app(PaymentFinalizer::class));
++        $this->assertNull(DB::table('payment_reconciliations')->where('payment_id', $p->id)->value('finished_at'));
++        $this->assertSame('success', $p->fresh()->status);
++    }
++
++    public function test_reversal_cannot_clear_an_independent_unresolved_payment_review(): void
++    {
++        $o = $this->order();
++        $p = $o->payments()->first();
++        $r = $this->refund($o);
++        app(PaymentFinalizer::class)->finalizePaystack($p->reference, $this->transaction($p, ['currency' => 'USD']));
++        $data = $this->transaction($p, ['status' => 'reversed', '_verified_refunds' => [$this->refundData($r)]]);
++        app(PaymentFinalizer::class)->finalizePaystack($p->reference, $data);
++        $this->assertSame('review', $p->fresh()->status);
++        $this->assertDatabaseHas('payment_resolutions', ['payment_id' => $p->id, 'reason' => 'verification_mismatch', 'resolved_at' => null]);
++        $this->assertSame('refunded', $o->fresh()->status);
++    }
++
++    public function test_earnings_and_refund_history_are_owner_scoped(): void
++    {
++        $this->order();
++        $other = User::factory()->create();
++        $this->actingAs($other)->getJson('/api/event-operations/'.$this->event->id.'/earnings')->assertForbidden();
++        $this->actingAs($other)->getJson('/api/event-operations/'.$this->event->id.'/refunds')->assertForbidden();
++        $this->actingAs($this->owner)->getJson('/api/event-operations/'.$this->event->id.'/earnings')->assertOk()->assertJsonPath('data.by_currency.0.charged_minor', 10000);
++    }
++
++    public function test_a_settled_flag_without_settlement_evidence_is_unknown(): void
++    {
++        $o = $this->order();
++        $o->allocations()->update(['settlement_status' => 'settled']);
++        $metrics = app(EventMetricsService::class)->metrics($this->event)['by_currency'][0];
++        $this->assertNull($metrics['confirmed_settled_minor']);
++        $this->assertNull($metrics['pending_settlement_minor']);
++        $this->assertSame(1, $metrics['unknown_settlement_items']);
++    }
++
++    public function test_reversal_admission_hold_prevents_entry_and_allows_an_actual_exit(): void
++    {
++        $o = $this->order();
++        $p = $o->payments()->first();
++        $ticket = $o->items()->first()->tickets()->first();
++        $o->attendees()->first()->update(['inside' => true, 'entries' => 1]);
++        $gate = DB::table('event_entrances')->insertGetId(['event_id' => $this->event->id, 'name' => 'Main', 'active' => true, 'opens_at' => '2020-01-01', 'closes_at' => '2040-01-01']);
++        app(PaymentFinalizer::class)->finalizePaystack($p->reference, $this->transaction($p, ['status' => 'reversed']));
++        $this->actingAs($this->owner)->postJson('/api/event-operations/'.$this->event->id.'/admission/lookup', ['token' => $ticket->token, 'entrance_id' => $gate])->assertStatus(422);
++        $result = app(\App\Services\AdmissionService::class)->move($this->event, $this->owner->id, ['token' => $ticket->token, 'entrance_id' => $gate, 'direction' => 'out', 'count' => 1, 'request_key' => (string) Str::uuid()]);
++        $this->assertSame('recorded', $result['outcome']);
++        $this->assertSame(0, $ticket->attendees()->where('inside', true)->count());
++        $this->assertSame('refund_pending', $ticket->fresh()->status);
++    }
++
++    public function test_a_refund_provider_id_cannot_be_rebound_to_a_different_refund(): void
++    {
++        $o = $this->order();
++        $r = $this->refund($o);
++        app(RefundService::class)->apply($r->id, $this->refundData($r, ['status' => 'pending']));
++        app(RefundService::class)->apply($r->id, $this->refundData($r, ['id' => 999999]));
++        $this->assertDatabaseHas('commerce_refunds', ['id' => $r->id, 'provider_id' => (string) (700000 + $r->id), 'status' => 'attention']);
++        $this->assertSame(0, $o->items()->first()->refunded_quantity);
++        $this->assertSame('refund_pending', $o->items()->first()->tickets()->first()->status);
++    }
++
++    public function test_a_truncated_refund_history_is_not_treated_as_a_complete_reversal(): void
++    {
++        $o = $this->order();
++        $p = $o->payments()->first();
++        $r = $this->refund($o);
++        $this->fake(fn ($request) => Http::response(['status' => true, 'data' => str_contains($request->url(), '/refund?') ? [$this->refundData($r)] : $this->transaction($p, ['status' => 'reversed']), 'meta' => ['pageCount' => 2]]));
++        $data = app(PaystackService::class)->verify($p->reference);
++        app(PaymentFinalizer::class)->finalizePaystack($p->reference, $data);
++        $this->assertSame('review', $p->fresh()->status);
++        $this->assertSame(0, $p->fresh()->refunded_minor);
++        $this->assertSame('refund_pending', $o->items()->first()->tickets()->first()->status);
++    }
++
++    public function test_a_known_refund_does_not_explain_away_a_separate_chargeback(): void
++    {
++        $o = $this->order();
++        $p = $o->payments()->first();
++        $r = $this->refund($o);
++        $refund = $this->refundData($r);
++        $this->fake(fn ($request) => Http::response(['status' => true, 'data' => str_contains($request->url(), '/refund?') ? [$refund] : $this->transaction($p, ['status' => 'reversed'])]), [['id' => 123, 'transaction' => ['id' => $p->provider_transaction_id]]]);
++        app(PaymentFinalizer::class)->finalizePaystack($p->reference, app(PaystackService::class)->verify($p->reference));
++        $this->assertSame('review', $p->fresh()->status);
++        $this->assertSame(10000, $p->fresh()->refunded_minor);
++        $this->assertSame('refunded', $o->fresh()->status);
++        $this->assertDatabaseHas('payment_resolutions', ['payment_id' => $p->id, 'reason' => 'provider_reversal', 'resolved_at' => null]);
++        $this->assertDatabaseCount('commerce_refunds', 1);
++    }
++
++    public function test_phase_three_performance_baseline(): void
++    {
++        $samples = ['capture' => [], 'duplicate' => [], 'refund' => [], 'metrics' => []];
++        $queries = [];
++        for ($n = 0; $n < 7; $n++) {
++            $o = $this->order(false);
++            $p = $o->payments()->first();
++            $measure = function (string $name, callable $action) use (&$samples, &$queries) {
++                DB::flushQueryLog();
++                DB::enableQueryLog();
++                $start = hrtime(true);
++                $action();
++                $samples[$name][] = (hrtime(true) - $start) / 1e6;
++                $queries[$name][] = count(DB::getQueryLog());
++                DB::disableQueryLog();
++            };
++            $measure('capture', fn () => app(PaymentFinalizer::class)->finalizePaystack($p->reference, $this->transaction($p)));
++            $p->refresh();
++            $measure('duplicate', fn () => app(PaymentFinalizer::class)->finalizePaystack($p->reference, $this->transaction($p)));
++            $r = $this->refund($o);
++            $measure('refund', fn () => app(RefundService::class)->apply($r->id, $this->refundData($r)));
++            $measure('metrics', fn () => app(EventMetricsService::class)->metrics($this->event));
++        }
++        foreach ($samples as $name => $values) {
++            sort($values);
++            sort($queries[$name]);
++            fwrite(STDOUT, sprintf("\nPHASE3 %s median=%.3fms queries=%d max=%.3fms", $name, $values[3], $queries[$name][3], max($values)));
++        }
++        $this->assertDatabaseCount('tickets', 7);
++        $this->assertDatabaseCount('commerce_deliveries', 7);
++    }
++}

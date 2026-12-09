@@ -3,6 +3,7 @@ export const financialRows = [
   ['discounts_minor', 'Discounts at purchase'],
   ['charged_minor', 'Paid before refunds'],
   ['refunds_minor', 'Confirmed refunds'],
+  ['ticket_revenue_minor', 'Ticket revenue after refunds'],
   ['platform_fee_minor', 'Original platform fees'],
   ['platform_fee_reversed_minor', 'Platform fees returned'],
   ['provider_fee_minor', 'Confirmed payment fees (paid by Rush Hour)'],

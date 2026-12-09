@@ -39,26 +39,40 @@ const createVisitorId = () => {
 
 export const getVisitorId = () => {
   if (memoryVisitorId) return memoryVisitorId
-  try {
-    const existing = localStorage.getItem(VISITOR_STORAGE_KEY)
-
-    if (typeof existing === 'string' && UUID.test(existing)) {
-      memoryVisitorId = existing.toLowerCase()
-      return memoryVisitorId
+  for (const storageName of ['localStorage', 'sessionStorage']) {
+    try {
+      const existing = globalThis[storageName].getItem(VISITOR_STORAGE_KEY)
+      if (typeof existing === 'string' && UUID.test(existing)) {
+        memoryVisitorId = existing.toLowerCase()
+        break
+      }
+    } catch {
+      /* Storage is optional. */
     }
-  } catch {
-    /* Tracking must still work within this page when storage is blocked. */
   }
-  memoryVisitorId = createVisitorId()
-  try {
-    localStorage.setItem(VISITOR_STORAGE_KEY, memoryVisitorId)
-  } catch {
-    /* Keep the same in-memory identifier for the visit and checkout. */
+  memoryVisitorId ||= createVisitorId()
+  for (const storageName of ['localStorage', 'sessionStorage']) {
+    try {
+      globalThis[storageName].setItem(VISITOR_STORAGE_KEY, memoryVisitorId)
+    } catch {
+      /* Keep the same in-memory identifier when browser storage is blocked. */
+    }
   }
   return memoryVisitorId
 }
 
-export const trackEventView = async (eventId, { sourceCode = null } = {}) => {
+let pendingTracking = Promise.resolve()
+export const settleEventTracking = () =>
+  Promise.race([
+    pendingTracking.catch(() => {}),
+    new Promise((resolve) => setTimeout(resolve, 250)),
+  ])
+export const trackEventView = (eventId, options) => {
+  pendingTracking = pendingTracking.catch(() => {}).then(() => postEventView(eventId, options))
+  return pendingTracking
+}
+
+const postEventView = async (eventId, { sourceCode = null } = {}) => {
   const payload = {
     visitor_id: getVisitorId(),
   }
@@ -72,7 +86,7 @@ export const trackEventView = async (eventId, { sourceCode = null } = {}) => {
   try {
     await post()
   } catch (error) {
-    // One bounded retry is safe: Laravel deduplicates event + visitor + hour.
+    // One bounded retry is safe: Laravel deduplicates event + visitor + hour + source.
     const status = error.response?.status
     if (error.code === 'ERR_CANCELED' || (status && status < 500)) throw error
     await post()

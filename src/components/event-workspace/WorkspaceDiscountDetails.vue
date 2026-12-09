@@ -1,6 +1,7 @@
 <script setup>
 import MoneyAmount from '@/components/MoneyAmount.vue'
 import { computed } from 'vue'
+import { formatMoneyMinor } from '@/utils/dashboardFormat'
 import WorkspaceCopyButton from './WorkspaceCopyButton.vue'
 import WorkspaceDiscountIcon from './WorkspaceDiscountIcon.vue'
 import WorkspaceDiscountGuests from './WorkspaceDiscountGuests.vue'
@@ -13,11 +14,13 @@ const props = defineProps({
 })
 defineEmits(['action', 'notify', 'navigate'])
 const state = computed(() => (props.item ? props.codeStatus(props.item) : ''))
+const reportMoney = (value) =>
+  value == null
+    ? 'Not yet known'
+    : formatMoneyMinor(value, props.item.currency, { fractionDigits: 2 })
 const used = computed(() => Math.max(0, Number(props.item?.used) || 0))
 const reserved = computed(() => Math.max(0, Number(props.item?.reserved) || 0))
-const remaining = computed(() =>
-  Math.max(0, Number(props.item?.limit || 0) - used.value - reserved.value),
-)
+const remaining = computed(() => props.item?.remaining_uses ?? null)
 const status = {
   available: ['Ready for guests', 'Guests can use your code when they buy tickets.'],
   paused: ['Paused for now', 'Your code is saved, but guests cannot use it while paused.'],
@@ -80,10 +83,18 @@ const statusText = computed(() =>
               ? 'Your first purchase with this code will appear here.'
               : `${used} ${used === 1 ? 'order used' : 'orders used'} your discount.`
           }}</small>
+          <small v-if="item.report"
+            >{{ item.report.product_units }} tickets purchased ·
+            {{ item.report.discounted_product_units }} received a discount</small
+          >
+          <small v-if="item.report"
+            >Discounts given: {{ reportMoney(item.report.discounts_minor) }} · Ticket revenue after
+            refunds: {{ reportMoney(item.report.ticket_revenue_minor) }}</small
+          >
         </article>
         <article>
           <span><WorkspaceDiscountIcon name="ticket" />Uses left for your code</span
-          ><strong>{{ remaining }}</strong
+          ><strong>{{ remaining ?? 'Not yet known' }}</strong
           ><small>{{
             reserved
               ? `${reserved} ${reserved === 1 ? 'use is' : 'uses are'} held while checkout finishes.`

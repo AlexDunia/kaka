@@ -18,7 +18,11 @@ import {
 import { formatMoneyMinor } from '@/utils/dashboardFormat'
 import { useWorkspacePrivacy } from '@/composables/useWorkspacePrivacy'
 import { financialRows, financeStatus, refundIntention } from './financialModel'
-const props = defineProps({ eventId: [String, Number], purchasesOnly: Boolean })
+const props = defineProps({
+  eventId: [String, Number],
+  purchasesOnly: Boolean,
+  filters: { type: Object, default: () => ({}) },
+})
 const auth = useAuthStore(),
   dashboard = useDashboardStore(),
   events = useEventStore()
@@ -49,7 +53,7 @@ const emit = defineEmits(['changed'])
 let generation = 0,
   timer,
   active = true
-const scope = computed(() => `${auth.user?.id}:${props.eventId}`)
+const scope = computed(() => `${auth.user?.id}:${props.eventId}:${JSON.stringify(props.filters)}`)
 async function load(
   page = purchases.value?.current_page || 1,
   refundPage = refunds.value?.current_page || 1,
@@ -61,9 +65,14 @@ async function load(
   foregroundReading.value = !background
   try {
     const results = await Promise.all([
-      getEventEarnings(props.eventId),
-      getPurchases(props.eventId, { page, per_page: 30, q: search.value.trim() || undefined }),
-      getRefunds(props.eventId, refundPage),
+      getEventEarnings(props.eventId, { ...props.filters, q: search.value.trim() || undefined }),
+      getPurchases(props.eventId, {
+        ...props.filters,
+        page,
+        per_page: 30,
+        q: search.value.trim() || undefined,
+      }),
+      getRefunds(props.eventId, refundPage, props.filters),
     ])
     if (!active || version !== generation) return
     const changed =
@@ -163,10 +172,6 @@ watch(
     clearInterval(timer)
     if (!auth.user?.id) return
     void load(1, 1)
-    timer = setInterval(() => {
-      if (document.visibilityState !== 'hidden' && !busy.value)
-        void load(undefined, undefined, { background: true })
-    }, 15000)
   },
   { immediate: true },
 )
@@ -190,6 +195,14 @@ onBeforeUnmount(() => {
           <p>
             Original purchase amounts stay unchanged. Ticket earnings and confirmed payouts are
             shown separately.
+          </p>
+          <p v-if="metrics?.period">
+            {{
+              metrics.period.lifetime
+                ? 'All-time totals'
+                : `${metrics.period.from || 'Start'} to ${metrics.period.until || 'now'}`
+            }}
+            · {{ metrics.period.timezone }}
           </p>
         </div>
         <div class="rhe-ledger">

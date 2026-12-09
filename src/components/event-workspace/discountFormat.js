@@ -16,6 +16,7 @@ export function discountToApi(offer) {
     code: offer.code.trim().toUpperCase(),
     name: offer.name.trim(),
     partner: offer.partner.trim() || null,
+    promoter_id: offer.promoter_id || null,
     type: offer.type,
     value: offer.type === 'fixed' ? Math.round(Number(offer.value) * 100) : Number(offer.value),
     usage_limit: Number(offer.limit),

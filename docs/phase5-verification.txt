@@ -1,0 +1,146 @@
+Phase 5 — Promoter ownership and attribution
+
+Outcome
+Implemented locally. Ready for staging end-to-end testing after the migration.
+No live migration, real payment, customer record change or Phase 6 work was performed.
+
+Reused
+Existing event ownership checks, Sanctum/CSRF/rate limits, share links, discount partner labels,
+visitor UUID/hash, order items, discount redemption snapshots, payment retry path and financial reports.
+Promoters need only an event-scoped ID and display name. Ownership is optional.
+
+Confirmed corrections
+- Replaced the slow derived buyer-source query with an SQL subquery; batched default-link reads.
+- Removed an unused eager load from grouped purchase pagination.
+- Discount lists request include_report=0; financial detail keeps the existing full report.
+- Different tagged sources no longer overwrite one another's observations in the same hour.
+  Overall hourly page-view counts remain deduplicated. Returning to an earlier source updates recency.
+- A reproduced A/B/A revisit within 200 ms exposed whole-second timestamp truncation.
+  The existing viewed_at column now preserves fractional seconds; the regression passes.
+- Same-event source query changes are tracked without reloading the event.
+- Free registrations use the existing visitor attribution path. Tracking failures cannot stop checkout.
+  Existing bounded retry remains; checkout waits at most 250 ms for in-flight tracking.
+- Visitor ID uses available local/session storage, with a memory fallback.
+- Assigned app labels are distinguished from verified traffic sources.
+
+Attribution examples
+- Code owner A + link owner B: B receives the single combined credit per item; both records survive.
+- Code and link owned by A: each item is credited once to A.
+- No attributed link owner + code owner A: only items with an actual discount receive A's credit.
+- No reliable ownership: unknown. Legacy partner text is not converted into an invented identity.
+Snapshots preserve IDs and display names at order creation. Renames, reassignment, payment retries
+and confirmed refunds do not rewrite them. Existing retained-unit and net-revenue rules remain authoritative.
+Combined promoter reporting and notifications remain Phase 6.
+
+Database and API
+One migration: database/migrations/2026_12_06_000001_add_event_promoter_attribution.php
+- event_promoters: event ID, stable ID, name and timestamps.
+- Nullable promoter_id on existing discounts/share links; nullable assigned channel on share links.
+- Nullable promoter_attribution JSON on existing order items.
+- Source-aware hourly uniqueness and fractional viewed_at precision on existing traffic observations.
+- Only existing source keys are carried forward; historical ownership stays null.
+The migration is forward-only because merging distinct observations would lose history.
+Laravel's documented dateTime precision/change support is used:
+https://laravel.com/docs/12.x/migrations#column-method-datetime
+
+Added GET/POST /api/event-operations/{event}/promoters and
+PUT /api/event-operations/{event}/promoters/{promoter}.
+Added PUT /api/dashboard/events/{event}/share-links/{link}.
+Existing discount/share-link writes accept optional promoter_id; links also accept optional channel.
+Existing discount reads retain full reports by default; include_report=0 omits financial detail.
+Free registration accepts an optional visitor_id UUID. Existing callers remain supported.
+
+Security
+Owner-only writes follow existing discount/link permissions; manager staff cannot change ownership.
+Tests reject unauthenticated/non-owner requests, foreign promoters, foreign links and invalid fields.
+Checkout resolves ownership on the server; browser-supplied promoter claims are not used for credit.
+Names are escaped in the UI. There are no promoter accounts, contact fields, commissions or payouts.
+
+Performance — isolated SQLite, one warm-up then median of three reads
+Purchase volume       10           100          1,000
+Overview queries      29           29           29
+Overview ms           28.234       40.219       84.651
+Purchases queries     12           12           12
+Purchases ms          36.570       55.746       49.846
+Discount list queries 4            4            4
+Discount list ms      7.923        8.129        9.182
+No query count grew with purchase volume.
+At 1,000 purchases: Overview 8,781 bytes; purchases 26,760 bytes (bounded current page);
+discount list 938 bytes. The baseline slow Overview was approximately 2.2 seconds / 36 queries;
+baseline grouped purchases used 13 queries; full discount reads used 5 queries / 1,922 bytes.
+The optional full discount report remains available (1,973 bytes in the small reporting fixture).
+Earnings: 3 queries, 1,129 bytes, 6.525 ms in the reporting fixture.
+Existing earnings SSR regression: median 11.476 ms, 17,005 bytes, ten samples.
+These are local test measurements, not production or low-powered-device guarantees.
+
+Executed verification
+Backend, C:/Users/HP/kakabackend:
+php vendor/pestphp/pest/bin/pest tests/Feature/PromoterAttributionTest.php tests/Feature/PromoterMigrationTest.php tests/Feature/ReportingGrowthTest.php tests/Feature/PaymentIntegrityTest.php tests/Feature/CommercePaymentLifecycleTest.php tests/Feature/SharedReportingTest.php tests/Feature/DashboardAnalyticsTest.php tests/Feature/DiscountCreationSecurityTest.php tests/Feature/AttendeesSalesReportingTest.php --do-not-cache-result
+Result: 99 tests passed, 897 assertions. In-memory databases only.
+Coverage includes mixed items, same/different owners, no attribution, historical unknowns, rename,
+reassignment, retry, free/fully discounted orders, refunds, migration preservation and unique constraints.
+Phase 3 reversal/refund/duplicate-payment and Phase 4 reporting regressions pass.
+Pint formatting checks passed on the newly added backend files; changed attribution/model code was formatted.
+
+Frontend, C:/Users/HP/kaka:
+node scripts/check-promoter-tracking.mjs
+node scripts/check-promoter-ownership.mjs
+node scripts/check-discount-form.mjs
+node scripts/check-discount-table.mjs
+node scripts/check-promotion-communication.mjs
+node scripts/check-promotion-loading.mjs
+node scripts/check-promotion-shell-loading.mjs
+node scripts/check-earnings.mjs
+All passed. Checks cover bounded retry, network failure, visitor reload, ordered observations,
+bounded checkout wait, paginated controls, stable rename, permission failure/retry, stale responses,
+escaped accessible markup, existing forms and rendering.
+Targeted ESLint and production Vite build passed.
+
+Phase 5 files added or modified (unrelated pre-existing work is preserved)
+Backend:
+app/Models/EventPromoter.php
+app/Models/EventDiscount.php
+app/Models/EventShareLink.php
+app/Models/EventTrafficView.php
+app/Models/OrderItem.php
+app/Http/Controllers/Api/EventPromoterController.php
+app/Http/Controllers/Api/DashboardController.php
+app/Http/Controllers/Api/EventDiscountController.php
+app/Http/Controllers/Api/EventOperationsController.php
+app/Services/Commerce/CheckoutService.php
+app/Services/Commerce/DiscountService.php
+app/Services/Commerce/FreeRegistrationService.php
+app/Services/Dashboard/EventAttributionService.php
+app/Services/Dashboard/DashboardAnalyticsService.php
+routes/api.php
+database/migrations/2026_12_06_000001_add_event_promoter_attribution.php
+tests/Feature/PromoterAttributionTest.php
+tests/Feature/PromoterMigrationTest.php
+tests/Feature/ReportingGrowthTest.php
+Frontend:
+src/services/eventPromoterService.js
+src/services/eventViewService.js
+src/services/dashboardShareService.js
+src/components/event-workspace/WorkspacePromoterField.vue
+src/components/event-workspace/WorkspaceDiscountForm.vue
+src/components/event-workspace/WorkspacePromote.vue
+src/components/event-workspace/WorkspaceViews.vue
+src/components/event-workspace/promotionModel.js
+src/components/event-workspace/discountFormat.js
+src/pages/EventDetails.vue
+src/pages/Checkout.vue
+scripts/check-promoter-ownership.mjs
+scripts/check-promoter-tracking.mjs
+scripts/check-promotion-communication.mjs
+docs/phase5-verification.txt
+
+Integration and remaining limits
+Deploy the backend migration and code before the new frontend. In the backend run php artisan migrate,
+then php artisan queue:restart for existing long-running workers. Refresh route caches through the
+existing deployment procedure if route caching is enabled. Build the frontend with npm run build.
+No API credential, queue timeout, provider configuration or frontend environment change is required.
+Verify the migration on the production database engine in staging before production rollout.
+Real devices, viewport layout, authentication redirects and a real provider flow still need staging E2E.
+Blocked storage, a changed browser/device or tracking that never reaches the server can leave attribution
+unknown. Tracking does not fabricate credit or delay purchase beyond the bounded wait.
+Stop after Phase 5.

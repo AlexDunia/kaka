@@ -1,0 +1,246 @@
+Phase 6 — Connected reporting and notifications
+Verified locally on 8 December 2026. Stop after Phase 6.
+
+Outcome
+Implementation and isolated verification are complete. Ready for staging integration/E2E after
+the deployment steps below. Visual viewport/device verification remains blocked: the browser
+automation host was unavailable. This is not a production-release approval. Existing authentication
+failures outside this phase remain release blockers; see limitations below.
+No live migration, customer record change, real payment or notification to an actual organiser occurred.
+
+Existing infrastructure reused
+EventMetricsService financial/retained-unit calculations; purchase-time promoter snapshots;
+event ownership and Sanctum/CSRF/rate limits; existing purchase, registration and earnings views;
+durable automation runs, inbox, delivery claims, preferences, controls, retry budgets, scheduler,
+mail transport and operational health. No dependency, database table, queue or background job added.
+PromotionNotifications contains the new rules within the existing automation infrastructure.
+
+Approved policy implemented
+- NGN code ticket-revenue milestones: 100,000 / 500,000 / 1,000,000 / 5,000,000 / 10,000,000 naira.
+- Other currencies have no revenue milestones. Unknown evidence in another currency cannot
+  suppress an otherwise supported NGN milestone.
+- Promoter milestones: 10 / 50 / 100 / 500 / 1,000 retained units; free registrations are labelled.
+- Low availability once per ticket type at <=10% remaining, counting active checkout holds.
+- Sold out once per ticket type, requiring fulfilled sold units rather than pending holds.
+- Promotional links use the existing weekly schedule and exact UTC, end-exclusive cohort window.
+- Only the highest newly reached milestone is recorded. Confirmed refunds affect current reports;
+  recrossing consumed thresholds does not resend. Historical notification facts remain frozen/as-of.
+- Existing delivery preferences, global/rule controls, recipient caps and delivery expiry still apply.
+
+Confirmed defects corrected
+- Exact notification timestamps were missing from purchase-detail filtering and period labelling.
+- Fully discounted checkout needed to queue evaluation after zero-charge fulfillment.
+- Verified recovery from temporary payment review needed to requeue deferred milestones.
+- Failure recording outside the marker lock could overwrite a concurrent purchase's fresh work.
+  Evaluation, rollback and retry-state recording now share the locked transaction.
+- ID-only evaluation ordering could repeatedly prefer a busy old entity over older pending work.
+  A failing regression reproduced this; processing now orders by due_at, then ID.
+- MySQL SUM values produced string counts in grouped purchase JSON. Counts retain their integer contract.
+- Migration reruns failed after partial DDL. Guards now cover tables, columns, precision, indexes
+  and the separate column/foreign-key checkpoint without replacing historical ownership or purchases.
+- Durable inbox identities/read state replace synthetic frontend updates. Failed writes do not
+  invent read timestamps. Pagination, event scoping, retry, teardown and deployment-base links work.
+- Free-registration destinations reuse the existing registration list instead of its blocked earnings
+  route; promoter/link/currency/time filters apply to both registration orders and their attendees.
+- Existing rule-count and migration-stage test fixtures were updated for the four added categories.
+
+Reporting and cross-page examples actually tested
+- Code owner A plus link owner B: independent code/link reports may overlap; B receives combined
+  credit once per item. A's combined total is empty. A mixed two-item purchase reports 2 retained
+  units, NGN 190.00 ticket revenue and NGN 10.00 discounts for B, matching filtered earnings/purchases.
+- Without a link owner, discount fallback credits only the item that received a discount.
+- Twelve NGN 100,000 tickets with 10% discount report NGN 1,080,000 ticket revenue. Only the
+  NGN 1,000,000 code milestone and the promoter's 10-unit milestone are recorded.
+- Full refund then recrossing leaves those original notifications unchanged and unduplicated.
+- Later purchases outside a weekly window do not enter its linked earnings/purchase results.
+- Twelve free registrations reconcile with filtered registration/attendee lists; inventory links
+  retain the ticket-type filter. Renaming/reassignment does not rewrite purchase-time ownership.
+- Historical purchases with no snapshot remain unassigned; unknown financial evidence remains unknown.
+
+API contracts
+New owner-only GET /api/event-operations/{event}/promoters/{promoter}/report returns data containing:
+promoter, combined/link/discount metrics, and paginated individual links/codes (20 per page).
+link_page and code_page select the independent breakdown pages; promoter names remain paginated at 50.
+Existing reporting endpoints accept event-scoped promoter_id, attribution=combined|link|discount,
+currency, link_id, from_at and until_at. Timestamp windows require offsets and exclude their end.
+Existing organiser inbox/list/unread-count/read-all endpoints accept optional owned event_id.
+Read-all retains the existing explicit through_id high-water mark. Individual read APIs are unchanged.
+No existing caller must send the new optional parameters.
+
+Reliability, security and cost controls
+Canonical commerce transactions upsert coalesced evaluation markers in the existing runs table.
+Activity arriving during an evaluation waits for its marker, then schedules fresh work after commit.
+Duplicate workers, callbacks and deliveries retain database uniqueness/claim protection.
+Evaluation batches cap at 200 entities; the existing scheduler normally uses 100.
+Failed evaluation uses the existing five-attempt budget and delays; terminal failures remain visible
+in automation health and sanitized logs. Independent scheduled work and committed deliveries still drain.
+Pending holds do not count as sales; availability is rechecked before external delivery, including
+after restocking or hold expiry. No new polling, per-purchase job or notification rule editor was added.
+Owner/foreign-event validation and escaped UI values were tested. Existing admission/refund/reversal
+protections, independent ticket holds, chargeback review, provider-timeout recovery and 45-second
+reconciliation timeout versus queue retry reservations passed their regressions.
+
+Actual backend verification (overlapping cohorts; do not add these counts)
+All commands ran from C:/Users/HP/kakabackend with --do-not-cache-result.
+1. Relevant full SQLite cohort: 209 passed, 1 skipped, 1,561 assertions, 166.68s:
+   php vendor/pestphp/pest/bin/pest tests/Feature/ConnectedPromotionsTest.php tests/Feature/PromoterAttributionTest.php tests/Feature/PromoterMigrationTest.php tests/Feature/SharedReportingTest.php tests/Feature/ReportingGrowthTest.php tests/Feature/PaymentIntegrityTest.php tests/Feature/CommercePaymentLifecycleTest.php tests/Feature/EventLifecycleIntegrityTest.php tests/Feature/RegistrationAdmissionTest.php tests/Feature/OrganizerPublicationAutomationTest.php tests/Feature/OrganizerMilestoneAutomationTest.php tests/Feature/OrganizerScheduledAutomationTest.php tests/Feature/OrganizerSettlementAutomationTest.php tests/Feature/OrganizerNotificationApiTest.php tests/Feature/AutomationAdministrationTest.php --do-not-cache-result
+2. Remaining Phase 5 baseline: DashboardAnalyticsTest, DiscountCreationSecurityTest and
+   AttendeesSalesReportingTest: 20 passed, 337 assertions, 27.73s.
+3. After the final payment/currency recovery corrections: ConnectedPromotionsTest + PaymentIntegrityTest:
+   SQLite 44 passed / 284 assertions / 36.06s; MySQL 44 passed / 284 assertions / 184.07s.
+4. After registration-destination integration: ConnectedPromotionsTest + RegistrationAdmissionTest +
+   AttendeesSalesReportingTest + SharedReportingTest + OrganizerScheduledAutomationTest:
+   SQLite 69 passed, 1 skipped, 632 assertions, 74.06s. The skipped test requires a MySQL query plan.
+5. MySQL SharedReportingTest + AutomationAdministrationTest + OrganizerAutomationSchemaMigrationTest:
+   28 passed, 275 assertions, 255.19s. This includes the numeric-response corrections and preserved
+   existing authentication records through the historical automation migration stage.
+6. MySQL contention: all 8 OrganizerAutomationConcurrencyTest cases passed, including simultaneous
+   publication, delivery, payment callbacks, registrations, preferences, admin retry, scheduled work
+   and promotion evaluation versus a waiting activity writer. No socket mail transport was used.
+7. Final MySQL exact-window/free-destination checks: 2 passed, 18 assertions, 81.93s.
+8. MySQL migration recovery helper: PASS with 1,500 historical observations. It forced error 1205
+   after partial DDL, simulated the separate FK checkpoint, reran successfully, preserved nullable
+   ownership and original fields, enforced source uniqueness, retained .123456 precision and reran
+   again after adding a new source observation. Only generated test databases were created/dropped.
+9. Pint --test passed on 20 Phase 6 PHP files. Targeted git diff --check passed.
+
+MySQL invocation used for the above engine checks:
+APP_ENV=testing DB_CONNECTION=mysql DB_HOST=127.0.0.1 DB_PORT=3318 DB_USERNAME=root DB_PASSWORD=
+DB_DATABASE=mysql DB_URL= php scripts/test-isolated-database.php <test files> --do-not-cache-result
+The helper creates and removes a random rushhour_phase01_test_* database; it never resets the
+configured application database. Port 3318 belonged to a disposable local MySQL 8.0.42 instance.
+Migration helper: APP_ENV=testing PHASE6_MYSQL_PORT=3318 DB_HOST=127.0.0.1 DB_USERNAME=root
+DB_PASSWORD= php scripts/test-promoter-migration.php
+These are test-server settings, not production configuration instructions.
+
+Actual frontend verification
+Passed node scripts/check-<name>.mjs for:
+connected-promotions, promoter-ownership, promoter-tracking, promotion-communication,
+promotion-loading, promotion-shell-loading, discount-form, discount-table, earnings, event-money,
+weekly-sales, overview-navigation, attendee-copy, attendee-loading and door-workspace.
+These cover durable read state, failure/retry, cursor deduplication, no idle polling, teardown,
+stale responses, report filters, free-registration destinations, escaped labels, base-aware links,
+navigation history, reduced motion, and existing reporting/admission presentation behavior.
+Targeted ESLint passed. Final npm run build passed (720 modules; 21.97s).
+The current earnings SSR sample was 27.68ms median / 17,005 bytes (10 samples).
+No new layout/style redesign, package installation or wearable application was introduced.
+
+Performance measurements — MySQL 8.0.42, warm-up then median of three kernel requests
+Purchases in selected event          10             100             1,000
+Promoter report queries              10              10                10
+Promoter report median ms        43.978          76.188           310.467
+Promoter report bytes             4,864           4,915             4,966
+Filtered purchase queries            13              13                13
+Filtered purchase median ms      83.232         103.500           227.679
+Filtered purchase bytes           9,447          27,412            28,433
+Inbox queries                         2               2                 2
+Inbox median ms                  10.492           7.125            10.155
+Inbox bytes                         736             736               736
+At 1,000 orders: 100 queue calls used 200 SQL queries / 539.173ms and retained only 3 entity markers.
+Evaluating those markers used 43 SQL queries / 256.145ms; the next idle tick used 1 query / 2.975ms.
+The inbox list uses a 20-row client page; purchase lists are paginated. Report breakdowns cap at 20.
+These are local fixtures and server/kernel measurements, not network latency or a production SLO.
+The benchmark includes verified order/payment/allocation snapshots, not 1,000 fully populated guest lists.
+Constant query counts do not imply constant aggregation time or prove million-user capacity.
+No additional index, rollup database or cache infrastructure was justified by this focused verification.
+
+Migration/deployment and recovery — instructions only, not executed on live data
+1. Use staging on the approved MySQL 8.0 target first. Back up and verify restore before production.
+   Rehearse against representative production-scale traffic history; the 1,500-row exercise does not
+   establish a maintenance-window duration for a large production table.
+2. Pause checkout/tracking/editor writers, existing workers and scheduler for the schema window.
+   Inspect long transactions/metadata-lock waiters and arrange a bounded lock wait on the migration
+   connection through the existing deployment tooling. A setting in a separate mysql CLI session
+   does not configure Artisan's session. Preserve queued/provider events for existing recovery paths.
+3. Deploy the backend, then run its pending migrations with the existing production deployment
+   procedure (php artisan migrate --force). Phase 5's migration is now resumable. Phase 6 adds only
+   four insert-or-ignore control rows in 2026_12_06_000002_add_promotion_notification_controls.php.
+4. On an interrupted migration, keep writers paused, retain all tables/columns/records, inspect the
+   blocking condition, remove the blocker safely and rerun the same guarded forward migration.
+   Verify source-key preservation, DATETIME(6), both promoter FKs, the new source-aware unique index,
+   removal of the old hourly-only index and unchanged historical ownership before resuming traffic.
+   Do not run down(), migrate:rollback or migrate:fresh on an existing development/production DB.
+5. Verify migrate:status and existing operational health, refresh route/config caches through the
+   normal deployment procedure and restart existing long-lived workers (php artisan queue:restart).
+   Keep organizer-automations:dispatch on its existing every-minute scheduler and current queue.
+   Existing global/rule switches and ORGANIZER_AUTOMATION_* email/test-mode settings remain authoritative.
+   No new worker, queue timeout, threshold environment variable or frontend environment value is required.
+6. Deploy npm run build output after the backend. Test paid/free report destinations, persistence
+   across a reload, preferences and slow/offline recovery in staging. Do not send tests to real organisers.
+7. If disabling the new rules is necessary, use the existing controls and roll forward with a fix;
+   retain notification identities and purchase/attribution history rather than reversing the schema.
+
+Official references consulted
+Paystack distinguishes reversed transactions from successful ones and advises checking prior
+fulfillment. Existing verified identity/refund evidence remains authoritative; Phase 6 does not
+introduce a provider refund path or alter its financial decisions.
+https://paystack.com/docs/payments/verify-payments/
+https://paystack.com/docs/api/refund/
+MySQL metadata locks can survive until transaction end; fractional precision is explicit.
+https://dev.mysql.com/doc/refman/8.0/en/metadata-locking.html
+https://dev.mysql.com/doc/refman/8.0/en/fractional-seconds.html
+
+Phase 6 files changed (other existing working changes were preserved)
+Backend — reporting/inbox:
+app/Http/Controllers/Api/EventPromoterController.php
+app/Http/Controllers/Api/EventOperationsController.php
+app/Http/Controllers/Api/OrganizerNotificationController.php
+app/Services/Dashboard/EventMetricsService.php
+routes/api.php
+Backend — canonical commerce hooks and existing automation integration:
+app/Services/Commerce/CheckoutService.php
+app/Services/Commerce/PaymentFinalizer.php
+app/Console/Commands/DispatchOrganizerAutomations.php
+app/Services/OrganizerAutomation/AutomationRecorder.php
+app/Services/OrganizerAutomation/OrganizerDeliveryService.php
+app/Services/OrganizerAutomation/OrganizerNotificationContent.php
+app/Services/OrganizerAutomation/PromotionNotifications.php (new)
+app/Services/OrganizerAutomation/ScheduledAutomationContent.php
+Backend — migration safety and isolated regression evidence:
+database/migrations/2026_12_06_000001_add_event_promoter_attribution.php
+database/migrations/2026_12_06_000002_add_promotion_notification_controls.php (new)
+scripts/test-promoter-migration.php (new)
+tests/Feature/ConnectedPromotionsTest.php (new)
+tests/Feature/OrganizerAutomationConcurrencyTest.php
+tests/Feature/OrganizerNotificationApiTest.php
+tests/Feature/AutomationAdministrationTest.php
+tests/Feature/OrganizerAutomationSchemaMigrationTest.php
+tests/Support/organizer-automation-worker.php
+Frontend — existing workspace integration and services:
+src/components/event-workspace/EventWorkspace.vue
+src/components/event-workspace/WorkspaceAttendees.vue
+src/components/event-workspace/WorkspaceNotifications.vue
+src/components/event-workspace/WorkspacePromoterReport.vue (new)
+src/components/event-workspace/WorkspaceViews.vue
+src/components/event-workspace/earningsModel.js
+src/services/eventPromoterService.js
+src/services/organizerNotificationService.js (new)
+scripts/check-connected-promotions.mjs (new)
+scripts/check-promotion-communication.mjs
+scripts/check-overview-navigation.mjs (browser event test doubles updated)
+docs/phase6-verification.txt (this report)
+
+Remaining limitations / unrelated failures
+- Whole-repository exploratory SQLite run: 306 passed, 22 skipped, 15 failed, 2,741 assertions.
+  This was not green. Its in-scope rule-count mismatch was corrected and passed later; its guarded
+  historical migration test requires the generated MySQL helper and passed there. The 12 authentication
+  failures and one DemoEventTest sample-data revenue failure were not changed in Phase 6.
+- Authentication is a production release blocker outside this phase. Current AuthController's Google
+  flow uses stateless OAuth, updateOrCreate replaces an existing account's password/name by email,
+  and exception messages reach redirects. The suite also reports a login-throttle expectation failure.
+  These code paths were inspected but not rewritten during this reporting/notification phase.
+- Two older frontend scripts (check-attendees.mjs and check-door-checkin.mjs) could not execute because
+  they import the removed dashboardPreview.js fixture. Current attendee/door regression scripts passed;
+  the obsolete scripts have not been counted as passed or restored with fake product data.
+- Visual viewport, physical-device, reduced-bandwidth browser and authenticated staging E2E checks
+  remain unexecuted because the browser access host was unavailable. Component tests/build are not
+  substitutes for those checks. No Apple Watch/native wearable support is claimed.
+- Historic identity/currency/payment gaps remain unknown rather than fabricated; no live-provider
+  or production-volume test was performed. No PHP static-analysis package was present or installed.
+
+Cleanup
+Disposable MySQL databases were dropped by their guarded helpers. SHOW DATABASES contained only
+the four system databases before the dedicated Phase 6 server was gracefully stopped.
+One-off edit scripts, stale temporary source copies, unused preview files and the disposable MySQL
+data directory were removed after verification. The reusable migration helper and regression tests remain.
+Phase 7 was not started.

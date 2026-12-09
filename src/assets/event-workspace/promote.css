@@ -169,7 +169,7 @@
 }
 
 #app .event-workspace [data-route='discounts'] .rh-d13-search:focus-within {
-  border-color: color-mix(in srgb, var(--ds-color-logo-pink) 25%, transparent) !important;
+  border-color: color-mix(in srgb, var(--ds-color-logo-pink) 45%, transparent) !important;
 }
 #app .event-workspace [data-route='discounts'] .rh-d13-search input,
 #app .event-workspace [data-route='discounts'] .rh-d13-search input:is(:focus, :focus-visible) {
@@ -197,7 +197,7 @@
 #app .event-workspace [data-route='discounts'] .rh-d13-list {
   --discount-table-heading-surface: color-mix(
     in srgb,
-    var(--ds-color-surface-subtle) 40%,
+    var(--ds-color-surface-subtle) 65%,
     var(--ds-color-surface)
   );
 }
@@ -337,4 +337,28 @@
     transition: none;
     transform: none;
   }
+}
+
+/* The outer search box owns focus; suppress the global input focus ring inside. */
+#app .event-workspace #rh-d13-search,
+#app .event-workspace #rh-d13-search:is(:focus, :focus-visible) {
+  border: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+}
+
+#app .event-workspace [data-route='discounts'] .rh-summary-card > .rh-code-leading-context {
+  margin: var(--ds-space-16) 0 0;
+  color: var(--ds-color-text-secondary);
+  font-size: var(--ds-size-small);
+  font-weight: var(--ds-weight-regular);
+  line-height: 1.5;
+}
+#app .event-workspace [data-route='discounts'] #rh-code-leading.has-purchase-context {
+  margin-top: var(--ds-space-4);
+}
+#app .event-workspace [data-route='discounts'] .rh-summary-card > .rh-code-leading-code {
+  margin-top: var(--ds-space-4);
+  margin-bottom: 0;
 }

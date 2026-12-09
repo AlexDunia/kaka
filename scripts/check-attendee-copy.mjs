@@ -28,6 +28,7 @@ try {
     attendeeId: id,
     ticketPublicId: `TICKET-${id}`,
     name: `Guest ${id}`,
+    originalName: `Guest ${id}`,
     email: `guest${id}@example.com`,
     type: 'General admission',
     orderItemId: 10,
@@ -85,23 +86,45 @@ try {
     return { html, state }
   }
   const seedList = (state) => {
-    state.model.orders.value = [order]
+    state.model.orders.value = [
+      {
+        ...order,
+        payment: 'paid',
+        arrivedGuests: 2,
+        guestPlaces: 2,
+        amountPaidMinor: 10000,
+        products: [
+          {
+            quantity: 2,
+            ticket_name: 'General admission',
+            unit_type: 'individual',
+            people_per_unit: 1,
+          },
+        ],
+      },
+    ]
+    state.model.salesSummary.value = { sales: 40, guests: 1818, arrived: 120 }
     state.model.guests.value = [guest(1, 1, true), guest(2, 1, false)]
     state.model.attendeePage.value.total = 18
   }
   const list = await capture({ seed: seedList })
   assert.match(list.html, /Discount codes/)
-  assert.match(list.html, /Ticket purchases/)
-  assert.match(list.html, /Your guests/)
-  assert.match(list.html, /2 of 2 arrived/)
-  assert.match(list.html, /Purchase and arrival counts cover this page/)
-  assert.match(list.html, /30 Nov 2026 · 5:10 PM/)
-  assert.match(list.html, /View purchase/)
+  assert.match(list.html, /Ticket sales/)
+  assert.match(list.html, /You&#39;re expecting/)
+  assert.match(list.html, /All 2 arrived/)
+  assert.match(list.html, /Sales and guests match your filters/)
+  assert.match(list.html, /30 Nov 2026<\/strong>\s*<small[^>]*>5:10 PM/)
+  assert.match(list.html, /View sale/)
+  assert.match(list.html, /1,818/)
+  assert.match(list.html, /120/)
+  assert.match(list.html, /Out of 1,818 guests/)
+  assert.match(list.html, /Amount paid/)
+  assert.equal(list.state.listFilters().sales_only, 1)
   assert.equal(list.state.model.guestState(1), 'Checked in')
   assert.equal(list.state.model.guestState(2), 'Checked out')
   assert.doesNotMatch(list.html, /loaded guest records|Guest records|Update guest|2026-11-30T16/)
   const discount = await capture({ query: '&source=discount', seed: seedList })
-  assert.match(discount.html, /Purchases with a discount/)
+  assert.match(discount.html, /Ticket sales/)
   assert.doesNotMatch(discount.html, /Guests with discounted tickets/)
   const attributed = await capture({
     query: '&source=discount&code=FRIENDS15',
@@ -136,7 +159,10 @@ try {
       }
     },
   })
-  assert.match(linked.html, /data-label="Social link"[^>]*><strong[^>]*>WhatsApp friends<\/strong>/)
+  assert.match(
+    linked.html,
+    /data-label="Sharing link"[^>]*><strong[^>]*>WhatsApp friends<\/strong>/,
+  )
   assert.equal(linked.state.listFilters().channel, 'wa')
   const social = await capture({
     query: '&source=social',
@@ -144,13 +170,13 @@ try {
       state.model.attendeePage.value.total = 5
     },
   })
-  assert.match(social.html, /Purchases through your links/)
-  assert.match(social.html, /Guests from your links/)
-  assert.equal(social.state.arrived, 0)
-  assert.equal(social.state.shownTickets.length, 0, 'Copy does not invent an arrival denominator')
-  assert.match(social.html, /No purchases through your links to show/)
+  assert.match(social.html, /Ticket sales/)
+  assert.match(social.html, /You&#39;re expecting/)
+  assert.equal(social.state.salesSummary, null)
+  assert.match(social.html, /Not available/, 'Missing summary is never a zero')
+  assert.match(social.html, /No sales through your links to show/)
   const empty = await capture()
-  assert.match(empty.html, /No ticket purchases to show/)
+  assert.match(empty.html, /No ticket sales to show/)
   assert.match(empty.html, /You don&#39;t have any guests yet/)
   const failed = await capture({
     seed: (state) => {
@@ -179,9 +205,9 @@ try {
       state.model.findGuest = () => guest(1)
     },
   })
-  assert.match(receipt.html, /Purchase details/)
+  assert.match(receipt.html, /Sale details/)
   assert.match(receipt.html, /Order number/)
-  assert.match(receipt.html, /Order total for this event/)
+  assert.match(receipt.html, /For your event/)
   assert.match(receipt.html, /Pending/)
   assert.match(receipt.html, /Edit guest details/)
   assert.match(receipt.html, /Ticket number/)
@@ -194,12 +220,12 @@ try {
       state.model.ticketsFor = () => [guest(1), guest(2)]
     },
   })
-  assert.match(door.html, /Guest 2’s details/)
+  assert.match(door.html, /More about Guest 2/)
   assert.match(door.html, /rh-door-guest/)
-  assert.match(door.html, /Check-in status/)
+  assert.match(door.html, /Has Guest 2 arrived/)
   assert.doesNotMatch(
     door.html,
-    /Guest 1’s details|Purchase receipt|rh28-purchase-hero|rh-booking-items|rh-v21-sticky/,
+    /More about Guest 1|Purchase receipt|rh28-purchase-hero|rh-booking-items|rh-v21-sticky/,
   )
   assert.doesNotMatch(receipt.html, /loaded history|Update guest details|Inside now/)
   const history = await capture({
@@ -218,6 +244,62 @@ try {
   assert.equal(visitDate(purchased, 'Africa/Lagos', true), '5:10 PM')
   assert.equal(visitDate(purchased, 'UTC', true), '4:10 PM')
   assert.equal(visitDate('invalid'), 'Time not recorded')
+  const { saleArrival, saleProducts, saleAmount } = await server.ssrLoadModule(
+    '/src/components/event-workspace/attendeeFormat.js',
+  )
+  assert.equal(saleArrival(0, 1), 'Yet to arrive')
+  assert.equal(saleArrival(1, 1), 'Arrived')
+  assert.equal(saleArrival(0, 5), '0 of 5 arrived')
+  assert.equal(saleArrival(3, 5), '3 of 5 arrived')
+  assert.equal(saleArrival(5, 5), 'All 5 arrived')
+  assert.equal(saleArrival(null, null), 'Not available')
+  const products = saleProducts({
+    products: [
+      { quantity: 2, unit_type: 'table', people_per_unit: 10, ticket_name: 'Gold' },
+      { quantity: 1, unit_type: 'individual', people_per_unit: 1, ticket_name: 'VIP' },
+    ],
+  })
+  assert.equal(products[0].quantity, '2 tables of 10')
+  assert.match(products[0].description, /20 guests/)
+  assert.equal(products[1].quantity, '1 ticket')
+  assert.equal(saleAmount({ amountPaidMinor: null, currency: 'NGN' }), 'Not available')
+  assert.match(saleAmount({ amountPaidMinor: 2500000, currency: 'NGN' }), /25,000/)
+  const copy = await server.ssrLoadModule('/src/components/event-workspace/saleDetailsCopy.js')
+  const sale = {
+    buyer: 'Test Buyer',
+    buyerFirstName: 'Test',
+    payment: 'paid',
+    people: 5,
+    quantity: 5,
+  }
+  assert.equal(copy.saleDescription(sale), 'Test Buyer bought tickets for 5 guests.')
+  assert.doesNotMatch(copy.saleDescription(sale), /themselves|companion/)
+  assert.match(copy.saleDescription({ ...sale, complimentary: true }), /booked tickets/)
+  assert.match(copy.saleDescription({ ...sale, payment: 'pending_payment' }), /requested tickets/)
+  assert.equal(
+    copy.saleDescription({
+      ...sale,
+      buyer: 'Example Company',
+      people: 20,
+      quantity: 2,
+      products: [{ unit_type: 'table' }],
+    }),
+    'Example Company booked 2 tables for 20 guests.',
+  )
+  assert.equal(copy.guestName({ id: '70', guest_number: 31, originalName: null }), 'Guest 31')
+  assert.equal(
+    copy.guestName({ id: '70', guest_number: 31, originalName: 'Named guest' }),
+    'Named guest',
+  )
+  assert.equal(copy.guestArrival({ entries: 0, inside: false }), 'Not yet')
+  assert.equal(copy.guestArrival({ entries: 1, inside: true }), 'Arrived')
+  assert.equal(copy.guestArrival({ entries: 1, inside: false }), 'Checked out')
+  assert.equal(copy.guestArrival({ entries: 2, inside: true }), 'Arrived')
+  assert.equal(
+    copy.guestArrival({ entries: 2, inside: true, last_check_out_at: purchased }),
+    'Back at your event',
+  )
+  assert.equal(copy.guestArrival({}), 'Not available')
   const requests = []
   api.get = (url, config) =>
     new Promise((resolve, reject) => requests.push({ url, config, resolve, reject }))
@@ -247,7 +329,7 @@ try {
   assert.equal(attributed.state.sourceChoicesError, '')
   assert.equal(attributed.state.sourceChoices[0].code, 'RETRY')
   console.log(
-    'PASS: attendee source copy, partial counts, empty/search/error states, receipts, guest details, attendance labels, and event-local dates',
+    'PASS: attendee sales copy, server totals, amounts, empty/search/error states, receipts, source filters, retries and event-local dates',
   )
 } finally {
   await server.close()

@@ -66,7 +66,7 @@ const topDiscountName = computed(() => {
   const top = topDiscount.value
   if (!top) return ''
   const code = props.codes.find((code) => code.code === top.code)
-  return code?.partner || code?.name || top.code
+  return code?.partner || code?.name || top.partner || top.name || top.code
 })
 const eligibleLabels = (values) =>
   values?.includes('all')
@@ -222,15 +222,17 @@ function backdrop(event) {
             <img :src="pngIconUrl('ticket')" width="20" height="20" alt="" aria-hidden="true" />
             Your most purchased code
           </span>
-          <strong id="rh-code-leading">{{
+          <small v-if="topDiscount" class="rh-code-leading-context">
+            {{ number(topDiscount.purchases) }}
+            {{ topDiscount.purchases === 1 ? 'purchase' : 'purchases' }} on
+          </small>
+          <strong id="rh-code-leading" :class="{ 'has-purchase-context': topDiscount }">{{
             topDiscountName || (discountPerformance ? 'No purchases yet' : 'Not available')
           }}</strong>
-          <small v-if="topDiscount">
-            <span v-if="topDiscountName !== topDiscount.code" class="rh-code-leading-code">{{
-              topDiscount.code
-            }}</span>
-            {{ number(topDiscount.purchases) }}
-            {{ topDiscount.purchases === 1 ? 'purchase' : 'purchases' }}</small
+          <small
+            v-if="topDiscount && topDiscountName !== topDiscount.code"
+            class="rh-code-leading-code"
+            >{{ topDiscount.code }}</small
           >
         </article>
         <article class="rh-summary-card">

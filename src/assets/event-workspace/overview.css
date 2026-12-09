@@ -304,6 +304,8 @@
   .weekly-snapshot
   .snapshot-card-heading {
   padding-block: var(--ds-space-20) !important;
+  background: linear-gradient(110deg, rgb(241 242 244 / 26%), rgb(232 234 238 / 26%));
+  border-bottom-color: color-mix(in srgb, var(--ds-color-text) 14%, transparent);
 }
 #app
   .event-workspace[data-rh-page='overview']

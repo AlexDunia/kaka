@@ -83,10 +83,10 @@ try {
     value: { clipboard: { writeText: async (value) => copiedValues.push(value) } },
   })
   await copyButtons.get('Copy WhatsApp link').copy()
-  assert.equal(notificationsSent.at(-1), 'Your link has been copied. Share only on WhatsApp.')
+  assert.equal(notificationsSent.at(-1), 'Your link has been copied. You can share it anywhere.')
   assert.match(copiedValues.at(-1), /src=wa$/)
   await copyButtons.get('Copy Instagram link').copy()
-  assert.equal(notificationsSent.at(-1), 'Your link has been copied. Share only on Instagram.')
+  assert.equal(notificationsSent.at(-1), 'Your link has been copied. You can share it anywhere.')
   assert.match(copiedValues.at(-1), /src=ig$/)
   assert.equal(
     state.copiedLinkMessage({ label: 'Direct link', source_code: 'direct' }),
@@ -110,7 +110,7 @@ try {
     ['Instagram', 'Email'],
   )
   assert.match(html, /Your social links/)
-  assert.match(html, /Most buyers come from/)
+  assert.match(html, /Link with the most buyers/)
   assert.match(html, /Your highest converting link/)
   assert.doesNotMatch(html, /Copy all/)
   const downloadControl = html.match(
@@ -131,12 +131,36 @@ try {
   state.links = [{ label: 'Direct', buyers: 5, unique_visitors: 0, conversion_percent: 0 }]
   assert.equal(state.highestConverting.length, 0)
   let notificationState
+  const api = (await server.ssrLoadModule('/src/api/axios.js')).default
+  api.defaults.adapter = async (config) => ({
+    config,
+    status: 200,
+    data: config.url.endsWith('unread-count')
+      ? { data: { unread_count: 1 } }
+      : {
+          data: [
+            {
+              id: 41,
+              title: 'Campus team reached 10 ticket units',
+              body: '12 retained ticket units are credited to Campus team.',
+              created_at: '2030-06-01T12:00:00Z',
+              read_at: null,
+              action: {
+                route: '/dashboard/events/31?view=share&promoter_id=2',
+                label: 'View report',
+              },
+            },
+          ],
+          meta: { next_cursor: null },
+        },
+  })
   const openChanges = []
   const notifications = createSSRApp(Notifications, {
     event: overview.event,
     overview,
     onOpenChange: (open) => openChanges.push(open),
   })
+  notifications.use(router)
   notifications.mixin({
     created() {
       if (this.$.type.__name === Notifications.__name) notificationState = this.$.setupState
@@ -176,16 +200,10 @@ try {
   assert.equal(notificationState.panel.open, false)
   assert.equal(closeCalls, 3)
 
-  assert.match(
-    notificationState.updates[0].title,
-    /Your event, Campus Talk, has made .*2,000.*Sydney’s discount code/,
-  )
-  assert.match(notificationState.updates[0].text, /2 completed purchases/)
-  assert.equal(
-    notificationState.updates[0].time,
-    undefined,
-    'Cumulative totals must not invent a sale time',
-  )
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(notificationState.updates[0].id, 41, 'The durable inbox supplies the identity')
+  assert.match(notificationState.updates[0].body, /12 retained ticket units/)
+  assert.equal(notificationState.updates[0].created_at, '2030-06-01T12:00:00Z')
   assert.doesNotMatch(notificationState.updates[0].title, /ROI|return on investment/)
   console.log(
     'PASS: conversion rates differ from buyer volume, ties, missing visit data, and personalized server-backed sales summaries',

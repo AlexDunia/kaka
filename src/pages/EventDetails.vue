@@ -342,14 +342,7 @@ async function loadEvent() {
         params: { id: data.id, slug: data.slug || generateSlug(data.title) },
         query: route.query,
       })
-    if (lastTrackedId !== data.id) {
-      lastTrackedId = data.id
-      void trackEventView(data.id, {
-        sourceCode: typeof route.query.src === 'string' ? route.query.src : null,
-      }).catch(() => {
-        if (lastTrackedId === data.id) lastTrackedId = undefined
-      })
-    }
+    trackCurrentSource(data.id)
     relatedEvents.value = profile.value.related
     if (authStore.isAuthenticated)
       void eventStore
@@ -370,6 +363,22 @@ async function loadEvent() {
     }
   }
 }
+function trackCurrentSource(eventId) {
+  if (String(eventId) !== String(route.params.id)) return
+  const sourceCode = typeof route.query.src === 'string' ? route.query.src : null
+  const key = `${eventId}:${sourceCode || ''}`
+  if (lastTrackedId === key) return
+  lastTrackedId = key
+  void trackEventView(eventId, { sourceCode }).catch(() => {
+    if (lastTrackedId === key) lastTrackedId = undefined
+  })
+}
+watch(
+  () => route.query.src,
+  () => {
+    if (currentEvent.value && !loading.value) trackCurrentSource(currentEvent.value.id)
+  },
+)
 watch(() => route.params.id, loadEvent)
 watch(ticketPickerOpen, (open) => {
   if (open && !loading.value) openTickets()

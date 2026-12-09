@@ -1,0 +1,301 @@
+Phase 7 release verification — 8 December 2026
+
+Assessment: NO-GO for production pending reporting-performance, hosting/staging and
+browser gates below.
+Local verification uses generated disposable databases, fake provider responses and
+non-delivering mail transports. No production migration, customer write, real payment,
+organiser email, infrastructure provisioning or hosting change was performed.
+
+Confirmed corrections
+- Restored Socialite's session-bound OAuth state verification and removed the local
+  TLS-verification bypass. Callback failures expose a generic error; logs contain
+  only the exception class. Google profile data no longer travels in redirect URLs.
+- Google subjects identify accounts. Existing names, emails and password hashes are
+  preserved. Unverified identities and conflicting bindings fail closed. A verified
+  third-party email cannot silently claim an existing password account: linking
+  requires an existing authenticated session unless Google is authoritative for
+  Gmail/Workspace ownership. New identity uniqueness is enforced by the database.
+- Added bounded login/registration throttles, safe malformed-email throttle keying,
+  explicit web-guard session operations
+  and allowlisted account responses. Existing session regeneration, Sanctum, CSRF,
+  ownership checks, payment verification, financial evidence and admission rules remain.
+- Restored access to existing password authentication using the existing form styles.
+  Registration now continues the authenticated session and intended destination.
+  Redirect validation rejects external/encoded URLs and authentication loops; blocked
+  or partially writable storage cannot override a newer checkout destination.
+- Corrected the free-registration details heading. No layout or CSS redesign.
+- Fixed MySQL guest-history queries: a numeric attendee column must be supplied as
+  JSON candidate text. Existing event/ticket scopes remain intact; membership matches
+  guest 1 without matching guest 11. Recurrence tests now ignore JSON object-key order
+  while retaining strict value types and ordered day lists.
+- Applied compatible security updates to existing dependencies, including matching
+  Laravel/Sanctum session-hash contracts. No new dependency or infrastructure added.
+  Verified versions include Laravel 12.75.0, Sanctum 4.5.0, Socialite 5.33.0,
+  firebase/php-jwt 7.2.3 and Guzzle 7.17.4; cross-spawn is patched through the npm lock.
+- Corrected obsolete OAuth redirect/logout expectations, demo financial expectations
+  (unknown payment evidence stays unknown), and the SQLite guard for a MySQL-only
+  migration test. Mail mocks supply the updated fake's default-driver contract.
+- Removed obsolete attendee/door tests tied to deleted preview data. Current live-data
+  attendee, check-in and door regressions provide the supported coverage. Disabled
+  unnecessary file watching in the isolated money-rendering regression.
+
+Actual verification
+- Final full SQLite backend: 330 passed, 24 skipped, 2,919 assertions, 108.74 seconds.
+  The skipped cases require MySQL row locks, MySQL query plans or a guarded historical
+  MySQL migration. They are not counted as passing SQLite tests.
+- Full MySQL 8.0.42 suite: 349 passed / 3 failed, 3,208 assertions, 2,105.16 seconds.
+  All 21 real contention cases and the historical schema migration passed. The three
+  failures were two guest-history JSON type failures and one JSON object-order test.
+  After correction, the full affected MySQL set is being rerun; the 22 passing,
+  unchanged contention/historical cases are excluded from that rerun, not reclassified
+  as skipped or counted as new passes. The affected rerun passed 330 tests / 2,923
+  assertions in 246.99 seconds, with no failures or skips. A final authentication-only
+  MySQL rerun includes the subsequently confirmed malformed-input throttle correction.
+- Isolated identity migration and real mysqldump/restore: 1 passed, 12 assertions.
+  Rerunning after index creation succeeds; nullable bindings and historical hashes
+  survive; conflicting subjects block the migration without deleting/merging rows.
+  This is a local fixture restore, not a production-size staging restore rehearsal.
+- Existing promoter migration recovery helper passed on MySQL 8.0.42: 1,500 historical
+  observations preserved; a 5,138 ms metadata-lock timeout left partial DDL intact;
+  rerunning completed recovery in 1,635 ms. Ownership, timestamp precision and unique
+  constraints were checked. Only its generated disposable database was removed.
+- AuthenticationIntegrationTest covers all 13 original cases plus 5 new security,
+  malformed-input and return-path cases. Final MySQL run: 18 passed / 166 assertions,
+  41.88 seconds. All 18 also pass in the final full SQLite run.
+- The connected kernel/service journey passes in SQLite: published event and link,
+  discount attribution, password login, paid mixed-ticket purchase, 13 issued unit
+  credentials/49 guest seats, duplicate check-in, item-scoped partial refund, preserved
+  valid tickets, promoter totals and a deduplicated milestone. Existing tests separately
+  cover individual/group/free/fully-discounted and multi-event purchases, retries,
+  historical snapshots, full refunds, staff scopes and delivery preferences.
+  This is mocked-provider integration coverage, not browser E2E or Paystack sandbox.
+- A new same-event independent-process MySQL test passed (14 assertions, 47.44 seconds
+  including schema setup): a report returns committed revenue while checkout waits
+  on inventory, then checkout completes and its pending order stays out of sales.
+  This verifies concurrency behaviour on a small fixture, not concurrent 100k capacity.
+- Taken together, the full MySQL run and scoped correction/new-case reruns exercised
+  every current case, including the SQLite engine skips. No failed case remains
+  unresolved. This is coverage across runs, not a claimed single clean full MySQL run.
+- Frontend: the 18 current checks named below plus the new auth-destination check
+  passed after the money-watch and free-heading corrections. Final build passed
+  (32.82 seconds); targeted ESLint passed. Built entry JS: 309.29 kB / 106.36 kB gzip.
+  Checks: auth-persistence, connected-promotions, promoter-ownership, promoter-tracking,
+  promotion-communication, promotion-loading, promotion-shell-loading, discount-form,
+  discount-table, earnings, event-money, weekly-sales, overview-navigation, attendee-copy,
+  attendee-loading, door-workspace, checkin-overview-sync, booking-navigation,
+  auth-destinations. Component/source checks do not certify physical devices.
+- npm audit: zero advisories. composer audit --no-dev: zero advisories.
+  composer check-platform-reqs --no-dev passed on the local PHP 8.4.6 CLI; this does
+  not substitute for checking the actual hosting CLI. Final targeted Pint, ESLint
+  and Git whitespace checks passed.
+  Full Composer audit still flags development-only PHPUnit CVE-2026-24765. The existing
+  Pest 3 constraint prevents its patched PHPUnit version. No PHPT files are present in
+  this repository. Do not ship development packages or execute untrusted PHPT/coverage
+  inputs. No audit exception or insecure version override was introduced.
+- Built JS scan found no sk_live_ key or private-key header. Authentication logs and
+  webhook handling were inspected: signatures use HMAC-SHA512/hash_equals, unknown
+  charges remain durable review items, and provider evidence is allowlisted.
+
+Performance — local MySQL, committed synthetic purchases
+One warm-up plus seven timed kernel requests per operation. Tail is the observed
+maximum of seven samples, not a statistically established production p95/p99.
+The fixture includes payments, seller allocations, snapshot attribution, discounts,
+unit tickets and four guest seats per table purchase, with up to 10,000 buyer emails.
+All selected purchases belong to one promoter: a deliberately dense report scope.
+The 32 MiB InnoDB pool and simultaneous regression workload limit representativeness.
+
+Purchases       Promoter median/max    Purchases median/max   Inbox median/max
+1,000           591.487 / 785.733 ms    348.088 / 389.472 ms   10.116 / 12.643 ms
+10,000          5033.897 / 9971.075 ms  2018.471 / 2131.550 ms 9.176 / 16.045 ms
+100,000         81544.153 / 144153.776 ms 29161.647 / 32009.671 ms 10.424 / 12.116 ms
+Queries         10                    13                    2
+Payload 1k      5,022 bytes           30,373 bytes            730 bytes
+Payload 10k     5,076 bytes           30,530 bytes            730 bytes
+PHP peak 10k    64 MiB
+Payload 100k promoter: 5,127 bytes; PHP peak: 64 MiB.
+Payload 100k purchases/inbox: 30,661 / 730 bytes.
+The scale test passed 80 functional assertions in 1,832.66 seconds; it has no claim
+that these latencies meet a production SLO. The dataset was removed after the run.
+
+Phase 6 baseline at 1k: 310.467 / 227.679 / 10.155 ms, 10 / 13 / 2 queries.
+Its fixture omitted the full guest/ticket population and varied buyers, so these are
+context rather than a controlled before/after optimisation claim. Uncommitted-fixture
+and dependency-update-interrupted runs were discarded. No performance gain is claimed.
+EXPLAIN shows event_currency_orders, PRIMARY order lookup, unique seller allocation,
+and idx_payments_order_status. Constant query counts still require scanning and
+aggregating selected financial rows; repeated promoter summaries explain volume cost.
+No speculative cache, reporting table, Redis or index was introduced.
+The 100k warm-up plan includes 31–37-second financial aggregates and 17–27-second
+snapshot grouping/count queries. This is a release performance concern, not a
+production throughput estimate. In parallel, the local Vite watcher was processing
+temporary database/log changes. Excluding tmp from development watching removed that
+avoidable work: 0 measured additional CPU seconds over a 30.25-second observation
+while database verification continued (subject to OS timer resolution). This is a
+development tooling improvement; it is not claimed as an API optimisation.
+At 100k, 100 repeated queue calls: 200 queries, 3 retained entity markers, 1,035.369 ms.
+Due evaluation: 57 queries / 39,616.940 ms. Idle: 1 query / 1.625 ms. Larger evaluations
+must be included in actual hosting resource/backlog validation before enabling rollout.
+An additional bounded 1k MySQL run passed 29 assertions, including the explicit
+disposable-database guard. Median PHP user+system CPU per request: promoter 15.625 ms,
+purchases 78.125 ms, inbox below the OS timer resolution (reported 0). Corresponding
+wall medians: 408.166 / 235.578 / 9.980 ms; this later workload is not a controlled
+before/after API optimisation comparison. Native getrusage supplies CPU readings.
+Dedicated MySQL process CPU increased by 1,579.953 seconds during the scale interval,
+which also included the simultaneous regression suite; it cannot be assigned solely
+to an endpoint. Observed MySQL peak working set was approximately 413 MiB with a
+32 MiB configured buffer pool. No per-endpoint database CPU measurement is claimed.
+
+Files changed in Phase 7 (earlier dirty Phase 3–6 work is preserved)
+Backend C:/Users/HP/kakabackend:
+ app/Http/Controllers/Api/AuthController.php — account/session/OAuth protections.
+ app/Http/Controllers/Api/EventOperationsController.php — MySQL JSON guest history.
+ app/Providers/AppServiceProvider.php; routes/api.php — authentication throttles.
+ composer.lock — compatible existing security dependency updates.
+ database/migrations/2026_12_08_000001_protect_google_identity_uniqueness.php — unique
+  nullable provider identity, strict-MySQL-compatible preflight and forward recovery.
+ tests/Feature/AuthenticationIntegrationTest.php; AuthenticationRollbackTest.php;
+  AuthRecoveryTest.php — secure authentication contracts and negative cases.
+ tests/Feature/ConnectedPromotionsTest.php — joined journey and opt-in scale fixtures.
+ tests/Feature/CommercePaymentLifecycleTest.php; PromotionMessagingTest.php — mail mocks.
+ tests/Feature/DemoEventTest.php — historical evidence expectation.
+ tests/Feature/CreateEventTest.php — JSON object ordering with strict content checks.
+ tests/Feature/EventConcurrencyTest.php; tests/Support/event-editor-worker.php —
+  same-event checkout/reporting concurrency, reusing the existing process harness.
+ tests/Feature/OrganizerAutomationSchemaMigrationTest.php — explicit engine guard.
+ tests/Isolated/GoogleIdentityMigrationTest.php — interrupted index and dump/restore.
+Frontend C:/Users/HP/kaka:
+ src/components/GoogleCallback.vue; LoginForm.vue; RegisterForm.vue;
+ src/stores/auth.js; src/utils/authDestination.js — safe authenticated return paths,
+  password method, session-authoritative profile and optional storage.
+ src/components/event-workspace/bookingNavigation.js — registration heading.
+ package-lock.json — cross-spawn security patch.
+ vite.config.js — exclude disposable tmp data from development watching.
+ scripts/check-auth-destinations.mjs — reusable redirect/storage regression.
+ scripts/check-event-money.mjs — disable unnecessary test watcher.
+ scripts/check-attendees.mjs; scripts/check-door-checkin.mjs — obsolete tests removed.
+ docs/phase7-verification.txt — this report.
+
+Executed commands (backend commands run from C:/Users/HP/kakabackend)
+ php vendor/pestphp/pest/bin/pest --do-not-cache-result
+ php scripts/test-isolated-database.php --do-not-cache-result
+ php scripts/test-isolated-database.php --filter
+  '/^(?!.*(?:EventConcurrencyTest|OrganizerAutomationConcurrencyTest|OrganizerAutomationSchemaMigrationTest)).*$/'
+  --do-not-cache-result
+ php scripts/test-isolated-database.php tests/Isolated/GoogleIdentityMigrationTest.php
+  --do-not-cache-result
+ php scripts/test-isolated-database.php tests/Feature/AuthenticationIntegrationTest.php
+  --do-not-cache-result
+ php scripts/test-isolated-database.php tests/Feature/EventConcurrencyTest.php
+  --filter=test_reporting_can_read_committed_sales_while_checkout_waits_for_inventory
+  --do-not-cache-result
+ php scripts/test-promoter-migration.php
+ php scripts/test-isolated-database.php tests/Feature/ConnectedPromotionsTest.php
+  --filter=test_connected_reporting_and_evaluation_costs_remain_bounded --do-not-cache-result
+ MySQL helpers used APP_ENV=testing, DB_CONNECTION=mysql, DB_HOST=127.0.0.1,
+ DB_PORT=3318, DB_DATABASE=mysql, root with an empty disposable-server password,
+ CACHE_STORE=array and generated databases. PHASE7_SCALE=1 enabled the scale run;
+ PHASE7_SCALE_MAX=1000 bounded the CPU rerun. PHASE7_PLAN_FILE collected EXPLAIN plans.
+ PHASE7_MYSQLDUMP selected the installed MySQL 8.0 mysqldump binary for restore checks;
+ PHASE6_MYSQL_PORT=3318 selected the pre-existing promoter migration recovery helper.
+ Laravel Pint and Pint --test checked the changed PHP files; targeted npx eslint
+ checked changed frontend files. node scripts/check-<name>.mjs ran each check listed
+ above. npm run build, npm audit --json, composer audit --format=json and
+ composer audit --no-dev --format=json produced the stated results.
+
+API compatibility
+No commerce/reporting endpoint or financial definition changed. Authentication still
+returns the existing user envelope; account fields are allowlisted (id, name, email,
+avatar, email_verified_at, role). OAuth success now carries only an optional validated
+redirect path, with the session as authority. New rate-limit responses use HTTP 429
+and Retry-After. Deploy the matching callback/form changes with the backend.
+
+Integration and deployment requirements — instructions only, NOT executed on hosting
+1. Verify the actual Namecheap account: PHP CLI 8.2+, required extensions (including
+   pcntl for enforced queue timeouts), MySQL 8.0, outbound HTTPS/SMTP, TLS/cookies,
+   Sanctum stateful domains, shared persistent cache locks, database queue and storage
+   permissions. Verify the registered Google callback and Paystack signed webhook URL.
+   Keep secrets/.env/backups outside the web root; expose only backend/public.
+   The frontend uses same-origin /api, /sanctum and /storage paths. Verify they reach
+   Laravel at the deployed frontend origin; static Pages publishing alone does not
+   establish that routing. No production proxy or hosting changes were made.
+2. Rehearse on staging with approved test keys and non-delivering email. Confirm a
+   complete database backup restores into a separate database with matching historical
+   orders, tickets, refunds, attribution and outboxes. Local fixture checks are not this
+   hosting rehearsal. Do not reset a development/customer database.
+3. Take a protected backup using a private client options file (no password in command
+   history): mysqldump --defaults-extra-file=/PRIVATE/backup.cnf --single-transaction
+   --no-tablespaces DATABASE > /PRIVATE/rushhour-before-phase7.sql
+   Restore only into the separately created staging database with mysql and that dump;
+   verify rows/indexes and application smoke tests before approving production rollout.
+4. Use a short maintenance window for coordinated authentication deployment. Deploy
+   backend first, install the committed lockfile with composer install --no-dev
+   --prefer-dist --optimize-autoloader --no-interaction, run php artisan migrate --force,
+   then deploy the built frontend. Never run migrate:fresh or automatic account merging.
+   Retain the existing APP_KEY and credentials; regenerating it would break access to
+   historical encrypted credentials. Verify existing-session behaviour on staging.
+   The new index is additive; duplicate subjects require verified account-owner review.
+   If DDL committed before migration bookkeeping, rerun the migration. Retain the unique
+   index during recovery; use a forward fix, not a destructive rollback.
+5. Refresh backend configuration/routes using the existing deployment process; run
+   php artisan queue:restart against the SAME persistent cache used by workers. This
+   signals workers; it does not start or supervise them. Confirm restart and drain.
+6. Namecheap shared-hosting documentation prohibits cron intervals below five minutes
+   and more than five simultaneous cron jobs. The existing every-minute Laravel tasks
+   cannot be claimed to run each minute on this host. A verified five-minute schedule:run
+   cron can discover due work, with at least five-minute dispatch delay plus queue wait.
+   Verify this meets payment recovery, inventory expiry, refund and notification needs.
+7. If the account permits bounded CLI workers, verify a non-overlapping five-minute cron
+   for: php artisan queue:work database --queue=default --stop-when-empty --max-time=240
+   --timeout=60 --tries=3. Use the existing configured queue names and a host-supported
+   overlap lock (for example flock only after availability is confirmed). Do not assume
+   Supervisor, Redis, a daemon or a VPS. max-time is checked between jobs, so it is not
+   a hard process limit. Confirm host process/resource policies and actual task duration.
+   Current job limits of 45s remain below worker 60s and database retry_after 90s; retain
+   this ordering and verify actual pcntl enforcement on the Linux hosting CLI.
+8. Keep ORGANIZER_AUTOMATION_TEST_MODE=true, ORGANIZER_AUTOMATION_ALLOW_LIVE_EMAIL=false
+   and email disabled during staging checks. Verify existing preferences, rule controls,
+   failed jobs, automation health, review resolutions, unknown delivery outcomes and
+   oldest pending work. Do not automatically retry ambiguous external sends/refunds.
+   Verify the actual mail provider and shared domain quota before enabling mail:
+   Namecheap documents 50/hour for Stellar and 200/hour for Stellar Plus. The existing
+   30/minute automation cap alone does not guarantee either hourly budget, especially
+   alongside purchase/staff/event mail. Keep external delivery disabled until the
+   configured transport and combined sending budget are validated. Thresholds and
+   delivery preferences remain as previously approved.
+
+Release gates still open
+- Backend hosting/worker/scheduler configuration and staging are unverified. Verify
+  throughput, bounded cron overlap, backlog age, operational review and alert visibility
+  on the actual account. Shared hosting resource limits can delay or terminate work.
+- Browser host unavailable. Actual phone/tablet/desktop/watch-sized UI, keyboard/screen
+  reader, touch targets, reduced motion and weak/interrupted-network checks are blocked.
+  Existing component checks are not substituted for those checks. No physical devices,
+  provider sandbox run or live Google redirect was exercised.
+- Dense financial reporting is already slow at 10k locally. Establish actual hosting
+  latency/backlog budgets and repeat representative load tests before a capacity claim.
+- Resolve or formally assess the development-only PHPUnit advisory in the trusted CI
+  environment; do not force an incompatible test-framework upgrade into this phase.
+
+Official references
+https://laravel.com/docs/12.x/socialite — stateful OAuth versus stateless mode.
+https://developers.google.com/identity/protocols/oauth2/web-server — OAuth state.
+https://developers.google.com/identity/sign-in/web/backend-auth — stable subject and
+ Google-authoritative versus third-party email ownership.
+https://laravel.com/docs/12.x/authentication — session regeneration and logout.
+https://laravel.com/docs/12.x/queues — timeout/retry ordering, pcntl and worker lifecycle.
+https://paystack.com/docs/payments/webhooks/ — signed webhooks and durable recovery.
+https://www.namecheap.com/support/knowledgebase/article.aspx/1212/22/do-you-allow-cron-jobs/
+https://www.namecheap.com/support/knowledgebase/article.aspx/1127/103/a-handy-guide-to-resource-limits-or-what-is-lve/
+https://www.namecheap.com/support/knowledgebase/article.aspx/133/22/do-you-have-any-restrictions-on-sending-out-emails/
+https://www.namecheap.com/support/knowledgebase/article.aspx/9697/2219/php-modules-limits-and-extensions-on-shared-hosting-servers/
+https://vite.dev/config/server-options.html#server-watch
+https://docs.github.com/en/pages/getting-started-with-github-pages/about-github-pages
+
+Phase 7 only. No subsequent phase started.
+Local API/mock integration is ready for staging/browser E2E once that environment
+is configured. It is not a production-release approval. Disposable verification
+databases, server data, logs and temporary edit scripts were removed; reusable tests
+and the report are retained.
+Cleanup removed 108 temporary Phase 7 files plus the verified disposable MySQL data
+directory. Before shutdown, the dedicated server contained only its four system
+databases. Existing development services and unrelated working changes were retained.

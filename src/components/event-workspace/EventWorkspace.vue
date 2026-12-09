@@ -520,8 +520,8 @@ const phase = computed(
               @click="notificationPanel.toggle()"
             >
               <svg class="icon" aria-hidden="true"><use href="#ico-bell" /></svg>
-              <span v-if="notificationPanel?.pending?.length" class="nx-badge" aria-hidden="true">{{
-                notificationPanel.pending.length
+              <span v-if="notificationPanel?.unread" class="nx-badge" aria-hidden="true">{{
+                notificationPanel.unread
               }}</span></button
             ><span class="avatar" :title="displayName">{{ initials }}</span
             ><button

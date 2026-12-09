@@ -1,7 +1,44 @@
 <script setup>
 import { apiUrl } from '@/api/axios'
+import { ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+import {
+  safeAuthDestination,
+  rememberAuthDestination,
+  takeAuthDestination,
+} from '@/utils/authDestination'
+const route = useRoute(),
+  router = useRouter(),
+  auth = useAuthStore()
+const email = ref(''),
+  password = ref(''),
+  error = ref(''),
+  loading = ref(false)
+if (route.query.redirect != null) rememberAuthDestination(route.query.redirect)
 const loginWithGoogle = () => {
-  window.location.assign(apiUrl('/auth/google'))
+  if (loading.value) return
+  loading.value = true
+  const destination = safeAuthDestination(route.query.redirect) || takeAuthDestination()
+  rememberAuthDestination(destination)
+  window.location.assign(
+    apiUrl('/auth/google') +
+      (destination ? `?${new URLSearchParams({ redirect: destination })}` : ''),
+  )
+}
+async function login() {
+  if (loading.value) return
+  loading.value = true
+  error.value = ''
+  try {
+    const user = await auth.login(email.value, password.value)
+    password.value = ''
+    await router.replace(takeAuthDestination() || (user.role === 'admin' ? '/admin' : '/dashboard'))
+  } catch (e) {
+    error.value = e.message
+  } finally {
+    loading.value = false
+  }
 }
 </script>
 
@@ -9,9 +46,50 @@ const loginWithGoogle = () => {
   <div class="login-form">
     <h2 class="login-form__title">Welcome back</h2>
     <div class="login-form__form">
-      <button type="button" class="login-form__google" @click="loginWithGoogle">
+      <p v-if="error || route.query.error" class="login-form__error" role="alert">
+        {{
+          error || 'We couldn’t log you in with Google. Try again, or use your email and password.'
+        }}
+      </p>
+      <button type="button" class="login-form__google" :disabled="loading" @click="loginWithGoogle">
         <span>Continue with Google</span>
       </button>
+      <form @submit.prevent="login">
+        <div class="login-form__field">
+          <label for="login-email" class="login-form__label">Email address</label>
+          <input
+            id="login-email"
+            v-model="email"
+            class="login-form__input"
+            type="email"
+            autocomplete="username"
+            required
+            maxlength="255"
+          />
+        </div>
+        <div class="login-form__field">
+          <label for="login-password" class="login-form__label">Password</label>
+          <input
+            id="login-password"
+            v-model="password"
+            class="login-form__input"
+            type="password"
+            autocomplete="current-password"
+            required
+          />
+        </div>
+        <button class="login-form__submit" type="submit" :disabled="loading">
+          {{ loading ? 'Logging you in…' : 'Log in' }}
+        </button>
+      </form>
+      <p class="login-form__forgot">
+        <RouterLink class="login-form__forgot-link" to="/forgot-password"
+          >Forgot password?</RouterLink
+        >
+      </p>
+      <p class="login-form__register">
+        <RouterLink class="login-form__register-link" to="/register">Create an account</RouterLink>
+      </p>
     </div>
   </div>
 </template>

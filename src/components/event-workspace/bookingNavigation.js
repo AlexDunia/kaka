@@ -8,11 +8,7 @@ export function bookingHeader(view, query = {}, free = false) {
   if (history && query.order) {
     return {
       title: 'Guest visits',
-      backLabel: door
-        ? 'Back to guest details'
-        : free
-          ? 'Back to registration'
-          : 'Back to purchase',
+      backLabel: door ? 'Back to guest details' : free ? 'Back to registration' : 'Back to sale',
       destination: door
         ? {
             view: 'checkin',
@@ -31,14 +27,14 @@ export function bookingHeader(view, query = {}, free = false) {
         ? 'Guest details'
         : free
           ? 'Registration details'
-          : 'Purchase details',
+          : 'Sale details',
     backLabel: door
       ? 'Back to door check-in'
       : query.returnDiscount
         ? 'Back to discounts'
         : free
           ? 'Back to registrations'
-          : 'Back to purchases',
+          : 'Back to sales',
     destination: door
       ? { view: 'checkin', ...(query.returnEntrance ? { entrance: query.returnEntrance } : {}) }
       : query.returnDiscount

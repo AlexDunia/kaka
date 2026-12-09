@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import WorkspaceCopyButton from './WorkspaceCopyButton.vue'
 import { pngIconUrl } from '@/constants/pngIcons'
 import { visitDate } from './attendeesModel'
+import { guestName, guestArrival } from './saleDetailsCopy'
 
 const props = defineProps({
   guest: Object,
@@ -14,27 +15,30 @@ const props = defineProps({
   door: Boolean,
 })
 defineEmits(['edit', 'resend', 'alert', 'history', 'notify', 'scan'])
-const state = computed(() => props.model.guestState(props.guest.id))
-const visits = computed(() => props.model.visits(props.guest.id))
-const lastEntry = computed(() => [...visits.value].reverse().find((v) => v.kind === 'in'))
-const lastExit = computed(() => [...visits.value].reverse().find((v) => v.kind === 'out'))
+const label = computed(() => guestName(props.guest))
+const state = computed(() => guestArrival(props.guest))
 const fields = computed(() => [
-  ['Full name', props.guest.name, 'user'],
-  ['Email address', props.guest.email, 'message'],
-  ['Ticket', props.guest.type, 'ticket'],
+  ['Full name', props.guest.originalName?.trim() || 'Not provided yet', 'user'],
+  ['Email address', props.guest.email || 'Not provided yet', 'message'],
+  ['Their ticket', props.guest.type || 'Not available', 'ticket'],
+  ['Ticket number', props.guest.ticketPublicId || 'Not available', 'qr'],
   [
-    props.guest.ticketPublicId ? 'Ticket number' : 'Guest number',
-    props.guest.ticketPublicId || props.guest.id,
-    'qr',
+    'Ticket status',
+    { valid: 'Valid', refunded: 'Refunded', void: 'Cancelled', refund_pending: 'Refund pending' }[
+      props.guest.ticket?.status
+    ] || 'Not available',
+    'check',
   ],
-  ['Ticket status', props.guest.ticket?.status || 'Not available', 'check'],
-  [props.free ? 'Registered by' : 'Ticket buyer', props.order?.buyer || 'Not available', 'people'],
+  [props.free ? 'Registered by' : 'Who bought it', props.order?.buyer || 'Not available', 'people'],
 ])
 const alert = computed(() => props.model.alerts.value[props.guest.id])
-const stamp = (visit) =>
-  visit
-    ? `${visitDate(visit.at, props.timezone)}, ${visitDate(visit.at, props.timezone, true)}`
-    : ''
+const stamp = (field) => {
+  if (!Object.hasOwn(props.guest, field) || props.guest.entries == null) return 'Not available'
+  const value = props.guest[field]
+  if (!value)
+    return field === 'last_check_in_at' && props.guest.entries > 0 ? 'Not available' : 'None yet'
+  return `${visitDate(value, props.timezone)}, ${visitDate(value, props.timezone, true)}`
+}
 </script>
 <template>
   <section
@@ -43,11 +47,11 @@ const stamp = (visit) =>
     :id="`rh-v25-guest-${guest.id}`"
     :data-ticket-id="guest.id"
     data-v25-guest-section
-    :aria-label="`Details for ${guest.name}`"
+    :aria-label="`More about ${label}`"
   >
     <article class="rh-module rh-v25-info-card">
       <div class="rh-v25-card-header rh-card-heading">
-        <h3><img class="icon" :src="pngIconUrl('user')" alt="" />{{ guest.name }}’s details</h3>
+        <h3><img class="icon" :src="pngIconUrl('user')" alt="" />More about {{ label }}</h3>
       </div>
       <div class="rh-purchase-guest-content">
         <div class="rh-purchase-person-details">
@@ -60,8 +64,9 @@ const stamp = (visit) =>
               >
                 <strong>{{ value }}</strong
                 ><WorkspaceCopyButton
+                  v-if="!['Not provided yet', 'Not available'].includes(value)"
                   :value="value"
-                  :label="`Copy ${guest.name}’s ${label.toLowerCase()}`"
+                  :label="`Copy ${label.toLowerCase()}`"
                   @notify="
                     $emit(
                       'notify',
@@ -89,7 +94,7 @@ const stamp = (visit) =>
         </div>
         <section class="rh-v25-arrival-card" aria-label="Guest arrival">
           <div class="rh-v25-card-header rh-card-heading rh-card-heading--plain">
-            <h3><img class="icon" :src="pngIconUrl('door')" alt="" />Check-in status</h3>
+            <h3><img class="icon" :src="pngIconUrl('door')" alt="" />Has {{ label }} arrived?</h3>
           </div>
           <div
             class="rh-v25-arrival-status"
@@ -105,15 +110,10 @@ const stamp = (visit) =>
           </div>
           <div class="rh-v25-arrival-facts">
             <div>
-              <span>Latest check-in shown</span
-              ><strong>{{
-                stamp(lastEntry) ||
-                (guest.entries > 0 ? 'View check-in history for the time' : 'No check-in recorded')
-              }}</strong>
+              <span>Last check-in</span><strong>{{ stamp('last_check_in_at') }}</strong>
             </div>
             <div>
-              <span>Latest check-out shown</span
-              ><strong>{{ stamp(lastExit) || 'No check-out shown on this history page' }}</strong>
+              <span>Last check-out</span><strong>{{ stamp('last_check_out_at') }}</strong>
             </div>
           </div>
           <div class="rh-v25-actions rh-v25-arrival-actions">

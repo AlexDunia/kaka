@@ -5,7 +5,7 @@ import AuthenticatedEmoji from '@/components/AuthenticatedEmoji.vue'
 import AuthenticatedPageSkeleton from '@/components/AuthenticatedPageSkeleton.vue'
 import { usePageLoading } from '@/composables/usePageLoading'
 
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useWorkspacePrivacy } from '@/composables/useWorkspacePrivacy'
 import {
@@ -14,7 +14,6 @@ import {
   formatPercent as percent,
 } from '@/utils/dashboardFormat'
 
-import { getEventShareLinks } from '@/services/dashboardShareService'
 import WorkspaceFinancialRecords from './WorkspaceFinancialRecords.vue'
 import { buildEarnings, tierKey } from './earningsModel'
 import WorkspaceEarningsDetails from './WorkspaceEarningsDetails.vue'
@@ -24,39 +23,10 @@ const route = useRoute()
 const emit = defineEmits(['navigate', 'refresh'])
 const tab = ref('sales')
 const eventKey = computed(() => props.eventId || props.overview.event?.id || 'earnings')
-const free = computed(() => false)
-const codes = ref([]),
-  links = ref([]),
-  linksError = ref('')
-const linksLoading = ref(false)
-let linksRequest = 0
-async function loadLinks() {
-  const request = ++linksRequest
-  linksError.value = ''
-  linksLoading.value = true
-  try {
-    const result = await getEventShareLinks(eventKey.value)
-    if (request === linksRequest) links.value = result
-  } catch {
-    if (request === linksRequest)
-      linksError.value = 'We couldn’t load your sharing links. Try again.'
-  } finally {
-    if (request === linksRequest) linksLoading.value = false
-  }
-}
-onMounted(loadLinks)
-onBeforeUnmount(() => {
-  linksRequest++
-})
-watch(eventKey, () => {
-  links.value = []
-  loadLinks()
-})
+const free = computed(() => props.overview.event?.ticket_mode === 'free')
 const model = computed(() =>
   buildEarnings({
     overview: props.overview,
-    codes: codes.value,
-    links: links.value,
   }),
 )
 const screen = computed(() =>
@@ -80,11 +50,9 @@ const money = (value) =>
       ? '••••••'
       : formatMoneyMinor(value, props.overview.revenue?.currency || 'NGN', { fractionDigits: 2 })
 const sales = computed(() => props.overview.sales || {})
-const revenue = computed(() => props.overview.revenue || {})
 const tiers = computed(() => props.overview.ticket_types || [])
 const progress = (value) => `${Math.min(100, Math.max(0, Number(value) || 0))}%`
-const share = (tier) =>
-  revenue.value.total_minor ? (100 * tier.revenue_minor) / revenue.value.total_minor : 0
+const share = (tier) => tier.earnings_share_percent ?? null
 const tabs = [
   { key: 'sales', label: 'Earnings', emoji: 'wallet' },
   { key: 'discounts', label: 'Discount codes', emoji: 'discount' },
@@ -116,7 +84,7 @@ function moveTab(e, index) {
   e.currentTarget.parentElement.children[next].focus()
 }
 const pageSkeleton = usePageLoading({
-  pending: () => linksLoading.value && (tab.value === 'social' || screen.value === 'source'),
+  pending: () => false,
   key: () =>
     [
       eventKey.value,
@@ -209,8 +177,12 @@ const pageSkeleton = usePageLoading({
                 <span :style="{ width: progress(share(tier)) }" />
               </div>
               <div class="rhe-row-value">
-                <strong><MoneyAmount :text="money(tier.revenue_minor)" fit /></strong
-                ><small class="money-graphic">{{ percent(share(tier)) }} of money made</small>
+                <strong><MoneyAmount :text="money(tier.seller_net_minor)" fit /></strong
+                ><small class="money-graphic">{{
+                  share(tier) == null
+                    ? 'Share not yet known'
+                    : `${percent(share(tier))} of earnings`
+                }}</small>
               </div>
             </div>
             <p v-if="!tiers.length" class="workspace-empty">
@@ -367,9 +339,6 @@ const pageSkeleton = usePageLoading({
         @refresh="emit('refresh')"
         @navigate="emit('navigate', $event)"
       />
-      <p v-if="linksError" role="status" class="rhea-sample-note">
-        {{ linksError }} <button class="rhea-inline-link" @click="loadLinks">Try again</button>
-      </p>
     </template>
   </section>
 </template>
