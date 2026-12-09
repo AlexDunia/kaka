@@ -179,220 +179,255 @@ function navigate(view, query = {}) {
 </script>
 
 <template>
-  <section
-    id="event-preview"
-    class="event-ribbon event-hero rh-overview-section"
-    :data-phase="event.phase"
-    :class="{ 'has-event-cover': Boolean(event.cover_image) }"
-    :style="
-      event.cover_image ? { '--event-cover': `url(${JSON.stringify(event.cover_image)})` } : {}
-    "
-    aria-labelledby="event-name"
-  >
-    <div class="event-hero-main">
-      <div class="event-hero-top">
-        <span v-if="event.phase !== 'ended'" class="status"><i class="dot"></i>{{ phase }}</span>
-        <div class="event-title-line">
-          <h1 id="event-name">{{ event.title }}</h1>
-        </div>
-        <div class="title-meta hero-meta">
-          <span
-            ><svg class="icon" aria-hidden="true"><use href="#ico-calendar" /></svg
-            >{{ eventDate }}</span
+  <div class="overview-browse">
+    <section
+      id="event-preview"
+      class="event-ribbon event-hero rh-overview-section"
+      :data-phase="event.phase"
+      :class="{ 'has-event-cover': Boolean(event.cover_image) }"
+      :style="
+        event.cover_image ? { '--event-cover': `url(${JSON.stringify(event.cover_image)})` } : {}
+      "
+      aria-labelledby="event-name"
+    >
+      <div class="event-hero-main">
+        <div class="event-hero-top">
+          <p class="overview-eyebrow">Your event, in focus</p>
+          <span v-if="event.phase !== 'ended'" class="status"><i class="dot"></i>{{ phase }}</span>
+          <div class="event-title-line">
+            <h1 id="event-name">{{ event.title }}</h1>
+          </div>
+          <div class="title-meta hero-meta">
+            <span
+              ><svg class="icon" aria-hidden="true"><use href="#ico-calendar" /></svg
+              >{{ eventDate }}</span
+            >
+            <span
+              ><svg class="icon" aria-hidden="true"><use href="#ico-pin" /></svg
+              >{{ event.venue || 'Venue to be confirmed' }}</span
+            >
+          </div>
+          <div class="heading-actions hero-actions">
+            <a
+              class="btn btn-dark"
+              :href="destination('event-page')"
+              data-overview-preview
+              @click="followOverviewLink($event, 'event-page')"
+            >
+              View your event page
+            </a>
+            <a
+              class="btn btn-quiet"
+              :href="destination('edit', { tab: 'details' })"
+              @click="followOverviewLink($event, 'edit', { tab: 'details' })"
+            >
+              Edit event
+            </a>
+          </div>
+          <div
+            v-if="daysToGo != null && daysToGo >= 0 && event.phase === 'upcoming'"
+            class="hero-countdown"
           >
-          <span
-            ><svg class="icon" aria-hidden="true"><use href="#ico-pin" /></svg
-            >{{ event.venue || 'Venue to be confirmed' }}</span
-          >
-        </div>
-        <div class="heading-actions hero-actions">
-          <a
-            class="btn btn-dark"
-            :href="destination('event-page')"
-            data-overview-preview
-            @click="followOverviewLink($event, 'event-page')"
-          >
-            View your event page
-          </a>
-          <a
-            class="btn btn-quiet"
-            :href="destination('edit', { tab: 'details' })"
-            @click="followOverviewLink($event, 'edit', { tab: 'details' })"
-          >
-            Edit event
-          </a>
-        </div>
-        <div
-          v-if="daysToGo != null && daysToGo >= 0 && event.phase === 'upcoming'"
-          class="hero-countdown"
-        >
-          <strong>{{ daysToGo }}</strong>
-          <div>
-            <span>{{ daysToGo === 1 ? 'day to go' : 'days to go' }}</span
-            ><small>until your event</small>
+            <strong>{{ daysToGo }}</strong>
+            <div>
+              <span>{{ daysToGo === 1 ? 'day to go' : 'days to go' }}</span
+              ><small>until your event</small>
+            </div>
+          </div>
+          <div v-else-if="event.phase !== 'ended'" class="hero-countdown">
+            <strong>{{ phase }}</strong>
           </div>
         </div>
-        <div v-else-if="event.phase !== 'ended'" class="hero-countdown">
-          <strong>{{ phase }}</strong>
+      </div>
+    </section>
+    <section class="overview-continue" aria-labelledby="overview-continue-title">
+      <div class="overview-shelf-heading">
+        <div>
+          <h2 id="overview-continue-title">What’s next for your event?</h2>
+          <p>A few ways to keep things moving.</p>
         </div>
+        <span class="overview-browse-hint">Explore your event →</span>
       </div>
-    </div>
-  </section>
-  <section
-    v-if="event.ticket_mode === 'free'"
-    id="rh-free-overview"
-    class="rh-overview-section rh-free-overview"
-  >
-    <div class="section-title">
-      <div>
-        <h2 id="rh-free-overview-title">
-          <AuthenticatedEmoji name="calendar" />Your registrations
-        </h2>
-        <p>See who has registered and who has arrived.</p>
+      <div class="overview-action-rail" role="list" aria-label="Event actions">
+        <a
+          v-for="item in [
+            {
+              view: 'share',
+              icon: 'link',
+              label: 'Spread the word',
+              note: 'Bring guests to your event with sharing links.',
+              tag: 'Reach your guests',
+            },
+            {
+              view: 'attendees',
+              icon: 'ticket',
+              label: 'Meet your attendees',
+              note: 'See who’s coming and keep their details close.',
+              tag: 'Your guest list',
+            },
+            {
+              view: 'checkin',
+              icon: 'calendar',
+              label: 'Get ready for the door',
+              note: 'Welcome your guests with a smooth check-in.',
+              tag: 'On event day',
+            },
+            {
+              view: 'edit',
+              tab: 'tickets',
+              icon: 'chart',
+              label: 'Make room for more',
+              note: 'Review your ticket types and availability.',
+              tag: 'Your tickets',
+            },
+          ]"
+          :key="item.view"
+          :href="destination(item.view, item.tab ? { tab: item.tab } : {})"
+          class="overview-action-card"
+          role="listitem"
+          @click="followOverviewLink($event, item.view, item.tab ? { tab: item.tab } : {})"
+        >
+          <div class="overview-action-art" aria-hidden="true">
+            <AuthenticatedEmoji :name="item.icon" /><span>↗</span>
+          </div>
+          <div class="overview-action-copy">
+            <small>{{ item.tag }}</small>
+            <h3>{{ item.label }}</h3>
+            <p>{{ item.note }}</p>
+          </div>
+        </a>
       </div>
-    </div>
-    <div class="rh-summary-grid rh-v19-summary">
-      <article class="rh-summary-card">
-        <span>Registrations</span><strong>{{ registrationOrders ?? 'Not available' }}</strong>
-      </article>
-      <article class="rh-summary-card">
-        <span>Guests registered</span
-        ><strong>{{ registrationGuestTotal ?? 'Not available' }}</strong>
-      </article>
-      <article class="rh-summary-card">
-        <span>Guests who have arrived</span><strong>{{ arrivedGuests ?? 'Not available' }}</strong>
-      </article>
-    </div>
-    <a
-      class="rh-button rh-button-outline"
-      :href="destination('attendees')"
-      @click="followOverviewLink($event, 'attendees')"
-      >View registrations</a
+    </section>
+    <section
+      v-if="event.ticket_mode === 'free'"
+      id="rh-free-overview"
+      class="rh-overview-section rh-free-overview"
     >
-  </section>
-  <section
-    id="rh-overview-glance"
-    class="rh-overview-section overview-section-card"
-    aria-labelledby="glance-title"
-  >
-    <div class="section-title glance-heading overview-section-card-heading">
-      <div>
-        <h2 id="glance-title">
-          <AuthenticatedEmoji name="chart" />{{
-            event.phase === 'draft'
-              ? "Here's how your event is doing"
-              : 'Since you published your event'
-          }}
-        </h2>
+      <div class="section-title">
+        <div>
+          <h2 id="rh-free-overview-title">
+            <AuthenticatedEmoji name="calendar" />Your registrations
+          </h2>
+          <p>See who has registered and who has arrived.</p>
+        </div>
       </div>
-    </div>
-    <div class="metrics-surface overview-section-card-body">
-      <article class="metric overview-summary-card">
-        <div class="metric-label">
-          {{ isFree ? 'Places your guests registered for' : "You've sold"
-          }}<svg class="icon" aria-hidden="true">
-            <use href="#ico-ticket" />
-          </svg>
+      <div class="rh-summary-grid rh-v19-summary">
+        <article class="rh-summary-card">
+          <span>Registrations</span><strong>{{ registrationOrders ?? 'Not available' }}</strong>
+        </article>
+        <article class="rh-summary-card">
+          <span>Guests registered</span
+          ><strong>{{ registrationGuestTotal ?? 'Not available' }}</strong>
+        </article>
+        <article class="rh-summary-card">
+          <span>Guests who have arrived</span
+          ><strong>{{ arrivedGuests ?? 'Not available' }}</strong>
+        </article>
+      </div>
+      <a
+        class="rh-button rh-button-outline"
+        :href="destination('attendees')"
+        @click="followOverviewLink($event, 'attendees')"
+        >View registrations</a
+      >
+    </section>
+    <section
+      id="rh-overview-glance"
+      class="rh-overview-section overview-section-card"
+      aria-labelledby="glance-title"
+    >
+      <div class="section-title glance-heading overview-section-card-heading">
+        <div>
+          <h2 id="glance-title">
+            <AuthenticatedEmoji name="chart" />{{
+              event.phase === 'draft'
+                ? "Here's how your event is doing"
+                : 'Since you published your event'
+            }}
+          </h2>
         </div>
-        <div class="metric-value">
-          {{ number(sales.units_sold) }}
-        </div>
-        <div class="metric-foot">
-          <span>{{ ticketSummary }}</span>
-        </div>
-        <div class="mini-progress"><i :style="{ width: progress(sales.sold_percent) }" /></div>
-      </article>
-      <article class="metric revenue-metric overview-summary-card">
-        <div class="metric-label">
-          {{ isFree ? 'Your ticket charges' : "You've made"
-          }}<svg class="icon" aria-hidden="true"><use href="#ico-wallet" /></svg>
-        </div>
-        <div class="metric-value metric-value--money">
-          <MoneyAmount :text="amount(ticketRevenue)" fit />
-        </div>
-        <div class="metric-foot">
-          <span v-if="isFree">Your event is free</span>
-          <span v-else-if="revenueExplanation">
-            {{ revenueExplanation }}
-            <template v-if="revenueGroup?.recorded_charge_minor != null">
-              Recorded purchases: {{ amount(revenueGroup.recorded_charge_minor) }}.
-            </template>
-          </span>
-          <template v-else>From ticket sales</template>
-        </div>
-      </article>
-      <article class="metric overview-summary-card">
-        <div class="metric-label">
-          {{ isFree ? 'Places still available' : 'You have'
-          }}<svg class="icon" aria-hidden="true"><use href="#ico-ticket" /></svg>
-        </div>
-        <div class="metric-value">
-          {{ sales.available_units == null ? 'Not available' : number(sales.available_units) }}
-        </div>
-        <div class="metric-foot">
-          <span>{{
-            isFree
-              ? availabilityNote
-              : sales.available_units === 1
-                ? 'Ticket left to sell'
-                : 'Tickets left to sell'
-          }}</span>
-        </div>
-      </article>
-      <article class="metric overview-summary-card">
-        <div class="metric-label">
-          Your event page has been viewed<img class="icon" :src="pngIconUrl('eye')" alt="" />
-        </div>
-        <div class="metric-value">
-          {{ number(traffic.page_views) }}
-        </div>
-        <div class="metric-foot">
-          <template
-            v-if="
-              traffic.unique_visitors > 0 &&
-              traffic.converted_visitors != null &&
-              traffic.conversion_percent != null
-            "
-            >{{ traffic.page_views === 1 ? 'Time' : 'Times' }}, with
-            <span class="positive">{{ percent(traffic.conversion_percent) }}</span> of visitors
-            {{ isFree ? 'registering' : 'buying tickets' }}</template
-          >
-          <template v-else>{{
-            traffic.page_views == null
-              ? 'Page views are not available.'
-              : 'Visitor conversion is not available yet.'
-          }}</template>
-        </div>
-      </article>
-    </div>
-  </section>
-  <section id="sales" class="rh-overview-section" aria-label="Ticket sales charts">
-    <div class="duo">
-      <WorkspaceWeeklySnapshot
-        :points="points"
-        :discounts-href="destination('share', { tab: 'discounts' })"
-        :create-discount-href="
-          destination('share', { tab: 'discounts', screen: 'create-discount' })
-        "
-        :sharing-links-href="destination('share')"
-        :selected-week="salesPeriod"
-        :current-week="currentWeek"
-        :previous-week-units="sales.previous_week_units"
-        :details="periodDetails"
-        :loading="periodLoading"
-        :error="periodError"
-        :is-free="isFree"
-        :has-sharing-links="
-          (overview.sources || []).some(
-            (source) => !['direct', 'unattributed'].includes(source.source_code),
-          )
-        "
-        @select="openSalesPeriod"
-        @create-discount="navigate('promo', { screen: 'create-discount' })"
-        @create-link="navigate('share')"
-        @view-links="navigate('share')"
-        @view-discounts="navigate('share', { journey: 'discounts' })"
-      />
+      </div>
+      <div class="metrics-surface overview-section-card-body">
+        <article class="metric overview-summary-card">
+          <div class="metric-label">
+            {{ isFree ? 'Places your guests registered for' : "You've sold"
+            }}<svg class="icon" aria-hidden="true">
+              <use href="#ico-ticket" />
+            </svg>
+          </div>
+          <div class="metric-value">
+            {{ number(sales.units_sold) }}
+          </div>
+          <div class="metric-foot">
+            <span>{{ ticketSummary }}</span>
+          </div>
+          <div class="mini-progress"><i :style="{ width: progress(sales.sold_percent) }" /></div>
+        </article>
+        <article class="metric revenue-metric overview-summary-card">
+          <div class="metric-label">
+            {{ isFree ? 'Your ticket charges' : "You've made"
+            }}<svg class="icon" aria-hidden="true"><use href="#ico-wallet" /></svg>
+          </div>
+          <div class="metric-value metric-value--money">
+            <MoneyAmount :text="amount(ticketRevenue)" fit />
+          </div>
+          <div class="metric-foot">
+            <span v-if="isFree">Your event is free</span>
+            <span v-else-if="revenueExplanation">
+              {{ revenueExplanation }}
+              <template v-if="revenueGroup?.recorded_charge_minor != null">
+                Recorded purchases: {{ amount(revenueGroup.recorded_charge_minor) }}.
+              </template>
+            </span>
+            <template v-else>From ticket sales</template>
+          </div>
+        </article>
+        <article class="metric overview-summary-card">
+          <div class="metric-label">
+            {{ isFree ? 'Places still available' : 'You have'
+            }}<svg class="icon" aria-hidden="true"><use href="#ico-ticket" /></svg>
+          </div>
+          <div class="metric-value">
+            {{ sales.available_units == null ? 'Not available' : number(sales.available_units) }}
+          </div>
+          <div class="metric-foot">
+            <span>{{
+              isFree
+                ? availabilityNote
+                : sales.available_units === 1
+                  ? 'Ticket left to sell'
+                  : 'Tickets left to sell'
+            }}</span>
+          </div>
+        </article>
+        <article class="metric overview-summary-card">
+          <div class="metric-label">
+            Your event page has been viewed<img class="icon" :src="pngIconUrl('eye')" alt="" />
+          </div>
+          <div class="metric-value">
+            {{ number(traffic.page_views) }}
+          </div>
+          <div class="metric-foot">
+            <template
+              v-if="
+                traffic.unique_visitors > 0 &&
+                traffic.converted_visitors != null &&
+                traffic.conversion_percent != null
+              "
+              >{{ traffic.page_views === 1 ? 'Time' : 'Times' }}, with
+              <span class="positive">{{ percent(traffic.conversion_percent) }}</span> of visitors
+              {{ isFree ? 'registering' : 'buying tickets' }}</template
+            >
+            <template v-else>{{
+              traffic.page_views == null
+                ? 'Page views are not available.'
+                : 'Visitor conversion is not available yet.'
+            }}</template>
+          </div>
+        </article>
+      </div>
+    </section>
+    <section class="overview-ticket-shelf rh-overview-section">
       <article id="ticket-types" class="panel">
         <div
           class="tier-head overview-card-heading overview-card-heading-flush rh-card-heading rh-card-heading--stacked"
@@ -450,665 +485,202 @@ function navigate(view, query = {}) {
           </a>
         </div>
       </article>
-    </div>
-  </section>
-  <section id="audience" class="rh-overview-section" aria-label="Buyer sources">
-    <div class="audience-grid">
-      <article id="channels" class="panel panel-pad">
-        <div
-          class="panel-top overview-card-heading rh-card-heading rh-card-heading--inset rh-card-heading--stacked"
-        >
-          <div>
+    </section>
+    <section id="sales" class="rh-overview-section" aria-label="Ticket sales charts">
+      <div class="duo">
+        <WorkspaceWeeklySnapshot
+          :points="points"
+          :discounts-href="destination('share', { tab: 'discounts' })"
+          :create-discount-href="
+            destination('share', { tab: 'discounts', screen: 'create-discount' })
+          "
+          :sharing-links-href="destination('share')"
+          :selected-week="salesPeriod"
+          :current-week="currentWeek"
+          :previous-week-units="sales.previous_week_units"
+          :details="periodDetails"
+          :loading="periodLoading"
+          :error="periodError"
+          :is-free="isFree"
+          :has-sharing-links="
+            (overview.sources || []).some(
+              (source) => !['direct', 'unattributed'].includes(source.source_code),
+            )
+          "
+          @select="openSalesPeriod"
+          @create-discount="navigate('promo', { screen: 'create-discount' })"
+          @create-link="navigate('share')"
+          @view-links="navigate('share')"
+          @view-discounts="navigate('share', { journey: 'discounts' })"
+        />
+      </div>
+    </section>
+    <section id="audience" class="rh-overview-section" aria-label="Buyer sources">
+      <div class="audience-grid">
+        <article id="channels" class="panel panel-pad">
+          <div
+            class="panel-top overview-card-heading rh-card-heading rh-card-heading--inset rh-card-heading--stacked"
+          >
+            <div>
+              <h3>
+                <AuthenticatedEmoji name="link" />{{
+                  isFree
+                    ? 'Where your registrations came from'
+                    : 'Where your ticket sales came from'
+                }}
+              </h3>
+              <p class="panel-sub">
+                {{
+                  sources.length
+                    ? isFree
+                      ? 'Percentages show each link’s share of people who registered.'
+                      : 'Percentages show each link’s share of your ticket buyers.'
+                    : isFree
+                      ? 'See where registrations come from when guests use your links.'
+                      : 'See where your ticket sales come from when guests use your links.'
+                }}
+              </p>
+            </div>
+          </div>
+          <div class="channel-list">
+            <div v-for="source in sources" :key="source.source_code" class="channel-row">
+              <div>
+                <div class="ch-name">{{ sourceLabel(source) }}</div>
+                <div class="ch-sub">
+                  {{ number(source.buyers) }}
+                  {{ source.buyers === 1 ? 'person' : 'people' }}
+                  {{ isFree ? 'registered' : 'bought tickets' }} through this link ·
+                  {{ number(source.unique_visitors) }}
+                  {{ source.unique_visitors === 1 ? 'visitor' : 'visitors' }}
+                </div>
+              </div>
+              <b>{{ percent(source.buyer_share_percent) }}</b>
+              <div class="ch-track">
+                <span :style="{ width: progress(source.buyer_share_percent) }" />
+              </div>
+            </div>
+            <p v-if="!sources.length" class="rh-note">
+              {{
+                isFree
+                  ? 'No registrations are linked to your sharing links yet.'
+                  : 'No ticket sales are linked to your sharing links yet.'
+              }}
+              Use a separate link for each app to see where guests come from.
+            </p>
+          </div>
+        </article>
+        <article class="panel panel-pad">
+          <div
+            class="overview-card-heading rh-card-heading rh-card-heading--inset rh-card-heading--stacked"
+          >
             <h3>
-              <AuthenticatedEmoji name="link" />{{
-                isFree ? 'Where your registrations came from' : 'Where your ticket sales came from'
+              <AuthenticatedEmoji name="ticket" />{{
+                isFree ? 'From visiting to registering' : 'From visiting to buying tickets'
               }}
             </h3>
             <p class="panel-sub">
               {{
-                sources.length
-                  ? isFree
-                    ? 'Percentages show each link’s share of people who registered.'
-                    : 'Percentages show each link’s share of your ticket buyers.'
-                  : isFree
-                    ? 'See where registrations come from when guests use your links.'
-                    : 'See where your ticket sales come from when guests use your links.'
+                isFree
+                  ? 'See how many recorded visitors registered for your event.'
+                  : 'See how many recorded visitors bought tickets.'
               }}
             </p>
           </div>
-        </div>
-        <div class="channel-list">
-          <div v-for="source in sources" :key="source.source_code" class="channel-row">
-            <div>
-              <div class="ch-name">{{ sourceLabel(source) }}</div>
-              <div class="ch-sub">
-                {{ number(source.buyers) }}
-                {{ source.buyers === 1 ? 'person' : 'people' }}
-                {{ isFree ? 'registered' : 'bought tickets' }} through this link ·
-                {{ number(source.unique_visitors) }}
-                {{ source.unique_visitors === 1 ? 'visitor' : 'visitors' }}
-              </div>
+          <div class="conversion">
+            <strong>{{ percent(traffic.conversion_percent) }}</strong
+            ><span>{{ conversionMessage }}</span>
+          </div>
+          <div class="funnel">
+            <div class="funnel-step">
+              <span>Visitors to your page</span><b>{{ number(traffic.unique_visitors) }}</b>
             </div>
-            <b>{{ percent(source.buyer_share_percent) }}</b>
-            <div class="ch-track">
-              <span :style="{ width: progress(source.buyer_share_percent) }" />
+            <div class="funnel-step">
+              <span>{{ isFree ? 'Visitors who registered' : 'Visitors who bought tickets' }}</span
+              ><b>{{ number(traffic.converted_visitors) }}</b>
+            </div>
+            <div class="funnel-step">
+              <span>Recorded page views</span><b>{{ number(traffic.page_views) }}</b>
             </div>
           </div>
-          <p v-if="!sources.length" class="rh-note">
-            {{
-              isFree
-                ? 'No registrations are linked to your sharing links yet.'
-                : 'No ticket sales are linked to your sharing links yet.'
-            }}
-            Use a separate link for each app to see where guests come from.
-          </p>
-        </div>
-      </article>
-      <article class="panel panel-pad">
-        <div
-          class="overview-card-heading rh-card-heading rh-card-heading--inset rh-card-heading--stacked"
-        >
-          <h3>
-            <AuthenticatedEmoji name="ticket" />{{
-              isFree ? 'From visiting to registering' : 'From visiting to buying tickets'
-            }}
-          </h3>
-          <p class="panel-sub">
-            {{
-              isFree
-                ? 'See how many recorded visitors registered for your event.'
-                : 'See how many recorded visitors bought tickets.'
-            }}
-          </p>
-        </div>
-        <div class="conversion">
-          <strong>{{ percent(traffic.conversion_percent) }}</strong
-          ><span>{{ conversionMessage }}</span>
-        </div>
-        <div class="funnel">
-          <div class="funnel-step">
-            <span>Visitors to your page</span><b>{{ number(traffic.unique_visitors) }}</b>
+          <div class="audience-note">
+            We count visitors by browser. Page views include repeat visits and reloads; older views
+            may be grouped by hour. Someone using another device may be counted again.
           </div>
-          <div class="funnel-step">
-            <span>{{ isFree ? 'Visitors who registered' : 'Visitors who bought tickets' }}</span
-            ><b>{{ number(traffic.converted_visitors) }}</b>
-          </div>
-          <div class="funnel-step">
-            <span>Recorded page views</span><b>{{ number(traffic.page_views) }}</b>
-          </div>
-        </div>
-        <div class="audience-note">
-          We count visitors by browser and record at most one page view per browser each hour.
-          Someone using another device may be counted again.
-        </div>
-      </article>
-    </div>
-  </section>
-  <section id="insights" class="section-slim rh-overview-section">
-    <div class="section-title">
-      <div>
-        <h2>
-          <AuthenticatedEmoji name="ticket" />{{
-            isFree ? 'A little about your registrations' : 'A little about your ticket buyers'
-          }}
-        </h2>
+        </article>
       </div>
-    </div>
-    <div class="mini-grid">
-      <article class="mini-item">
-        <div class="small-label">
-          {{ isFree ? 'Your ticket charges' : 'On average, each buyer spent' }}
+    </section>
+    <section id="insights" class="section-slim rh-overview-section">
+      <div class="section-title">
+        <div>
+          <h2>
+            <AuthenticatedEmoji name="ticket" />{{
+              isFree ? 'A little about your registrations' : 'A little about your ticket buyers'
+            }}
+          </h2>
         </div>
-        <strong
-          ><MoneyAmount :text="isFree ? 'Free' : amount(overview.buyers?.average_spend_minor)" fit
-        /></strong>
-        <p>{{ averageNote }}</p>
-      </article>
-      <article class="mini-item">
-        <div class="small-label">
-          {{
-            overview.sales_trend?.truncated
-              ? isFree
-                ? 'Most places taken in one day, over the last three years'
-                : 'Most tickets sold in one day, over the last three years'
+      </div>
+      <div class="mini-grid">
+        <article class="mini-item">
+          <div class="small-label">
+            {{ isFree ? 'Your ticket charges' : 'On average, each buyer spent' }}
+          </div>
+          <strong
+            ><MoneyAmount
+              :text="isFree ? 'Free' : amount(overview.buyers?.average_spend_minor)"
+              fit
+          /></strong>
+          <p>{{ averageNote }}</p>
+        </article>
+        <article class="mini-item">
+          <div class="small-label">
+            {{
+              overview.sales_trend?.truncated
+                ? isFree
+                  ? 'Most places taken in one day, over the last three years'
+                  : 'Most tickets sold in one day, over the last three years'
+                : isFree
+                  ? 'Your guests registered for the most places on'
+                  : 'You sold the most tickets on'
+            }}
+          </div>
+          <strong>{{
+            overview.best_sales_day?.overall?.units_sold > 0
+              ? overview.best_sales_day.overall.label
               : isFree
-                ? 'Your guests registered for the most places on'
-                : 'You sold the most tickets on'
-          }}
-        </div>
-        <strong>{{
-          overview.best_sales_day?.overall?.units_sold > 0
-            ? overview.best_sales_day.overall.label
-            : isFree
-              ? 'No registrations yet'
-              : 'No ticket sales yet'
-        }}</strong>
-        <p>
-          {{
-            overview.best_sales_day?.overall?.units_sold
-              ? `${number(overview.best_sales_day.overall.units_sold)} ${bookingNoun(overview.best_sales_day.overall.units_sold)} ${unitAction} that day`
-              : isFree
-                ? 'Your busiest day will appear as guests register.'
-                : 'Your busiest day will appear as guests buy tickets.'
-          }}
-        </p>
-      </article>
-      <article class="mini-item">
-        <div class="small-label">
-          {{ isFree ? 'Most registrations happened between' : 'Most purchases happened between' }}
-        </div>
-        <strong>{{
-          overview.peak_buying_time?.label || (isFree ? 'No registrations yet' : 'No purchases yet')
-        }}</strong>
-        <p>
-          {{
-            overview.peak_buying_time?.label
-              ? overview.sales_trend?.truncated
-                ? 'Local time at your event, over the last three years'
-                : 'Local time at your event'
-              : isFree
-                ? 'Registration times will appear as guests register.'
-                : 'Purchase times will appear as guests buy tickets.'
-          }}
-        </p>
-      </article>
-    </div>
-  </section>
+                ? 'No registrations yet'
+                : 'No ticket sales yet'
+          }}</strong>
+          <p>
+            {{
+              overview.best_sales_day?.overall?.units_sold
+                ? `${number(overview.best_sales_day.overall.units_sold)} ${bookingNoun(overview.best_sales_day.overall.units_sold)} ${unitAction} that day`
+                : isFree
+                  ? 'Your busiest day will appear as guests register.'
+                  : 'Your busiest day will appear as guests buy tickets.'
+            }}
+          </p>
+        </article>
+        <article class="mini-item">
+          <div class="small-label">
+            {{ isFree ? 'Most registrations happened between' : 'Most purchases happened between' }}
+          </div>
+          <strong>{{
+            overview.peak_buying_time?.label ||
+            (isFree ? 'No registrations yet' : 'No purchases yet')
+          }}</strong>
+          <p>
+            {{
+              overview.peak_buying_time?.label
+                ? overview.sales_trend?.truncated
+                  ? 'Local time at your event, over the last three years'
+                  : 'Local time at your event'
+                : isFree
+                  ? 'Registration times will appear as guests register.'
+                  : 'Purchase times will appear as guests buy tickets.'
+            }}
+          </p>
+        </article>
+      </div>
+    </section>
+  </div>
 </template>
-
-<style scoped>
-/* Keep overview header bands compact and understated. */
-#app .event-workspace .content .rh-overview-section .section-title h2,
-#app .event-workspace .content .rh-overview-section .rh-card-heading h3 {
-  display: flex;
-  align-items: center;
-  gap: var(--ds-space-8);
-  min-height: var(--overview-heading-row-height);
-  color: var(--ds-color-text) !important;
-  font-family: var(--ds-font-heading) !important;
-  font-size: var(--ds-size-h3) !important;
-  font-weight: var(--ds-weight-semibold) !important;
-  line-height: 1.25 !important;
-  letter-spacing: -0.025em !important;
-  margin: 0 !important;
-  padding: 0 !important;
-}
-#app .event-workspace .content .rh-overview-section {
-  --overview-card-padding: var(--ds-rhythm-card-padding);
-  --overview-heading-row-height: 39px;
-  --overview-stroke: var(--ds-color-border-card);
-}
-#app
-  .event-workspace
-  .content
-  .rh-overview-section
-  :is(.panel, .metric, .mini-item, .ticket-row, .tier-footer) {
-  border-color: var(--overview-stroke);
-}
-#app .event-workspace .content #insights {
-  padding: var(--overview-card-padding);
-  border: 1px solid var(--overview-stroke);
-  box-shadow: var(--ds-shadow-card);
-  border-radius: var(--ds-radius-card);
-  background: var(--ds-color-surface);
-  box-sizing: border-box;
-}
-#app .event-workspace .content .rh-overview-section .panel-pad {
-  --rh-card-heading-inset: var(--overview-card-padding);
-  padding-inline: var(--overview-card-padding) !important;
-}
-#app .event-workspace .content .rh-overview-section .overview-card-heading-flush {
-  padding-inline: var(--overview-card-padding) !important;
-}
-#app .event-workspace .content #insights .section-title {
-  margin: 0 0 var(--ds-space-16) !important;
-}
-#app .event-workspace .content #insights .mini-grid {
-  margin: 0;
-  border: 0;
-  box-shadow: none;
-  background: transparent;
-}
-#app .event-workspace .content #rh-overview-glance .metrics-surface {
-  margin: 0 !important;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-}
-#app .event-workspace .content .rh-overview-section .rh-card-heading,
-#app .event-workspace .content .rh-overview-section .section-title {
-  padding-block: var(--ds-space-12) !important;
-  padding-inline: var(--overview-card-padding) !important;
-  background: linear-gradient(110deg, rgb(241 242 244 / 10%) 0%, rgb(232 234 238 / 10%) 100%);
-  border-bottom: 1px solid var(--overview-stroke);
-  box-sizing: border-box;
-}
-#app .event-workspace .content .rh-overview-section .rh-card-heading {
-  --rh-card-heading-after: var(--ds-space-24);
-  border-radius: var(--ds-radius-card) var(--ds-radius-card) 0 0;
-}
-#app .event-workspace .content #insights > .section-title {
-  margin: 0 0 var(--ds-space-24) !important;
-  padding-inline: var(--overview-card-padding) !important;
-  border-radius: var(--ds-radius-card) var(--ds-radius-card) 0 0;
-  width: 100%;
-  max-width: 100%;
-}
-@media (max-width: 760px) {
-  #app .event-workspace .content .rh-overview-section {
-    --overview-card-padding: var(--ds-rhythm-card-padding-mobile);
-    --ds-size-h2: var(--ds-size-public-h2-mobile);
-    --ds-size-h3: var(--ds-size-public-h3-mobile);
-  }
-}
-#app .event-workspace #ticket-types :is(.ticket-row, .tier-footer) {
-  padding-inline: var(--overview-card-padding);
-}
-.event-workspace #insights .small-label {
-  text-transform: none;
-  letter-spacing: normal;
-  font-weight: 500;
-}
-#app .event-workspace .content .rh-overview-section .section-title h2 {
-  font-size: var(--ds-size-h2) !important;
-}
-#app .event-workspace .content .rh-overview-section .panel:not(.snapshot-metric),
-#app .event-workspace .content #insights .mini-item {
-  border-color: var(--ds-color-border-card);
-  border-radius: var(--ds-radius-card);
-  background: var(--ds-color-surface);
-  box-shadow: var(--ds-shadow-card);
-}
-#app .event-workspace .content #insights .mini-item {
-  padding: var(--overview-card-padding);
-}
-#app
-  .event-workspace
-  .content
-  .rh-overview-section
-  :is(.metric-label, .metric-foot, .ch-sub, .tier-meta, .small-label) {
-  color: var(--ds-color-text-secondary);
-  font-size: var(--ds-size-small);
-  font-weight: var(--ds-weight-regular);
-  line-height: 1.5;
-  letter-spacing: normal;
-  text-transform: none;
-}
-#app .event-workspace .content .rh-overview-section :is(.ch-name, .tier-label > strong) {
-  color: var(--ds-color-text);
-  font-size: var(--ds-size-body);
-  font-weight: var(--ds-weight-medium);
-}
-/* Preserve the banner geometry; give the event details a calm, readable surface. */
-.event-workspace #event-preview.event-hero {
-  --hero-ink: var(--ds-color-text);
-  --hero-muted: var(--ds-color-text-secondary);
-  background: linear-gradient(110deg, rgb(241 242 244) 0%, rgb(232 234 238) 100%);
-}
-.event-workspace #event-preview::before {
-  left: auto;
-  width: 50%;
-  background-image: none;
-}
-.event-workspace #event-preview.has-event-cover::before {
-  background-image: var(--event-cover);
-}
-/* The glass finish stays within the plain half, clear of the event picture. */
-.event-workspace #event-preview::after {
-  content: '';
-  display: block;
-  inset: 0 auto 0 0;
-  width: 50%;
-  border-radius: var(--ds-radius-overlay) 0 0 var(--ds-radius-overlay);
-  background: linear-gradient(135deg, rgb(255 255 255 / 18%), rgb(255 255 255 / 2%));
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 70%),
-    inset 1px 0 0 rgb(255 255 255 / 40%),
-    inset 0 -1px 0 rgb(24 32 48 / 3%),
-    inset -2px 0 8px rgb(24 32 48 / 2%);
-}
-.event-workspace #event-preview .status {
-  margin-bottom: 8px;
-  padding: 4px 10px;
-  border-color: var(--ds-color-border-control);
-  background: var(--ds-color-surface);
-  color: var(--hero-ink);
-}
-.event-workspace #event-preview .dot {
-  background: #d0d1d8;
-}
-.event-workspace #event-preview[data-phase='upcoming'] .dot {
-  background: #ef91b8;
-}
-.event-workspace #event-preview[data-phase='live'] .dot {
-  background: #9ce4bb;
-}
-.event-workspace
-  #event-preview
-  :is(#event-name, .hero-meta span, .hero-countdown strong, .hero-countdown span, .status) {
-  color: var(--hero-ink);
-  -webkit-text-stroke: 0;
-  text-shadow: none;
-}
-#app .event-workspace #event-preview .event-hero-top {
-  row-gap: var(--ds-space-24);
-}
-#app
-  .event-workspace
-  #event-preview
-  :is(.event-title-line, #event-name, .hero-meta, .hero-actions) {
-  margin-block: 0 !important;
-}
-#app .event-workspace #event-preview .hero-meta {
-  gap: 6px;
-}
-.event-workspace #event-preview .hero-meta span {
-  overflow-wrap: anywhere;
-}
-.event-workspace #event-preview .hero-countdown {
-  gap: 12px;
-  padding: 20px 0 20px 24px;
-  border-left-color: var(--ds-color-border-control);
-}
-.event-workspace #event-preview .hero-countdown::before {
-  width: 32px;
-  margin-bottom: 0;
-  background: #ef91b8;
-}
-.event-workspace #event-preview .hero-countdown strong {
-  font-size: 32px;
-  overflow-wrap: anywhere;
-}
-.event-workspace #event-preview .btn-dark {
-  background: #202125;
-  border-color: #202125;
-}
-.event-workspace #event-preview .btn-dark:hover {
-  background: var(--ds-color-logo-pink);
-  border-color: var(--ds-color-logo-pink);
-  color: var(--ds-color-logo-ink);
-}
-.event-workspace #event-preview .btn-quiet {
-  color: var(--hero-ink);
-  border: 1px solid color-mix(in srgb, var(--ds-color-text) 8%, transparent);
-  background: var(--ds-color-surface);
-}
-.event-workspace #event-preview .btn-quiet:hover {
-  border-color: color-mix(in srgb, var(--ds-color-text) 12%, transparent);
-  background: var(--ds-color-surface-subtle);
-}
-.event-workspace #event-preview .hero-actions .btn:focus-visible {
-  outline: 2px solid var(--ds-color-brand);
-  outline-offset: 4px;
-}
-@media (max-width: 760px) {
-  .event-workspace #event-preview .hero-countdown {
-    padding: 16px 0 0;
-    gap: 8px;
-  }
-  .event-workspace #event-preview .hero-countdown strong {
-    font-size: 24px;
-  }
-}
-/* Keep the event identity in the same quiet glass material as its Overview cards. */
-#app .event-workspace .content #event-preview.event-hero {
-  background: var(--overview-card-surface);
-  border: 1px solid var(--overview-card-stroke);
-  border-radius: var(--ds-radius-card);
-  box-shadow: var(--overview-card-shadow);
-}
-#app .event-workspace .content #event-preview::after {
-  display: none;
-}
-#app .event-workspace .content #event-preview::before {
-  inset: var(--ds-space-16) var(--ds-space-16) var(--ds-space-16) auto;
-  width: calc(40% - var(--ds-space-16));
-  height: auto;
-  border-radius: var(--ds-radius-card);
-  background-position: center;
-}
-#app .event-workspace .content #event-preview .event-hero-main {
-  width: 60%;
-  min-height: 320px;
-  margin: 0;
-  padding: var(--ds-space-32) var(--overview-card-padding);
-}
-#app .event-workspace .content #event-preview:not(.has-event-cover) .event-hero-main {
-  width: 100%;
-}
-#app .event-workspace .content #event-preview .event-hero-top {
-  grid-template-columns: minmax(0, 1fr);
-  row-gap: var(--ds-space-20);
-}
-#app .event-workspace .content #event-preview .status {
-  margin: 0;
-  border-color: var(--overview-card-stroke);
-  background: var(--overview-heading-surface);
-}
-#app .event-workspace .content #event-preview .hero-meta span {
-  color: var(--ds-color-text-secondary);
-}
-#app .event-workspace .content #event-preview .hero-countdown {
-  grid-column: 1;
-  grid-row: 5;
-  flex-direction: row;
-  align-items: baseline;
-  justify-content: flex-start;
-  gap: var(--ds-space-8);
-  margin: 0;
-  padding: var(--ds-space-16) 0 0;
-  border: 0;
-  border-top: 1px solid var(--overview-card-stroke);
-}
-#app .event-workspace .content #event-preview .hero-countdown::before {
-  display: none;
-}
-#app .event-workspace .content #event-preview .hero-countdown strong {
-  font-size: var(--ds-size-metric);
-  font-weight: var(--ds-weight-medium);
-}
-#app .event-workspace .content #event-preview .btn-quiet {
-  background: var(--overview-heading-surface);
-  border-color: var(--overview-card-stroke);
-}
-@media (max-width: 760px) {
-  #app .event-workspace .content #event-preview .event-hero-main {
-    width: 100%;
-    min-height: 0;
-    padding: var(--ds-space-24) var(--overview-card-padding);
-  }
-  #app .event-workspace .content #event-preview.has-event-cover::before {
-    display: block;
-    position: relative;
-    inset: auto;
-    width: auto;
-    height: 180px;
-    margin: var(--ds-space-16) var(--ds-space-16) 0;
-  }
-}
-#app .event-workspace .content #sales .duo {
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--rh-auth-section-gap);
-}
-#app .event-workspace .content #rh-overview-glance {
-  min-width: 0;
-  box-sizing: border-box;
-}
-#app .event-workspace .content #rh-overview-glance .metrics-surface {
-  min-width: 0;
-  max-width: 100%;
-  overflow: visible;
-}
-#app .event-workspace .content #rh-overview-glance .metrics-surface > .overview-summary-card {
-  min-width: 0;
-  box-sizing: border-box;
-}
-#app
-  .event-workspace
-  .content
-  #rh-overview-glance
-  .overview-summary-card
-  :is(.metric-label, .metric-value, .metric-foot) {
-  min-width: 0;
-  max-width: 100%;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-/* Align each narrative row across cards, including labels that wrap. */
-#app .event-workspace .content #rh-overview-glance .metrics-surface,
-#app .event-workspace .content #insights .mini-grid {
-  row-gap: var(--rh-card-content-gap, var(--ds-space-8));
-  align-items: stretch;
-}
-#app .event-workspace .content #rh-overview-glance .overview-summary-card,
-#app .event-workspace .content #insights .mini-item {
-  display: grid;
-  align-content: start;
-  row-gap: var(--rh-card-content-gap, var(--ds-space-8));
-  grid-template-rows: auto auto auto;
-}
-#app .event-workspace .content #rh-overview-glance .overview-summary-card > *,
-#app .event-workspace .content #insights .mini-item > * {
-  margin-block: 0 !important;
-  min-width: 0;
-}
-#app .event-workspace .content #rh-overview-glance .metric-label {
-  align-self: end;
-  align-items: start;
-  line-height: 1.5;
-}
-#app .event-workspace .content #insights .mini-item > .small-label {
-  align-self: end;
-}
-#app .event-workspace .content #rh-overview-glance .metric-value,
-#app .event-workspace .content #insights .mini-item > strong {
-  align-self: start;
-  line-height: 1.25;
-}
-@supports (grid-template-rows: subgrid) {
-  #app .event-workspace .content #rh-overview-glance .overview-summary-card {
-    grid-row: span 4;
-    grid-template-rows: subgrid;
-  }
-  #app .event-workspace .content #insights .mini-item {
-    grid-row: span 3;
-    grid-template-rows: subgrid;
-  }
-}
-#app .event-workspace .content #ticket-types .tier-meta,
-#app .event-workspace .content #channels .ch-sub {
-  margin-block: var(--ds-space-8) 0;
-}
-#app .event-workspace .content #ticket-types .ticket-row .bar,
-#app .event-workspace .content #channels .ch-track {
-  margin-top: var(--ds-space-16);
-}
-#app .event-workspace .content #audience .conversion {
-  margin-top: 0;
-  gap: var(--ds-space-8);
-}
-#app .event-workspace .content #audience :is(.funnel, .audience-note) {
-  margin-top: var(--ds-space-24);
-}
-
-/* Separate the summary cards from their heading and keep room below. */
-#app .event-workspace .content #rh-overview-glance .metrics-surface {
-  padding-top: var(--ds-space-32);
-  padding-bottom: var(--ds-space-48);
-}
-@media (max-width: 760px) {
-  #app .event-workspace .content #rh-overview-glance .metrics-surface {
-    padding-top: var(--ds-space-24);
-  }
-}
-/* Summary values stay legible and keep the same colour on hover. */
-#app .event-workspace .content #rh-overview-glance .metric-value {
-  width: fit-content;
-  max-width: 100%;
-  color: var(--ds-color-text);
-  font-weight: var(--ds-weight-medium);
-  font-size: var(--ds-size-metric) !important;
-  padding-block: var(--ds-space-8);
-}
-#app .event-workspace .content #rh-overview-glance .metric-value.metric-value--money {
-  width: 100%;
-  min-width: 0;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  #app
-    .event-workspace
-    .content
-    #rh-overview-glance
-    .metrics-surface
-    > .overview-summary-card:hover {
-    transform: translateY(-1px);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  #app .event-workspace .content #rh-overview-glance .metrics-surface > .overview-summary-card {
-    transition: none;
-  }
-  #app
-    .event-workspace
-    .content
-    #rh-overview-glance
-    .metrics-surface
-    > .overview-summary-card:hover {
-    transform: none;
-  }
-}
-#app
-  .event-workspace
-  .content
-  :is(#sales, #audience, #insights, #rh-overview-glance)
-  :is(.rh-card-heading, .section-title)
-  :is(h2, h3, h4) {
-  min-height: var(--overview-heading-row-height);
-  display: flex;
-  align-items: center;
-  font-size: var(--ds-size-h3) !important;
-}
-#app .event-workspace .content #sales .overview-section-card-body {
-  padding-bottom: var(--ds-space-48);
-}
-#app .event-workspace .content #ticket-types,
-#app .event-workspace .content #audience .panel-pad,
-#app .event-workspace .content #insights {
-  padding-bottom: var(--ds-space-48);
-}
-#app .event-workspace .content #insights > .section-title {
-  margin-inline: calc(-1 * var(--overview-card-padding)) !important;
-  width: calc(100% + 2 * var(--overview-card-padding));
-  max-width: none;
-}
-#app .event-workspace .content #sales .weekly-snapshot > .snapshot-heading,
-#app .event-workspace .content #sales .snapshot-card > .snapshot-card-heading {
-  --rh-card-heading-after: 0px;
-  margin-bottom: 0 !important;
-}
-#app .event-workspace .content #sales .snapshot-card-body {
-  gap: var(--rh-card-content-gap);
-}
-#app .event-workspace .content #sales .snapshot-empty {
-  gap: var(--rh-card-content-gap);
-}
-#app .event-workspace .content #sales .snapshot-period-label,
-#app .event-workspace .content #sales .snapshot-week-status {
-  margin-top: var(--rh-card-content-gap);
-}
-#app .event-workspace .content #sales .snapshot-cards {
-  align-items: stretch;
-}
-#app .event-workspace .content #sales .snapshot-card:not(.snapshot-metric) {
-  display: flex;
-  flex-direction: column;
-}
-#app .event-workspace .content #sales .snapshot-card-body {
-  flex: 1;
-  align-content: start;
-}
-#app .event-workspace .content #sales .snapshot-card-body--empty {
-  align-content: center;
-}
-</style>
