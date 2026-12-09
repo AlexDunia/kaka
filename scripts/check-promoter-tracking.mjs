@@ -44,7 +44,16 @@ await tracking.trackEventView(12, { sourceCode: 'Campaign_A' })
 assert.equal(calls.length, 2)
 assert.equal(calls[1][1].visitor_id, visitor)
 assert.equal(calls[1][1].source_code, 'campaign_a')
+assert.match(calls[0][1].view_id, /^[0-9a-f-]{36}$/)
+assert.deepEqual(calls[0][1], calls[1][1], 'A timeout retry must reuse the entire display payload')
 assert.equal(calls[1][2].timeout, 5000)
+await tracking.trackEventView(12)
+assert.notEqual(calls[2][1].view_id, calls[0][1].view_id, 'A reload is a new display')
+assert.equal(calls[2][1].visitor_id, visitor, 'A reload keeps the visitor identity')
+const explicitDisplay = tracking.createEventViewId()
+await tracking.trackEventView(12, { viewId: explicitDisplay })
+await tracking.trackEventView(12, { viewId: explicitDisplay })
+assert.equal(calls[3][1].view_id, calls[4][1].view_id)
 
 tracking = await service(async () => {
   throw { response: { status: 422 } }

@@ -62,19 +62,22 @@ export const getVisitorId = () => {
 }
 
 let pendingTracking = Promise.resolve()
+export const createEventViewId = () => createVisitorId()
 export const settleEventTracking = () =>
   Promise.race([
     pendingTracking.catch(() => {}),
     new Promise((resolve) => setTimeout(resolve, 250)),
   ])
-export const trackEventView = (eventId, options) => {
-  pendingTracking = pendingTracking.catch(() => {}).then(() => postEventView(eventId, options))
+export const trackEventView = (eventId, options = {}) => {
+  const display = { ...options, viewId: options.viewId || createEventViewId() }
+  pendingTracking = pendingTracking.catch(() => {}).then(() => postEventView(eventId, display))
   return pendingTracking
 }
 
-const postEventView = async (eventId, { sourceCode = null } = {}) => {
+const postEventView = async (eventId, { sourceCode = null, viewId } = {}) => {
   const payload = {
     visitor_id: getVisitorId(),
+    view_id: viewId,
   }
 
   if (typeof sourceCode === 'string' && /^[A-Za-z0-9_-]{1,32}$/.test(sourceCode)) {
@@ -86,7 +89,7 @@ const postEventView = async (eventId, { sourceCode = null } = {}) => {
   try {
     await post()
   } catch (error) {
-    // One bounded retry is safe: Laravel deduplicates event + visitor + hour + source.
+    // Reuse the display ID: a timed-out request may already have been recorded.
     const status = error.response?.status
     if (error.code === 'ERR_CANCELED' || (status && status < 500)) throw error
     await post()

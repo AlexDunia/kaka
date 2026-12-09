@@ -77,10 +77,21 @@ const registrationOrders = computed(() =>
 )
 const sales = computed(() => props.overview.sales || {})
 const revenue = computed(() => props.overview.revenue || {})
+const revenueGroup = computed(() =>
+  metricGroups.value.find((item) => item.currency === revenue.value.currency),
+)
 const ticketRevenue = computed(() => {
-  const group = metricGroups.value.find((item) => item.currency === revenue.value.currency)
+  const group = revenueGroup.value
   if (!group) return revenue.value.total_minor === 0 ? 0 : null
   return group.ticket_revenue_minor ?? null
+})
+const revenueExplanation = computed(() => {
+  if (ticketRevenue.value !== null) return ''
+  const group = revenueGroup.value
+  if (group?.unverified_payment_items > 0) return 'Payment verification is incomplete.'
+  if (group?.financial_review_items > 0) return 'A payment is under review.'
+  if (group?.legacy_refund_amounts_unknown) return 'A historical refund amount is unconfirmed.'
+  return ''
 })
 const traffic = computed(() => props.overview.traffic || {})
 const tiers = computed(() => props.overview.ticket_types || [])
@@ -268,7 +279,9 @@ function navigate(view, query = {}) {
       <div>
         <h2 id="glance-title">
           <AuthenticatedEmoji name="chart" />{{
-            event.phase === 'ended' ? "Here's how your event did" : "Here's how your event is doing"
+            event.phase === 'draft'
+              ? "Here's how your event is doing"
+              : 'Since you published your event'
           }}
         </h2>
       </div>
@@ -299,6 +312,12 @@ function navigate(view, query = {}) {
         </div>
         <div class="metric-foot">
           <span v-if="isFree">Your event is free</span>
+          <span v-else-if="revenueExplanation">
+            {{ revenueExplanation }}
+            <template v-if="revenueGroup?.recorded_charge_minor != null">
+              Recorded purchases: {{ amount(revenueGroup.recorded_charge_minor) }}.
+            </template>
+          </span>
           <template v-else>From ticket sales</template>
         </div>
       </article>

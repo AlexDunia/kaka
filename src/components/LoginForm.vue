@@ -127,6 +127,10 @@ async function login() {
 }
 
 .login-form__input {
+  width: 100%;
+  min-height: 44px;
+  padding: 11px 14px;
+  border-radius: 12px;
   transition: border-color 0.3s ease;
 }
 
@@ -150,6 +154,7 @@ async function login() {
 }
 
 .login-form__submit {
+  color: var(--color-on-action);
   width: 100%;
   padding: 0.75rem;
   font-weight: bold;

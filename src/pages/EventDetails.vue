@@ -28,7 +28,7 @@ import EventCover from '@/components/EventCover.vue'
 import EventSharing from '@/components/EventSharing.vue'
 import EventPublicControls from '@/components/EventPublicControls.vue'
 import { eventProfileNavigation } from '@/utils/eventProfileNavigation'
-import { trackEventView } from '@/services/eventViewService'
+import { createEventViewId, trackEventView } from '@/services/eventViewService'
 import eventService from '@/services/eventService'
 import { initials, normalizeEventProfile, profileDate, safePublicUrl } from '@/utils/eventProfile'
 
@@ -145,7 +145,7 @@ let requestVersion = 0,
   scrollFrame = 0,
   toastTimer,
   clockTimer,
-  lastTrackedId
+  trackedDisplay
 function notify(message) {
   toast.value = message
   clearTimeout(toastTimer)
@@ -297,6 +297,8 @@ function moveGallery(delta) {
     (galleryIndex.value + delta + profile.value.images.length) % profile.value.images.length
 }
 async function loadEvent() {
+  if (trackedDisplay && !trackedDisplay.key.startsWith(`${route.params.id}:`))
+    trackedDisplay = undefined
   const version = ++requestVersion
   loading.value = true
   error.value = ''
@@ -364,14 +366,26 @@ async function loadEvent() {
   }
 }
 function trackCurrentSource(eventId) {
-  if (String(eventId) !== String(route.params.id)) return
+  if (String(eventId) !== String(route.params.id) || canEdit.value || document.hidden) return
   const sourceCode = typeof route.query.src === 'string' ? route.query.src : null
   const key = `${eventId}:${sourceCode || ''}`
-  if (lastTrackedId === key) return
-  lastTrackedId = key
-  void trackEventView(eventId, { sourceCode }).catch(() => {
-    if (lastTrackedId === key) lastTrackedId = undefined
+  if (trackedDisplay?.key !== key)
+    trackedDisplay = { key, viewId: createEventViewId(), sent: false }
+  const display = trackedDisplay
+  if (display.sent) return
+  display.sent = true
+  void trackEventView(eventId, { sourceCode, viewId: display.viewId }).catch(() => {
+    display.sent = false
   })
+}
+function trackVisiblePage() {
+  if (currentEvent.value && !loading.value && !error.value)
+    trackCurrentSource(currentEvent.value.id)
+}
+function restorePage(event) {
+  if (!event.persisted) return
+  trackedDisplay = undefined
+  trackVisiblePage()
 }
 watch(
   () => route.query.src,
@@ -386,6 +400,8 @@ watch(ticketPickerOpen, (open) => {
   if (currentEvent.value) updatePageTitle(currentEvent.value.title)
 })
 onMounted(() => {
+  document.addEventListener('visibilitychange', trackVisiblePage)
+  window.addEventListener('pageshow', restorePage)
   mobileLayoutQuery.addEventListener('change', syncMobileLayout)
   window.addEventListener('scroll', scheduleScroll, { passive: true })
   window.addEventListener('resize', scheduleScroll)
@@ -395,6 +411,8 @@ onMounted(() => {
   loadEvent()
 })
 onBeforeUnmount(() => {
+  document.removeEventListener('visibilitychange', trackVisiblePage)
+  window.removeEventListener('pageshow', restorePage)
   requestVersion++
   headerCollapsed.value = false
   mobileLayoutQuery.removeEventListener('change', syncMobileLayout)

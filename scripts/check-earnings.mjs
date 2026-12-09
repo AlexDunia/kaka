@@ -123,6 +123,44 @@ try {
     )
     assert.equal(earningsFilters({ tier: 'unknown' }, overview).ticket_type_id, -1)
     assert.match(html, /Earnings by ticket type/)
+    const { default: Overview } = await server.ssrLoadModule(
+      '/src/components/event-workspace/WorkspaceOverview.vue',
+    )
+    const renderOverview = (group) =>
+      renderToString(
+        createSSRApp(Overview, {
+          overview: { ...overview, metrics: { by_currency: [group] } },
+        }),
+      )
+    for (const [flags, explanation] of [
+      [{ unverified_payment_items: 1 }, 'Payment verification is incomplete.'],
+      [{ financial_review_items: 1 }, 'A payment is under review.'],
+      [{ legacy_refund_amounts_unknown: true }, 'A historical refund amount is unconfirmed.'],
+    ]) {
+      const output = await renderOverview({
+        currency: 'NGN',
+        ticket_revenue_minor: null,
+        recorded_charge_minor: 125000,
+        ...flags,
+      })
+      assert.ok(output.includes(explanation))
+      assert.match(output, /Recorded purchases: ₦1,250\.00/)
+      assert.match(output, /Not available/)
+    }
+    const confirmed = await renderOverview({ currency: 'NGN', ticket_revenue_minor: 10000 })
+    assert.match(confirmed, /From ticket sales/)
+    assert.doesNotMatch(confirmed, /Payment verification is incomplete|Recorded purchases:/)
+    const traffic = await renderToString(
+      createSSRApp(Overview, {
+        overview: {
+          ...overview,
+          generated_at: '2026-12-09T10:00:00Z',
+          traffic: { page_views: 6, unique_visitors: 1, includes_legacy_views: true },
+        },
+      }),
+    )
+    assert.doesNotMatch(traffic, /All time · Updated|datetime="2026-12-09T10:00:00Z"/)
+    assert.doesNotMatch(traffic, /recognised visitors?|Earlier views were grouped hourly/)
     console.log(
       'PASS authoritative financial values, unknown states and earnings drill-down filters',
     )

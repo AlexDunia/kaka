@@ -73,7 +73,10 @@ deduplicated by the anonymous browser visitor ID's server-side hash.
 
 - A public event visit calls `POST /api/events/{event}/track-view`. Laravel validates
   a UUID, validates source attribution against the event, applies the IP limiter,
-  and enforces one recorded view per event/visitor/hour with a unique constraint.
+  and accepts a new `view_id` UUID for each public page display. A unique event /
+  display key makes retries idempotent, including retries after an hour boundary.
+  Genuine reloads and return visits use new display IDs; the browser visitor ID
+  remains stable. Organiser previews and known bot user agents are excluded.
 - Checkout sends the same UUID to `POST /api/checkout/initialize`; Laravel stores
   its hash on the order. Optional campaign attribution is resolved server-side.
 - Starting checkout does not convert a visitor. Analytics counts matching completed
@@ -86,9 +89,14 @@ deduplicated by the anonymous browser visitor ID's server-side hash.
   using another device, tracking blockers or network failures can affect coverage.
   When storage is blocked, the frontend keeps one ID for the current page lifetime;
   a full reload can create a new one. Tracking remains best-effort and non-blocking.
-- `page_views` currently means hourly-deduplicated recorded views, not every reload.
+- New `page_views` count public page displays, including reloads. Historical views
+  retain their original hourly grouping; lost historical reloads cannot be
+  reconstructed. Older clients without `view_id` keep their hourly policy during
+  rollout. `includes_legacy_views` flags totals that include hourly history.
   Dashboard reads use current server data with a 30-second frontend memory cache;
-  the page is not a real-time streaming dashboard.
+  the page is not a real-time streaming dashboard. The overview shows when the
+  figures were generated. Unique visitors remain distinct browser identifiers
+  across the reporting period, independent of repeat display counts.
 
 See `docs/conversion-tracking-verification.md` for the implementation audit and
 verification results. Keep this metric's meaning stable unless a new definition
