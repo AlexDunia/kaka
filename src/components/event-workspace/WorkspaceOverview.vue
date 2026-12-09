@@ -192,7 +192,6 @@ function navigate(view, query = {}) {
     >
       <div class="event-hero-main">
         <div class="event-hero-top">
-          <p class="overview-eyebrow">Your event, in focus</p>
           <span v-if="event.phase !== 'ended'" class="status"><i class="dot"></i>{{ phase }}</span>
           <div class="event-title-line">
             <h1 id="event-name">{{ event.title }}</h1>
@@ -209,7 +208,7 @@ function navigate(view, query = {}) {
           </div>
           <div class="heading-actions hero-actions">
             <a
-              class="btn btn-dark"
+              class="overview-hero-link rh-button overview-hero-link--secondary"
               :href="destination('event-page')"
               data-overview-preview
               @click="followOverviewLink($event, 'event-page')"
@@ -217,7 +216,7 @@ function navigate(view, query = {}) {
               View your event page
             </a>
             <a
-              class="btn btn-quiet"
+              class="overview-hero-link rh-button overview-hero-link--edit"
               :href="destination('edit', { tab: 'details' })"
               @click="followOverviewLink($event, 'edit', { tab: 'details' })"
             >
@@ -239,63 +238,34 @@ function navigate(view, query = {}) {
           </div>
         </div>
       </div>
-    </section>
-    <section class="overview-continue" aria-labelledby="overview-continue-title">
-      <div class="overview-shelf-heading">
-        <div>
-          <h2 id="overview-continue-title">What’s next for your event?</h2>
-          <p>A few ways to keep things moving.</p>
-        </div>
-        <span class="overview-browse-hint">Explore your event →</span>
-      </div>
-      <div class="overview-action-rail" role="list" aria-label="Event actions">
-        <a
-          v-for="item in [
-            {
-              view: 'share',
-              icon: 'link',
-              label: 'Spread the word',
-              note: 'Bring guests to your event with sharing links.',
-              tag: 'Reach your guests',
-            },
-            {
-              view: 'attendees',
-              icon: 'ticket',
-              label: 'Meet your attendees',
-              note: 'See who’s coming and keep their details close.',
-              tag: 'Your guest list',
-            },
-            {
-              view: 'checkin',
-              icon: 'calendar',
-              label: 'Get ready for the door',
-              note: 'Welcome your guests with a smooth check-in.',
-              tag: 'On event day',
-            },
-            {
-              view: 'edit',
-              tab: 'tickets',
-              icon: 'chart',
-              label: 'Make room for more',
-              note: 'Review your ticket types and availability.',
-              tag: 'Your tickets',
-            },
-          ]"
-          :key="item.view"
-          :href="destination(item.view, item.tab ? { tab: item.tab } : {})"
-          class="overview-action-card"
-          role="listitem"
-          @click="followOverviewLink($event, item.view, item.tab ? { tab: item.tab } : {})"
-        >
-          <div class="overview-action-art" aria-hidden="true">
-            <AuthenticatedEmoji :name="item.icon" /><span>↗</span>
+      <div class="overview-hero-stats" aria-label="Event summary">
+        <article class="overview-hero-stat">
+          <span>{{ isFree ? 'Registrations' : 'Tickets sold' }}</span>
+          <strong>{{ number(sales.units_sold) }}</strong>
+          <small>{{ ticketSummary }}</small>
+          <div class="overview-hero-progress" aria-hidden="true">
+            <i :style="{ width: progress(sales.sold_percent) }" />
           </div>
-          <div class="overview-action-copy">
-            <small>{{ item.tag }}</small>
-            <h3>{{ item.label }}</h3>
-            <p>{{ item.note }}</p>
-          </div>
-        </a>
+        </article>
+        <article class="overview-hero-stat">
+          <span>Revenue</span>
+          <strong><MoneyAmount :text="amount(ticketRevenue)" fit /></strong>
+          <small>{{ isFree ? 'Your event is free' : 'From ticket sales' }}</small>
+        </article>
+        <article class="overview-hero-stat">
+          <span>{{ isFree ? 'Places left' : 'Tickets left' }}</span>
+          <strong>{{ number(sales.available_units) }}</strong>
+          <small>{{
+            sales.capacity_units == null
+              ? 'Capacity not available'
+              : `Out of ${number(sales.capacity_units)} total`
+          }}</small>
+        </article>
+        <article class="overview-hero-stat">
+          <span>Page views</span>
+          <strong>{{ number(traffic.page_views) }}</strong>
+          <small>All time</small>
+        </article>
       </div>
     </section>
     <section
@@ -680,6 +650,64 @@ function navigate(view, query = {}) {
             }}
           </p>
         </article>
+      </div>
+    </section>
+    <section class="overview-continue" aria-labelledby="overview-continue-title">
+      <div class="overview-shelf-heading">
+        <div>
+          <h2 id="overview-continue-title">What’s next for your event?</h2>
+          <p>A few ways to keep things moving.</p>
+        </div>
+        <span class="overview-browse-hint">Explore your event →</span>
+      </div>
+      <div class="overview-action-rail" role="list" aria-label="Event actions">
+        <a
+          v-for="item in [
+            {
+              view: 'share',
+              icon: 'link',
+              label: 'Spread the word',
+              note: 'Bring guests to your event with sharing links.',
+              tag: 'Reach your guests',
+            },
+            {
+              view: 'attendees',
+              icon: 'ticket',
+              label: 'Meet your attendees',
+              note: 'See who’s coming and keep their details close.',
+              tag: 'Your guest list',
+            },
+            {
+              view: 'checkin',
+              icon: 'calendar',
+              label: 'Get ready for the door',
+              note: 'Welcome your guests with a smooth check-in.',
+              tag: 'On event day',
+            },
+            {
+              view: 'edit',
+              tab: 'tickets',
+              icon: 'chart',
+              label: 'Make room for more',
+              note: 'Review your ticket types and availability.',
+              tag: 'Your tickets',
+            },
+          ]"
+          :key="item.view"
+          :href="destination(item.view, item.tab ? { tab: item.tab } : {})"
+          class="overview-action-card"
+          role="listitem"
+          @click="followOverviewLink($event, item.view, item.tab ? { tab: item.tab } : {})"
+        >
+          <div class="overview-action-art" aria-hidden="true">
+            <AuthenticatedEmoji :name="item.icon" /><span>↗</span>
+          </div>
+          <div class="overview-action-copy">
+            <small>{{ item.tag }}</small>
+            <h3>{{ item.label }}</h3>
+            <p>{{ item.note }}</p>
+          </div>
+        </a>
       </div>
     </section>
   </div>

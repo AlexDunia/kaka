@@ -24,7 +24,9 @@
 #app .event-workspace .rh-app-side .rh-side-link.selected,
 #app .event-workspace .rh-app-side .rh-side-link.selected:hover,
 #app .event-workspace .workspace-mobile-nav [aria-current='page'] {
-  background: var(--rh-discount-hero-background);
+  background: color-mix(in srgb, var(--ds-color-logo-ink) 85%, var(--ds-color-surface));
+  color: var(--ds-color-on-brand);
+  box-shadow: none;
 }
 
 /* The header and every routed form/detail screen use the same content rail. */

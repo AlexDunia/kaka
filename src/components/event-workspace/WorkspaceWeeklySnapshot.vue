@@ -117,30 +117,32 @@ const periodLabel = computed(() => {
     <header class="rh-card-heading snapshot-heading overview-section-card-heading">
       <h3 id="weekly-snapshot-title"><AuthenticatedEmoji name="ticket" />{{ title }}</h3>
       <div class="snapshot-filter">
-        <label class="snapshot-sr" for="snapshot-period">Sales period</label>
-        <select
-          id="snapshot-period"
-          class="rh-input snapshot-period"
-          :value="selectedWeek"
-          @change="emit('select', $event.target.value)"
-        >
-          <option value="all">All time</option>
-          <option v-for="(point, index) in points" :key="point.date" :value="point.date">
-            Week {{ index + 1 }}{{ point.date === currentWeek ? ' (This week)' : '' }}
-          </option>
-        </select>
-        <svg
-          class="snapshot-filter-arrow"
-          width="14"
-          height="14"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.75"
-          aria-hidden="true"
-        >
-          <path d="m6 9 6 6 6-6" />
-        </svg>
+        <label class="snapshot-filter-label" for="snapshot-period">Sales period</label>
+        <div class="snapshot-select-wrap">
+          <select
+            id="snapshot-period"
+            class="rh-input snapshot-period"
+            :value="selectedWeek"
+            @change="emit('select', $event.target.value)"
+          >
+            <option value="all">All time</option>
+            <option v-for="(point, index) in points" :key="point.date" :value="point.date">
+              Week {{ index + 1 }}{{ point.date === currentWeek ? ' (This week)' : '' }}
+            </option>
+          </select>
+          <svg
+            class="snapshot-filter-arrow"
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.75"
+            aria-hidden="true"
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </div>
       </div>
     </header>
     <div class="overview-section-card-body">
@@ -338,34 +340,42 @@ const periodLabel = computed(() => {
   gap: var(--ds-space-16);
 }
 .snapshot-filter {
-  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-12);
   flex: 0 0 auto;
-  max-width: 50%;
-  color: var(--ds-color-on-action);
+  max-width: 100%;
+  color: var(--ds-color-text-secondary);
+}
+.snapshot-filter-label {
+  font-size: var(--ds-size-small);
+  white-space: nowrap;
+}
+.snapshot-select-wrap {
+  position: relative;
+  min-width: 0;
 }
 #app .event-workspace .weekly-snapshot .snapshot-period {
   appearance: none;
-  min-height: var(--overview-heading-row-height, 39px);
+  height: 40px;
+  min-height: 40px;
   padding-block: 0;
   padding-inline-start: var(--ds-space-12);
-  border-width: 1px;
+  border: 1px solid var(--ds-color-border-control);
   border-radius: var(--ds-radius-control);
   font-size: var(--ds-size-small);
   font-weight: var(--ds-weight-medium);
   max-width: 100%;
   padding-inline-end: var(--ds-space-32);
-  border-color: var(--ds-color-action);
-  background: var(--ds-color-action);
-  color: var(--ds-color-on-action);
+  background: var(--ds-color-surface);
+  color: var(--ds-color-text);
   cursor: pointer;
 }
 #app .event-workspace .weekly-snapshot .snapshot-period:hover {
-  background: var(--ds-color-logo-pink);
-  border-color: var(--ds-color-logo-pink);
-  color: var(--ds-color-logo-ink);
+  border-color: var(--ds-color-text);
 }
 #app .event-workspace .weekly-snapshot .snapshot-period:hover + .snapshot-filter-arrow {
-  color: var(--ds-color-logo-ink);
+  color: var(--ds-color-text-secondary);
 }
 .snapshot-period option {
   background: var(--ds-color-surface);
