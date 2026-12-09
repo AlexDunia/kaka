@@ -115,7 +115,7 @@ const periodLabel = computed(() => {
     :aria-busy="loading"
   >
     <header class="rh-card-heading snapshot-heading overview-section-card-heading">
-      <h3 id="weekly-snapshot-title"><AuthenticatedEmoji name="ticket" />{{ title }}</h3>
+      <h2 id="weekly-snapshot-title"><AuthenticatedEmoji name="ticket" />{{ title }}</h2>
       <div class="snapshot-filter">
         <label class="snapshot-filter-label" for="snapshot-period">Sales period</label>
         <div class="snapshot-select-wrap">
@@ -198,6 +198,7 @@ const periodLabel = computed(() => {
         <section class="panel snapshot-card" aria-labelledby="snapshot-discounts-title">
           <header class="rh-card-heading rh-card-heading--stacked snapshot-card-heading">
             <h4 id="snapshot-discounts-title">Sales made with your discount codes</h4>
+            <AuthenticatedEmoji name="discount" />
           </header>
           <div
             class="snapshot-card-body"
@@ -257,6 +258,7 @@ const periodLabel = computed(() => {
                 isFree ? 'Places registered through your links' : 'Tickets sold through your links'
               }}
             </h4>
+            <AuthenticatedEmoji name="link" />
           </header>
           <div
             class="snapshot-card-body"
@@ -427,19 +429,18 @@ const periodLabel = computed(() => {
 }
 .snapshot-card-body {
   display: grid;
+  align-content: start;
   justify-items: start;
   gap: var(--ds-space-16);
   padding: var(--overview-card-padding, var(--ds-rhythm-card-padding));
 }
 .snapshot-card-body--empty {
   padding-block: var(--ds-space-16);
-  align-content: center;
+  align-content: start;
 }
 .weekly-snapshot .snapshot-metric {
-  --color-text: var(--ds-color-on-action);
-  --color-surface: var(--ds-color-action);
-  background: var(--color-surface);
-  color: var(--color-text);
+  background: var(--ds-color-action);
+  color: var(--ds-color-on-action);
   min-height: 140px;
   padding: var(--overview-card-padding, var(--ds-rhythm-card-padding));
   display: flex;
@@ -457,7 +458,7 @@ const periodLabel = computed(() => {
 }
 .snapshot-metric p {
   font-weight: var(--ds-weight-semibold);
-  color: var(--ds-color-on-action) !important;
+  color: var(--ds-color-on-action);
   margin: 0;
 }
 .snapshot-table {

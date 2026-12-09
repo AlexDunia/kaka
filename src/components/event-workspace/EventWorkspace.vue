@@ -124,7 +124,9 @@ const activeView = computed(() =>
       ? 'share'
       : props.view === 'event-page'
         ? 'overview'
-        : props.view,
+        : props.view === 'edit'
+          ? 'settings'
+          : props.view,
 )
 function navigateMobile(key) {
   if (key === 'create') emit('create')

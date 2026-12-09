@@ -16,6 +16,7 @@ import {
   daysUntilEvent,
   leadingBuyerSources,
   overviewEventDate,
+  ticketDisplayVariants,
   weeklySales,
 } from './overviewModel'
 const number = (value) => (value == null ? 'Not available' : formatNumber(value))
@@ -95,6 +96,7 @@ const revenueExplanation = computed(() => {
 })
 const traffic = computed(() => props.overview.traffic || {})
 const tiers = computed(() => props.overview.ticket_types || [])
+const tierVariants = computed(() => ticketDisplayVariants(tiers.value))
 const isFree = computed(() => event.value.ticket_mode === 'free')
 const bookingNoun = (count) =>
   isFree.value ? (count === 1 ? 'place' : 'places') : count === 1 ? 'ticket' : 'tickets'
@@ -240,7 +242,10 @@ function navigate(view, query = {}) {
       </div>
       <div class="overview-hero-stats" aria-label="Event summary">
         <article class="overview-hero-stat">
-          <span>{{ isFree ? 'Registrations' : 'Tickets sold' }}</span>
+          <span class="overview-hero-stat-label"
+            >{{ isFree ? 'Places your guests registered for' : "You've sold"
+            }}<svg class="icon" aria-hidden="true"><use href="#ico-ticket" /></svg
+          ></span>
           <strong>{{ number(sales.units_sold) }}</strong>
           <small>{{ ticketSummary }}</small>
           <div class="overview-hero-progress" aria-hidden="true">
@@ -248,21 +253,33 @@ function navigate(view, query = {}) {
           </div>
         </article>
         <article class="overview-hero-stat">
-          <span>Revenue</span>
+          <span class="overview-hero-stat-label"
+            >{{ isFree ? 'Your ticket charges' : "You've made"
+            }}<svg class="icon" aria-hidden="true"><use href="#ico-wallet" /></svg
+          ></span>
           <strong><MoneyAmount :text="amount(ticketRevenue)" fit /></strong>
-          <small>{{ isFree ? 'Your event is free' : 'From ticket sales' }}</small>
-        </article>
-        <article class="overview-hero-stat">
-          <span>{{ isFree ? 'Places left' : 'Tickets left' }}</span>
-          <strong>{{ number(sales.available_units) }}</strong>
           <small>{{
-            sales.capacity_units == null
-              ? 'Capacity not available'
-              : `Out of ${number(sales.capacity_units)} total`
+            isFree ? 'Your event is free' : revenueExplanation || 'From ticket sales'
           }}</small>
         </article>
         <article class="overview-hero-stat">
-          <span>Page views</span>
+          <span class="overview-hero-stat-label"
+            >{{ isFree ? 'Places still available' : 'You have'
+            }}<svg class="icon" aria-hidden="true"><use href="#ico-ticket" /></svg
+          ></span>
+          <strong>{{ number(sales.available_units) }}</strong>
+          <small>{{
+            isFree
+              ? availabilityNote
+              : sales.available_units === 1
+                ? 'Ticket left to sell'
+                : 'Tickets left to sell'
+          }}</small>
+        </article>
+        <article class="overview-hero-stat">
+          <span class="overview-hero-stat-label"
+            >Your event page has been viewed<img class="icon" :src="pngIconUrl('eye')" alt=""
+          /></span>
           <strong>{{ number(traffic.page_views) }}</strong>
           <small>All time</small>
         </article>
@@ -271,7 +288,7 @@ function navigate(view, query = {}) {
     <section
       v-if="event.ticket_mode === 'free'"
       id="rh-free-overview"
-      class="rh-overview-section rh-free-overview"
+      class="rh-overview-section rh-free-overview overview-section-group"
     >
       <div class="section-title">
         <div>
@@ -301,120 +318,35 @@ function navigate(view, query = {}) {
         >View registrations</a
       >
     </section>
-    <section
-      id="rh-overview-glance"
-      class="rh-overview-section overview-section-card"
-      aria-labelledby="glance-title"
-    >
-      <div class="section-title glance-heading overview-section-card-heading">
-        <div>
-          <h2 id="glance-title">
-            <AuthenticatedEmoji name="chart" />{{
-              event.phase === 'draft'
-                ? "Here's how your event is doing"
-                : 'Since you published your event'
-            }}
-          </h2>
-        </div>
-      </div>
-      <div class="metrics-surface overview-section-card-body">
-        <article class="metric overview-summary-card">
-          <div class="metric-label">
-            {{ isFree ? 'Places your guests registered for' : "You've sold"
-            }}<svg class="icon" aria-hidden="true">
-              <use href="#ico-ticket" />
-            </svg>
-          </div>
-          <div class="metric-value">
-            {{ number(sales.units_sold) }}
-          </div>
-          <div class="metric-foot">
-            <span>{{ ticketSummary }}</span>
-          </div>
-          <div class="mini-progress"><i :style="{ width: progress(sales.sold_percent) }" /></div>
-        </article>
-        <article class="metric revenue-metric overview-summary-card">
-          <div class="metric-label">
-            {{ isFree ? 'Your ticket charges' : "You've made"
-            }}<svg class="icon" aria-hidden="true"><use href="#ico-wallet" /></svg>
-          </div>
-          <div class="metric-value metric-value--money">
-            <MoneyAmount :text="amount(ticketRevenue)" fit />
-          </div>
-          <div class="metric-foot">
-            <span v-if="isFree">Your event is free</span>
-            <span v-else-if="revenueExplanation">
-              {{ revenueExplanation }}
-              <template v-if="revenueGroup?.recorded_charge_minor != null">
-                Recorded purchases: {{ amount(revenueGroup.recorded_charge_minor) }}.
-              </template>
-            </span>
-            <template v-else>From ticket sales</template>
-          </div>
-        </article>
-        <article class="metric overview-summary-card">
-          <div class="metric-label">
-            {{ isFree ? 'Places still available' : 'You have'
-            }}<svg class="icon" aria-hidden="true"><use href="#ico-ticket" /></svg>
-          </div>
-          <div class="metric-value">
-            {{ sales.available_units == null ? 'Not available' : number(sales.available_units) }}
-          </div>
-          <div class="metric-foot">
-            <span>{{
-              isFree
-                ? availabilityNote
-                : sales.available_units === 1
-                  ? 'Ticket left to sell'
-                  : 'Tickets left to sell'
-            }}</span>
-          </div>
-        </article>
-        <article class="metric overview-summary-card">
-          <div class="metric-label">
-            Your event page has been viewed<img class="icon" :src="pngIconUrl('eye')" alt="" />
-          </div>
-          <div class="metric-value">
-            {{ number(traffic.page_views) }}
-          </div>
-          <div class="metric-foot">
-            <template
-              v-if="
-                traffic.unique_visitors > 0 &&
-                traffic.converted_visitors != null &&
-                traffic.conversion_percent != null
-              "
-              >{{ traffic.page_views === 1 ? 'Time' : 'Times' }}, with
-              <span class="positive">{{ percent(traffic.conversion_percent) }}</span> of visitors
-              {{ isFree ? 'registering' : 'buying tickets' }}</template
-            >
-            <template v-else>{{
-              traffic.page_views == null
-                ? 'Page views are not available.'
-                : 'Visitor conversion is not available yet.'
-            }}</template>
-          </div>
-        </article>
-      </div>
-    </section>
-    <section class="overview-ticket-shelf rh-overview-section">
+    <section class="overview-ticket-shelf rh-overview-section overview-section-group">
       <article id="ticket-types" class="panel">
         <div
           class="tier-head overview-card-heading overview-card-heading-flush rh-card-heading rh-card-heading--stacked"
         >
-          <h3>
+          <h2>
             <AuthenticatedEmoji name="ticket" />{{
               isFree
                 ? 'Which places did your guests register for?'
                 : 'Which tickets are your guests buying?'
             }}
-          </h3>
+          </h2>
+          <a
+            class="overview-section-link"
+            :href="destination('edit', { tab: 'tickets' })"
+            @click="followOverviewLink($event, 'edit', { tab: 'tickets' })"
+            >See all your ticket types</a
+          >
         </div>
         <div class="overview-ticket-list">
-          <div v-for="tier in tiers" :key="tier.id" class="ticket-row">
+          <div
+            v-for="(tier, index) in tiers"
+            :key="tier.id"
+            class="ticket-row"
+            :data-variant="tierVariants[index]"
+          >
             <div class="tier-label">
               <strong
-                >{{ tier.name }}
+                ><AuthenticatedEmoji name="ticket" class="overview-tier-ticket" />{{ tier.name }}
                 <span v-if="tier.sold_percent >= 80 && event.phase !== 'ended'" class="nx-chip">{{
                   tier.sold_percent >= 100
                     ? isFree
@@ -445,18 +377,13 @@ function navigate(view, query = {}) {
         <p v-if="!tiers.length" class="workspace-empty">
           Your ticket types will appear here once they're set up.
         </p>
-        <div class="tier-footer">
-          <a
-            class="rh-row-button"
-            :href="destination('edit', { tab: 'tickets' })"
-            @click="followOverviewLink($event, 'edit', { tab: 'tickets' })"
-          >
-            See all your ticket types
-          </a>
-        </div>
       </article>
     </section>
-    <section id="sales" class="rh-overview-section" aria-label="Ticket sales charts">
+    <section
+      id="sales"
+      class="rh-overview-section overview-section-group"
+      aria-label="Ticket sales charts"
+    >
       <div class="duo">
         <WorkspaceWeeklySnapshot
           :points="points"
@@ -579,7 +506,7 @@ function navigate(view, query = {}) {
         </article>
       </div>
     </section>
-    <section id="insights" class="section-slim rh-overview-section">
+    <section id="insights" class="section-slim rh-overview-section overview-section-group">
       <div class="section-title">
         <div>
           <h2>
@@ -652,10 +579,15 @@ function navigate(view, query = {}) {
         </article>
       </div>
     </section>
-    <section class="overview-continue" aria-labelledby="overview-continue-title">
+    <section
+      class="overview-continue rh-overview-section overview-section-group"
+      aria-labelledby="overview-continue-title"
+    >
       <div class="overview-shelf-heading">
         <div>
-          <h2 id="overview-continue-title">What’s next for your event?</h2>
+          <h2 id="overview-continue-title">
+            <AuthenticatedEmoji name="sparkles" />What’s next for your event?
+          </h2>
           <p>A few ways to keep things moving.</p>
         </div>
         <span class="overview-browse-hint">Explore your event →</span>
@@ -665,21 +597,21 @@ function navigate(view, query = {}) {
           v-for="item in [
             {
               view: 'share',
-              icon: 'link',
+              icon: 'share',
               label: 'Spread the word',
               note: 'Bring guests to your event with sharing links.',
               tag: 'Reach your guests',
             },
             {
               view: 'attendees',
-              icon: 'ticket',
+              icon: 'people',
               label: 'Meet your attendees',
               note: 'See who’s coming and keep their details close.',
               tag: 'Your guest list',
             },
             {
               view: 'checkin',
-              icon: 'calendar',
+              icon: 'door',
               label: 'Get ready for the door',
               note: 'Welcome your guests with a smooth check-in.',
               tag: 'On event day',
@@ -687,7 +619,7 @@ function navigate(view, query = {}) {
             {
               view: 'edit',
               tab: 'tickets',
-              icon: 'chart',
+              icon: 'ticket',
               label: 'Make room for more',
               note: 'Review your ticket types and availability.',
               tag: 'Your tickets',
@@ -700,7 +632,10 @@ function navigate(view, query = {}) {
           @click="followOverviewLink($event, item.view, item.tab ? { tab: item.tab } : {})"
         >
           <div class="overview-action-art" aria-hidden="true">
-            <AuthenticatedEmoji :name="item.icon" /><span>↗</span>
+            <AuthenticatedEmoji :name="item.icon" /><AuthenticatedEmoji
+              name="external"
+              class="overview-action-open"
+            />
           </div>
           <div class="overview-action-copy">
             <small>{{ item.tag }}</small>

@@ -1,3 +1,14 @@
+export function ticketDisplayVariants(ticketTypes) {
+  let previous = -1
+  return ticketTypes.map((ticket, index) => {
+    const assigned = ticket.display_variant
+    let variant = Number.isInteger(assigned) && assigned >= 0 && assigned < 5 ? assigned : index % 5
+    if (variant === previous) variant = (previous + 1) % 5
+    previous = variant
+    return variant
+  })
+}
+
 // The overview uses event-local calendar days, rather than elapsed 24-hour periods.
 export function daysUntilEvent(event, now = new Date()) {
   if (!event?.starts_at) return null

@@ -20,6 +20,31 @@
   --ds-color-danger-soft: #fff0f1;
   --ds-color-info: #20394e;
   --ds-color-info-soft: #edf3f8;
+  --ds-color-card-header-brand: linear-gradient(
+    110deg,
+    color-mix(in srgb, var(--ds-color-brand-soft) 80%, var(--ds-color-surface)),
+    var(--ds-color-brand-soft)
+  );
+  --ds-color-card-header-neutral: linear-gradient(
+    110deg,
+    color-mix(in srgb, var(--ds-color-surface-subtle) 80%, var(--ds-color-surface)),
+    var(--ds-color-surface-subtle)
+  );
+  --ds-color-card-header-info: linear-gradient(
+    110deg,
+    color-mix(in srgb, var(--ds-color-info) 16%, var(--ds-color-info-soft)),
+    var(--ds-color-info-soft)
+  );
+  --ds-color-card-header-warning: linear-gradient(
+    110deg,
+    color-mix(in srgb, var(--ds-color-warning) 14%, var(--ds-color-warning-soft)),
+    var(--ds-color-warning-soft)
+  );
+  --ds-color-card-header-success: linear-gradient(
+    110deg,
+    color-mix(in srgb, var(--ds-color-success) 16%, var(--ds-color-success-soft)),
+    var(--ds-color-success-soft)
+  );
   --ds-color-logo-pink: #ef277a;
   --ds-color-logo-ink: #111111;
   --ds-color-on-brand: #ffffff;
@@ -84,6 +109,8 @@
   --ds-rhythm-page-max: 1440px;
   --ds-rhythm-auth-section-gap: 62.5px;
   --ds-rhythm-auth-section-gap-mobile: 52px;
+  --ds-rhythm-overview-section-gap: 104px;
+  --ds-rhythm-overview-section-gap-mobile: 80px;
   --ds-rhythm-auth-tab-gap: 40px;
   --ds-rhythm-auth-tab-gap-mobile: 32px;
   --ds-shadow-card: 0 2px 12px rgba(17, 17, 17, 0.045);

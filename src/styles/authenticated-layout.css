@@ -21,6 +21,9 @@
 #app .event-workspace {
   --rh-discount-hero-background: linear-gradient(110deg, #f1f2f4 0%, #e8eaee 100%);
 }
+#app .event-workspace[data-rh-page='overview'] {
+  --rh-auth-section-gap: var(--ds-rhythm-overview-section-gap);
+}
 #app .event-workspace .rh-app-side .rh-side-link.selected,
 #app .event-workspace .rh-app-side .rh-side-link.selected:hover,
 #app .event-workspace .workspace-mobile-nav [aria-current='page'] {
@@ -429,6 +432,9 @@
     --rh-auth-tab-gap: var(--ds-rhythm-auth-tab-gap-mobile);
     --rh-auth-page-width: var(--ds-rhythm-page-width-mobile);
     --rh-auth-card-gap: var(--ds-rhythm-card-gap-mobile);
+  }
+  #app .event-workspace[data-rh-page='overview'] {
+    --rh-auth-section-gap: var(--ds-rhythm-overview-section-gap-mobile);
   }
   #app
     .event-workspace

@@ -231,6 +231,32 @@ try {
   state.navigateOverview({ view: 'promo' })
   await until(() => router.currentRoute.value.query.tab === 'discounts')
   assert.equal(state.navigationGuide, null)
+  const destinations = [
+    [{ view: 'edit', tab: 'tickets' }, 'settings'],
+    [{ view: 'edit', tab: 'details' }, 'settings'],
+    [{ view: 'settings' }, 'settings'],
+    [{ view: 'share', tab: 'discounts', screen: 'discount', discount: '12' }, 'share'],
+    [{ view: 'share', tab: 'discounts', screen: 'edit-discount', discount: '12' }, 'share'],
+    [{ view: 'promo', screen: 'create-discount' }, 'share'],
+    [{ view: 'purchase', purchase: '12' }, 'attendees'],
+    [{ view: 'event-page' }, 'overview'],
+    ...['overview', 'attendees', 'share', 'email', 'checkin', 'payout'].map((view) => [
+      { view },
+      view,
+    ]),
+  ]
+  for (const [query, expected] of destinations) {
+    await router.push({ query })
+    await nextTick()
+    assert.equal(state.activeView, expected, `sidebar parent for ${JSON.stringify(query)}`)
+  }
+  router.back()
+  await until(() => router.currentRoute.value.query.view === 'checkin')
+  assert.equal(state.activeView, 'checkin')
+  router.forward()
+  await until(() => router.currentRoute.value.query.view === 'payout')
+  assert.equal(state.activeView, 'payout')
+  console.log('PASS: sidebar parent follows direct and nested routes, browser Back and Forward.')
   console.log(
     'PASS: workspace integration, page readiness, browser Back, external route cancellation, user interruption and reduced motion.',
   )

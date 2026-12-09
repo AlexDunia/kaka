@@ -23,6 +23,17 @@ try {
   assert.match(await render({ details: { units_sold: 1 } }), /Fewer than last week/)
   assert.match(await render({ details: { units_sold: 2 } }), /Same as last week/)
   const all = await render({ selectedWeek: 'all' })
+  for (const icon of ['discount', 'link']) {
+    assert.ok(all.includes(`/icons/3d/${icon}.png`), `Weekly cards use the ${icon} emoji`)
+  }
+  for (const id of ['snapshot-discounts-title', 'snapshot-sources-title']) {
+    assert.equal((all.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1)
+  }
+  const soldCard = all.slice(
+    all.indexOf('class="panel snapshot-card snapshot-metric"'),
+    all.indexOf('class="snapshot-period-label"'),
+  )
+  assert.ok(!soldCard.includes('rh-auth-emoji') && !soldCard.includes('snapshot-card-heading'))
   assert.match(all, /Your ticket sales so far/)
   assert.doesNotMatch(all, /More than last week|Fewer than last week|Same as last week/)
   assert.match(await render({ details: {} }), /Not available/)
