@@ -1,3 +1,4 @@
+import { isStaticMode, exitStaticMode } from '@/demo/mode'
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import api, { ensureCsrfCookie } from '@/api/axios'
@@ -25,6 +26,7 @@ export const useAuthStore = defineStore('auth', () => {
   const isAdmin = computed(() => user.value?.role === 'admin')
 
   const persistUser = () => {
+    if (isStaticMode()) return
     // Profiles come from the session API; do not retain personal data in browser storage.
     try {
       localStorage.removeItem('user')
@@ -33,6 +35,7 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
   const persistProvider = (provider) => {
+    if (isStaticMode()) return
     try {
       if (provider) localStorage.setItem('authProvider', provider)
       else localStorage.removeItem('authProvider')
@@ -146,6 +149,10 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   const logout = async () => {
+    if (isStaticMode()) {
+      exitStaticMode()
+      return { serverLogoutSucceeded: true }
+    }
     isLoading.value = true
     error.value = null
     try {

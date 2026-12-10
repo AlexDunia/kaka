@@ -12,12 +12,6 @@
   .metrics-surface
   > .overview-summary-card,
 #app .event-workspace[data-rh-page='overview'] .content #sales .snapshot-cards .snapshot-card,
-#app
-  .event-workspace[data-rh-page='overview']
-  .content
-  #ticket-types
-  .overview-ticket-list
-  > .ticket-row,
 #app .event-workspace[data-rh-page='overview'] .content #insights .mini-grid > .mini-item,
 #app
   .event-workspace[data-rh-page='overview']

@@ -154,6 +154,7 @@ const currentWeek = computed(() => {
     return null
   }
 })
+const baseUrl = import.meta.env.BASE_URL
 const progress = (value) => `${clampPercent(value)}%`
 const availabilityNote = computed(() => {
   if (event.value.phase === 'ended') return 'Your event has ended.'
@@ -195,19 +196,33 @@ function navigate(view, query = {}) {
     >
       <div class="event-hero-main">
         <div class="event-hero-top">
-          <span v-if="event.phase !== 'ended'" class="status"><i class="dot"></i>{{ phase }}</span>
-          <div class="event-title-line">
-            <h1 id="event-name">{{ event.title }}</h1>
-          </div>
-          <div class="title-meta hero-meta">
-            <span
-              ><svg class="icon" aria-hidden="true"><use href="#ico-calendar" /></svg
-              >{{ eventDate }}</span
+          <div class="event-hero-copy">
+            <span v-if="event.phase !== 'ended'" class="status"
+              ><i class="dot"></i>{{ phase }}</span
             >
-            <span
-              ><svg class="icon" aria-hidden="true"><use href="#ico-pin" /></svg
-              >{{ event.venue || 'Venue to be confirmed' }}</span
+            <div class="event-title-line">
+              <h1 id="event-name">{{ event.title }}</h1>
+            </div>
+            <div class="title-meta hero-meta">
+              <span
+                ><svg class="icon" aria-hidden="true"><use href="#ico-calendar" /></svg
+                >{{ eventDate }}</span
+              >
+              <span
+                ><svg class="icon" aria-hidden="true"><use href="#ico-pin" /></svg
+                >{{ event.venue || 'Venue to be confirmed' }}</span
+              >
+            </div>
+            <div
+              v-if="daysToGo != null && daysToGo >= 0 && event.phase === 'upcoming'"
+              class="hero-countdown"
             >
+              <strong>{{ daysToGo }}</strong>
+              <div>
+                <span>{{ daysToGo === 1 ? 'day to go' : 'days to go' }}</span
+                ><small>until your event</small>
+              </div>
+            </div>
           </div>
           <div class="heading-actions hero-actions">
             <a
@@ -225,16 +240,6 @@ function navigate(view, query = {}) {
             >
               Edit event
             </a>
-          </div>
-          <div
-            v-if="daysToGo != null && daysToGo >= 0 && event.phase === 'upcoming'"
-            class="hero-countdown"
-          >
-            <strong>{{ daysToGo }}</strong>
-            <div>
-              <span>{{ daysToGo === 1 ? 'day to go' : 'days to go' }}</span
-              ><small>until your event</small>
-            </div>
           </div>
         </div>
       </div>
@@ -344,27 +349,33 @@ function navigate(view, query = {}) {
             class="ticket-row"
             :data-variant="tierVariants[index]"
           >
-            <div class="tier-label">
-              <strong
-                ><AuthenticatedEmoji name="ticket" class="overview-tier-ticket" /><span
-                  class="tier-name"
-                  >{{ tier.name }}
-                  <span v-if="tier.sold_percent >= 80 && event.phase !== 'ended'" class="nx-chip">{{
-                    tier.sold_percent >= 100
-                      ? isFree
-                        ? 'All places taken'
-                        : 'Sold out'
-                      : isFree
-                        ? 'Few places left'
-                        : 'Few tickets left'
-                  }}</span></span
-                ></strong
-              ><b>{{ percent(tier.sold_percent) }} {{ unitAction }}</b>
+            <div class="overview-tier-heading">
+              <img
+                class="overview-tier-ticket"
+                :src="pngIconUrl('ticket')"
+                alt=""
+                width="40"
+                height="40"
+              />
+              <span>{{ percent(tier.sold_percent) }} {{ unitAction }}</span>
             </div>
-            <div class="tier-meta">
+            <h3 class="tier-label">
+              {{ tier.name }}
+              <span v-if="tier.sold_percent >= 80 && event.phase !== 'ended'" class="nx-chip">{{
+                tier.sold_percent >= 100
+                  ? isFree
+                    ? 'All places taken'
+                    : 'Sold out'
+                  : isFree
+                    ? 'Few places left'
+                    : 'Few tickets left'
+              }}</span>
+            </h3>
+            <p class="tier-meta">
               {{ isFree ? 'Your guests registered for' : "You've sold" }}
-              {{ number(tier.sold_units) }} with {{ number(tier.available_units) }} left
-            </div>
+              {{ number(tier.sold_units) }} and {{ isFree ? 'you have' : 'have' }}
+              {{ number(tier.available_units) }} left.
+            </p>
             <div
               class="bar"
               role="progressbar"
@@ -526,7 +537,13 @@ function navigate(view, query = {}) {
           </div>
           <strong
             ><MoneyAmount
-              :text="isFree ? 'Free' : amount(overview.buyers?.average_spend_minor)"
+              :text="
+                isFree
+                  ? 'Free'
+                  : overview.buyers?.unique_buyers === 0
+                    ? '—'
+                    : amount(overview.buyers?.average_spend_minor)
+              "
               fit
           /></strong>
           <p>{{ averageNote }}</p>
@@ -637,11 +654,19 @@ function navigate(view, query = {}) {
           @click="followOverviewLink($event, item.view, item.tab ? { tab: item.tab } : {})"
         >
           <div class="overview-action-art" aria-hidden="true">
-            <AuthenticatedEmoji :name="item.icon" /><ArrowRightIcon class="overview-action-open" />
+            <img
+              :src="`${baseUrl}images/event-guides/${item.icon}.svg`"
+              alt=""
+              width="400"
+              height="250"
+              loading="lazy"
+            />
           </div>
           <div class="overview-action-copy">
-            <small>{{ item.tag }}</small>
-            <h3>{{ item.label }}</h3>
+            <small>Event guide ? {{ item.tag }}</small>
+            <h3>
+              {{ item.label }}<ArrowRightIcon class="overview-action-icon" aria-hidden="true" />
+            </h3>
             <p>{{ item.note }}</p>
           </div>
         </a>

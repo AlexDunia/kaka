@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:phone": "vite --host 0.0.0.0",
+    "check:static": "node scripts/check-static-mode.mjs && node scripts/check-static-screens.mjs",
     "build": "vite build",
     "preview": "vite preview",
     "lint": "eslint . --fix",

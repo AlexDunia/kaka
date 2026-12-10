@@ -1,3 +1,4 @@
+import { isStaticMode, exitStaticMode } from '@/demo/mode'
 import { createRouter, createWebHistory } from 'vue-router'
 import { isScheduleNavigation } from '@/utils/routePresentation'
 import { useAuthStore } from '@/stores/auth'
@@ -378,8 +379,15 @@ const router = createRouter({
 })
 
 // Protected routes are authorized by the backend session.
-// localStorage is never accepted as proof of authentication.
+// Static preview uses only the local transport. Real routes require a verified server session.
 router.beforeEach(async (to) => {
+  if (
+    isStaticMode() &&
+    ['login', 'register', 'forgot-password', 'google-callback'].includes(to.name)
+  ) {
+    exitStaticMode()
+    return false
+  }
   const authStore = useAuthStore()
 
   if (to.meta.requiresAuth) {

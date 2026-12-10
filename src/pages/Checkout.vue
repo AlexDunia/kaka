@@ -21,6 +21,7 @@ import {
   quoteCheckout,
   verifyCheckoutPayment,
 } from '@/services/checkoutService'
+import { isStaticMode } from '@/demo/mode'
 import { loadPaystack } from '@/utils/paystack'
 import eventService from '@/services/eventService'
 import { normalizeEventProfile } from '@/utils/eventProfile'
@@ -525,7 +526,7 @@ onMounted(async () => {
     return
   }
   loadQuote()
-  if (!freeRegistration.value) loadPaystack().catch(() => {})
+  if (!freeRegistration.value && !isStaticMode()) loadPaystack().catch(() => {})
 })
 onBeforeUnmount(() => {
   disposed = true

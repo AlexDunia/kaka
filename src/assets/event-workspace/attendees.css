@@ -70,3 +70,49 @@
     display: none;
   }
 }
+
+/* The three source tabs share their card geometry, with a distinct colour story per tab. */
+#app .event-workspace [data-route='attendees'] .rh-v19-summary {
+  --attendee-sales-surface: var(--ds-color-card-header-info);
+  --attendee-guests-surface: var(--ds-color-card-header-warning);
+  --attendee-welcome-surface: var(--ds-color-card-header-success);
+}
+#app .event-workspace [data-route='attendees'] .rh-v19-summary[data-summary-source='discount'] {
+  --attendee-sales-surface: var(--ds-color-card-header-brand);
+  --attendee-guests-surface: linear-gradient(
+    120deg,
+    color-mix(in srgb, var(--ds-color-brand) 12%, var(--ds-color-info-soft)),
+    color-mix(in srgb, var(--ds-color-brand-soft) 55%, var(--ds-color-info-soft))
+  );
+  --attendee-welcome-surface: linear-gradient(
+    120deg,
+    color-mix(in srgb, var(--ds-color-brand-soft) 55%, var(--ds-color-warning-soft)),
+    var(--ds-color-warning-soft)
+  );
+}
+#app .event-workspace [data-route='attendees'] .rh-v19-summary[data-summary-source='social'] {
+  --attendee-sales-surface: linear-gradient(
+    110deg,
+    color-mix(in srgb, var(--ds-color-success) 12%, var(--ds-color-info-soft)),
+    var(--ds-color-success-soft)
+  );
+  --attendee-guests-surface: linear-gradient(
+    110deg,
+    color-mix(in srgb, var(--ds-color-info) 10%, var(--ds-color-info-soft)),
+    color-mix(in srgb, var(--ds-color-info-soft) 70%, var(--ds-color-surface))
+  );
+  --attendee-welcome-surface: linear-gradient(
+    110deg,
+    color-mix(in srgb, var(--ds-color-info) 8%, var(--ds-color-brand-soft)),
+    color-mix(in srgb, var(--ds-color-info-soft) 45%, var(--ds-color-brand-soft))
+  );
+}
+#app .event-workspace [data-route='attendees'] .rh-v19-summary > .rh-summary-card:nth-child(1) {
+  background: var(--attendee-sales-surface);
+}
+#app .event-workspace [data-route='attendees'] .rh-v19-summary > .rh-summary-card:nth-child(2) {
+  background: var(--attendee-guests-surface);
+}
+#app .event-workspace [data-route='attendees'] .rh-v19-summary > .rh-summary-card:nth-child(3) {
+  background: var(--attendee-welcome-surface);
+}

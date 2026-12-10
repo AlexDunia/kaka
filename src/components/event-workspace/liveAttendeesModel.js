@@ -1,3 +1,5 @@
+import { isStaticMode } from '@/demo/mode'
+import { getStaticPreferences, saveStaticPreferences } from '@/demo/adapter'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { getActivePinia } from 'pinia'
 import { v4 as uuid, v5 as fingerprintUuid } from 'uuid'
@@ -33,9 +35,12 @@ function createModel(eventId, actualMode, account) {
     movements = ref([]),
     entrances = ref([])
   const mode = ref(actualMode === 'free' ? 'free' : 'paid')
-  const photos = ref({}),
+  const previewPreferences = isStaticMode()
+    ? getStaticPreferences(`attendees:${eventId}`, { photos: {}, alerts: {} })
+    : { photos: {}, alerts: {} }
+  const photos = ref(previewPreferences.photos),
     activity = ref({}),
-    alerts = ref({})
+    alerts = ref(previewPreferences.alerts)
   const context = ref(null),
     loading = ref(false),
     error = ref(''),
@@ -594,8 +599,28 @@ function createModel(eventId, actualMode, account) {
     orderFor,
     orderTotal: (order) => order?.amountMinor ?? 0,
     setMode: () => {},
-    saveAlert: () => false,
-    savePhoto: () => false,
+    saveAlert: (id, value) => {
+      if (!isStaticMode()) return false
+      try {
+        const next = { ...alerts.value, [id]: value }
+        saveStaticPreferences(`attendees:${eventId}`, { photos: photos.value, alerts: next })
+        alerts.value = next
+        return true
+      } catch {
+        return false
+      }
+    },
+    savePhoto: (id, value) => {
+      if (!isStaticMode()) return false
+      try {
+        const next = { ...photos.value, [id]: value }
+        saveStaticPreferences(`attendees:${eventId}`, { photos: next, alerts: alerts.value })
+        photos.value = next
+        return true
+      } catch {
+        return false
+      }
+    },
     updateGuest,
     lookup,
     recordMovement,

@@ -1,3 +1,5 @@
+import { isStaticMode, previewStorageKey } from '../../demo/mode.js'
+import { v4 as uuid, v5 as fingerprint } from 'uuid'
 export const financialRows = [
   ['gross_minor', 'Original ticket value'],
   ['discounts_minor', 'Discounts at purchase'],
@@ -35,6 +37,14 @@ export const financeStatus = (status) =>
 export function refundIntention(owner, event, order, ids, reason, storage = sessionStorage) {
   const key = `rushhour:refund:${owner}:${event}:${order}:${[...ids].sort((a, b) => a - b).join(',')}`
   const signature = JSON.stringify([[...ids].sort((a, b) => a - b), reason])
+  if (isStaticMode()) {
+    const previewKey = previewStorageKey(`${key}:${fingerprint(signature, fingerprint.URL)}`)
+    const existing = localStorage.getItem(previewKey)
+    if (existing) return Promise.resolve(existing)
+    const requestKey = uuid()
+    localStorage.setItem(previewKey, requestKey)
+    return Promise.resolve(requestKey)
+  }
   // Keep reason in memory only; a digest distinguishes retries without storing it.
   return crypto.subtle.digest('SHA-256', new TextEncoder().encode(signature)).then((hash) => {
     const digest = Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('')

@@ -1,4 +1,6 @@
 <script setup>
+import { isStaticMode } from '@/demo/mode'
+import { getStaticPreferences, saveStaticPreferences } from '@/demo/adapter'
 import WorkspacePromoterReport from './WorkspacePromoterReport.vue'
 import MoneyAmount from '@/components/MoneyAmount.vue'
 import AuthenticatedEmoji from '@/components/AuthenticatedEmoji.vue'
@@ -75,7 +77,8 @@ const message = ref({
   subject: `Your ${event.value.title} event details`,
   body: `Hi there!\n\nWe’re looking forward to seeing you at ${event.value.title}${messageDate ? ` on ${messageDate}` : ''}.\n\nVenue: ${event.value.venue || 'We’ll confirm the venue soon'}.\n\nPlease keep your ticket ready for check-in.\n\nSee you there!\nRush Hour Tickets`,
 })
-const drafts = ref([])
+const draftKey = `messages:${props.eventId}`
+const drafts = ref(isStaticMode() ? getStaticPreferences(draftKey, []) : [])
 const codes = ref([])
 const discountsError = ref('')
 const discountsLoading = ref(false)
@@ -381,6 +384,17 @@ function handleSubmit(e) {
   const form = e.target
   if (!(form instanceof HTMLFormElement) || !form.reportValidity()) return
   if (form.id === 'rh-message-form') {
+    if (isStaticMode()) {
+      try {
+        const next = [{ ...message.value }, ...drafts.value].slice(0, 50)
+        saveStaticPreferences(draftKey, next)
+        drafts.value = next
+        notify('Your preview draft is saved in this browser.')
+      } catch (error) {
+        notify(error.message)
+      }
+      return
+    }
     return unavailable()
   }
   if (form.id === 'rh-settings-form') {

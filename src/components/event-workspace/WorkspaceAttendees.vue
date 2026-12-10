@@ -626,7 +626,7 @@ onBeforeUnmount(() => {
           {{ model.error.value }}
           <button type="button" class="rh-row-button" @click="model.retry">Try again</button>
         </p>
-        <div class="rh-summary-grid rh-v19-summary">
+        <div class="rh-summary-grid rh-v19-summary" :data-summary-source="attendeeSource">
           <article class="rh-summary-card">
             <span id="rh-attendee-bookings-label"
               ><AuthenticatedEmoji :name="free ? 'people' : 'document'" />{{

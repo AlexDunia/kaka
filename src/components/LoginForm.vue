@@ -1,4 +1,5 @@
 <script setup>
+import { startStaticMode } from '@/demo/mode'
 import { apiUrl } from '@/api/axios'
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -25,6 +26,14 @@ const loginWithGoogle = () => {
     apiUrl('/auth/google') +
       (destination ? `?${new URLSearchParams({ redirect: destination })}` : ''),
   )
+}
+function loginStatic() {
+  if (loading.value) return
+  try {
+    startStaticMode()
+  } catch {
+    error.value = 'Allow browser storage to open the local preview, then try again.'
+  }
 }
 async function login() {
   if (loading.value) return
@@ -54,6 +63,17 @@ async function login() {
       <button type="button" class="login-form__google" :disabled="loading" @click="loginWithGoogle">
         <span>Continue with Google</span>
       </button>
+      <button
+        type="button"
+        class="login-form__google login-form__static"
+        :disabled="loading"
+        @click="loginStatic"
+      >
+        Continue with static
+      </button>
+      <p class="login-form__preview-note">
+        Try the app with sample events. Changes stay in this browser.
+      </p>
       <form @submit.prevent="login">
         <div class="login-form__field">
           <label for="login-email" class="login-form__label">Email address</label>
@@ -217,6 +237,16 @@ async function login() {
   justify-content: center;
   gap: 0.75rem;
   transition: all 0.2s;
+}
+
+.login-form__static {
+  margin-top: 0.75rem;
+}
+
+.login-form__preview-note {
+  margin: 0.75rem 0 1.25rem;
+  color: var(--color-muted);
+  font-size: 0.85rem;
 }
 
 .login-form__google:hover {

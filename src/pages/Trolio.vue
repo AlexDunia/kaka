@@ -1,4 +1,5 @@
 <script setup>
+import { previewStorageKey } from '@/demo/mode'
 import AuthenticatedEmoji from '@/components/AuthenticatedEmoji.vue'
 import AuthenticatedPageSkeleton from '@/components/AuthenticatedPageSkeleton.vue'
 import { usePageLoading } from '@/composables/usePageLoading'
@@ -8,7 +9,7 @@ const themeController = inject('themeController', null)
 const theme = computed(() => themeController?.theme?.value || 'dark')
 const isLightMode = computed(() => theme.value === 'light')
 
-const storageKey = 'tj2_notes'
+const storageKey = previewStorageKey('tj2_notes')
 
 const notes = ref([])
 const currentId = ref(null)

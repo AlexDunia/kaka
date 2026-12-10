@@ -1,10 +1,13 @@
-﻿import { defineStore } from 'pinia'
+import { isStaticMode, previewStorageKey } from '@/demo/mode'
+import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-const CART_STORAGE_KEY = `cartItems`,
-  CHECKOUT_ATTEMPT_KEY = `checkoutAttemptToken`
+const CART_STORAGE_KEY = previewStorageKey(`cartItems`),
+  CHECKOUT_ATTEMPT_KEY = previewStorageKey(`checkoutAttemptToken`)
 const readStoredItems = () => {
   try {
-    const parsed = JSON.parse(sessionStorage.getItem(CART_STORAGE_KEY) || '[]')
+    const parsed = JSON.parse(
+      (isStaticMode() ? localStorage : sessionStorage).getItem(CART_STORAGE_KEY) || '[]',
+    )
     return Array.isArray(parsed)
       ? parsed.filter(
           (item) =>
@@ -17,7 +20,7 @@ const readStoredItems = () => {
         )
       : []
   } catch {
-    sessionStorage.removeItem(CART_STORAGE_KEY)
+    ;(isStaticMode() ? localStorage : sessionStorage).removeItem(CART_STORAGE_KEY)
     return []
   }
 }
@@ -40,8 +43,13 @@ export const useCartStore = defineStore('cart', () => {
         quantity: Number(item.quantity),
       })),
     )
-  const persist = () => sessionStorage.setItem(CART_STORAGE_KEY, JSON.stringify(items.value))
-  const invalidateCheckoutAttempt = () => sessionStorage.removeItem(CHECKOUT_ATTEMPT_KEY)
+  const persist = () =>
+    (isStaticMode() ? localStorage : sessionStorage).setItem(
+      CART_STORAGE_KEY,
+      JSON.stringify(items.value),
+    )
+  const invalidateCheckoutAttempt = () =>
+    (isStaticMode() ? localStorage : sessionStorage).removeItem(CHECKOUT_ATTEMPT_KEY)
   const addItem = (item) => {
     const eventId = Number(item.eventId),
       ticketId = Number(item.ticketId),

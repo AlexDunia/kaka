@@ -1,6 +1,8 @@
 <script setup>
 import { pngIconUrl } from '@/constants/pngIcons'
 import { ref, onMounted } from 'vue'
+import { isStaticMode } from '@/demo/mode'
+import { saveStaticContact } from '@/demo/adapter'
 import emailjs from '@emailjs/browser'
 
 const EMAILJS_PUBLIC_KEY = import.meta.env.VITE_EMAILJS_PUBLIC_KEY
@@ -30,6 +32,7 @@ const isValidEmail = (email) => {
 
 // Initialize EmailJS
 onMounted(async () => {
+  if (isStaticMode()) return
   try {
     await emailjs.init(EMAILJS_PUBLIC_KEY)
   } catch {
@@ -62,7 +65,9 @@ const handleSubmit = async () => {
     }
 
     // Send email
-    const response = await emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, emailParams)
+    const response = isStaticMode()
+      ? (saveStaticContact(emailParams), { status: 200 })
+      : await emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, emailParams)
 
     if (response.status === 200) {
       success.value = true

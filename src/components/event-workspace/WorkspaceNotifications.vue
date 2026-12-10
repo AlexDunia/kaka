@@ -454,6 +454,36 @@ defineExpose({ toggle, pending, unread })
   transition: none;
   animation: none;
 }
+/* Reset global paragraph/button margins so all three controls share a centre line. */
+.event-workspace > #nx-bar .rh30-banner-inner {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-24);
+}
+.event-workspace > #nx-bar .rh30-banner-inner > p {
+  margin: 0 !important;
+  padding: 0;
+  align-self: center;
+}
+.event-workspace > #nx-bar .rh30-banner-inner > button {
+  margin-block: 0;
+  align-self: center;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.4;
+}
+.event-workspace > #nx-bar .rh30-banner-close {
+  flex: 0 0 44px;
+  width: 44px;
+  padding: 0;
+}
+@media (max-width: 760px) {
+  .event-workspace > #nx-bar .rh30-banner-inner {
+    gap: var(--ds-space-8);
+  }
+}
 .event-workspace > #nx-bar .rh30-banner-action {
   border: 0;
   border-bottom: 1px solid currentColor;

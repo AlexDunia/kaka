@@ -1,6 +1,7 @@
+import { previewStorageKey } from '@/demo/mode'
 import api from '@/api/axios'
 
-const VISITOR_STORAGE_KEY = 'kakaVisitorId'
+const VISITOR_STORAGE_KEY = previewStorageKey('kakaVisitorId')
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 let memoryVisitorId = null
 

@@ -137,6 +137,20 @@ try {
     [0, 1, 2, 3, 4, 0, 1, 2, 3, 4],
   )
 
+  for (const [buyers, expected] of [
+    [0, '\u2014'],
+    [2, '0.00'],
+  ]) {
+    const averageHtml = await renderToString(
+      createSSRApp(Overview, {
+        overview: { ...fixture(7), buyers: { unique_buyers: buyers, average_spend_minor: 0 } },
+      }),
+    )
+    const averageCard = averageHtml.split('On average, each buyer spent')[1].split('</article>')[0]
+    assert.ok(averageCard.includes(expected), 'No buyers and zero-spend buyers remain distinct')
+    if (buyers === 0) assert.ok(!averageCard.includes('0.00'))
+  }
+
   payload = fixture(8, 'USD')
   await store.fetchOverview(8)
   html = await summary()
