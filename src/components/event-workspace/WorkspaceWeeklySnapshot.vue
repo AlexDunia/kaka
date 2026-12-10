@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import { ArrowRightIcon, PlusIcon } from '@heroicons/vue/24/outline'
+import MoneyAmount from '@/components/MoneyAmount.vue'
 import AuthenticatedEmoji from '@/components/AuthenticatedEmoji.vue'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
 import SkeletonTableRows from '@/components/SkeletonTableRows.vue'
@@ -165,9 +166,12 @@ const periodLabel = computed(() => {
           >
             <p>{{ isFree ? 'Places registered' : 'Tickets sold' }}</p>
             <SkeletonBlock v-if="loading" shape="value" />
-            <strong v-else class="snapshot-number">{{
-              total == null ? 'Not available' : number(total)
-            }}</strong>
+            <strong
+              v-else
+              class="snapshot-number"
+              :class="{ 'snapshot-number--unavailable': total == null }"
+              ><MoneyAmount :text="total == null ? 'Not available' : number(total)" fit
+            /></strong>
             <p v-if="!loading && comparison" class="snapshot-week-status">
               {{ comparison }}
             </p>

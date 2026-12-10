@@ -236,9 +236,6 @@ function navigate(view, query = {}) {
               ><small>until your event</small>
             </div>
           </div>
-          <div v-else-if="event.phase !== 'ended'" class="hero-countdown">
-            <strong>{{ phase }}</strong>
-          </div>
         </div>
       </div>
       <div class="overview-hero-stats" aria-label="Event summary">
@@ -247,7 +244,7 @@ function navigate(view, query = {}) {
             >{{ isFree ? 'Places your guests registered for' : "You've sold"
             }}<svg class="icon" aria-hidden="true"><use href="#ico-ticket" /></svg
           ></span>
-          <strong>{{ number(sales.units_sold) }}</strong>
+          <strong><MoneyAmount :text="number(sales.units_sold)" fit /></strong>
           <small>{{ ticketSummary }}</small>
           <div class="overview-hero-progress" aria-hidden="true">
             <i :style="{ width: progress(sales.sold_percent) }" />
@@ -268,7 +265,7 @@ function navigate(view, query = {}) {
             >{{ isFree ? 'Places still available' : 'You have'
             }}<svg class="icon" aria-hidden="true"><use href="#ico-ticket" /></svg
           ></span>
-          <strong>{{ number(sales.available_units) }}</strong>
+          <strong><MoneyAmount :text="number(sales.available_units)" fit /></strong>
           <small>{{
             isFree
               ? availabilityNote
@@ -281,7 +278,7 @@ function navigate(view, query = {}) {
           <span class="overview-hero-stat-label"
             >Your event page has been viewed<img class="icon" :src="pngIconUrl('eye')" alt=""
           /></span>
-          <strong>{{ number(traffic.page_views) }}</strong>
+          <strong><MoneyAmount :text="number(traffic.page_views)" fit /></strong>
           <small>All time</small>
         </article>
       </div>
@@ -349,16 +346,19 @@ function navigate(view, query = {}) {
           >
             <div class="tier-label">
               <strong
-                ><AuthenticatedEmoji name="ticket" class="overview-tier-ticket" />{{ tier.name }}
-                <span v-if="tier.sold_percent >= 80 && event.phase !== 'ended'" class="nx-chip">{{
-                  tier.sold_percent >= 100
-                    ? isFree
-                      ? 'All places taken'
-                      : 'Sold out'
-                    : isFree
-                      ? 'Few places left'
-                      : 'Few tickets left'
-                }}</span></strong
+                ><AuthenticatedEmoji name="ticket" class="overview-tier-ticket" /><span
+                  class="tier-name"
+                  >{{ tier.name }}
+                  <span v-if="tier.sold_percent >= 80 && event.phase !== 'ended'" class="nx-chip">{{
+                    tier.sold_percent >= 100
+                      ? isFree
+                        ? 'All places taken'
+                        : 'Sold out'
+                      : isFree
+                        ? 'Few places left'
+                        : 'Few tickets left'
+                  }}</span></span
+                ></strong
               ><b>{{ percent(tier.sold_percent) }} {{ unitAction }}</b>
             </div>
             <div class="tier-meta">
@@ -593,7 +593,9 @@ function navigate(view, query = {}) {
           </h2>
           <p>A few ways to keep things moving.</p>
         </div>
-        <span class="overview-browse-hint">Explore your event →</span>
+        <span class="overview-browse-hint"
+          >Explore your event<ArrowRightIcon class="overview-action-icon" aria-hidden="true"
+        /></span>
       </div>
       <div class="overview-action-rail" role="list" aria-label="Event actions">
         <a
@@ -635,10 +637,7 @@ function navigate(view, query = {}) {
           @click="followOverviewLink($event, item.view, item.tab ? { tab: item.tab } : {})"
         >
           <div class="overview-action-art" aria-hidden="true">
-            <AuthenticatedEmoji :name="item.icon" /><AuthenticatedEmoji
-              name="external"
-              class="overview-action-open"
-            />
+            <AuthenticatedEmoji :name="item.icon" /><ArrowRightIcon class="overview-action-open" />
           </div>
           <div class="overview-action-copy">
             <small>{{ item.tag }}</small>

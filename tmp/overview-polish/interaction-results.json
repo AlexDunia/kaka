@@ -1,0 +1,529 @@
+[
+  {
+    "test": "ticket count",
+    "width": 1920,
+    "count": 0,
+    "overflow": false,
+    "aligned": true,
+    "widths": [],
+    "anchored": true
+  },
+  {
+    "test": "ticket count",
+    "width": 1920,
+    "count": 1,
+    "overflow": false,
+    "aligned": true,
+    "widths": [
+      269
+    ],
+    "anchored": true
+  },
+  {
+    "test": "ticket count",
+    "width": 1920,
+    "count": 2,
+    "overflow": false,
+    "aligned": true,
+    "widths": [
+      269,
+      269
+    ],
+    "anchored": true
+  },
+  {
+    "test": "ticket count",
+    "width": 1920,
+    "count": 3,
+    "overflow": false,
+    "aligned": true,
+    "widths": [
+      269,
+      269,
+      269
+    ],
+    "anchored": true
+  },
+  {
+    "test": "ticket count",
+    "width": 1920,
+    "count": 4,
+    "overflow": false,
+    "aligned": true,
+    "widths": [
+      342,
+      342,
+      342,
+      342
+    ],
+    "anchored": true
+  },
+  {
+    "test": "ticket count",
+    "width": 1920,
+    "count": 5,
+    "overflow": false,
+    "aligned": true,
+    "widths": [
+      269,
+      269,
+      269,
+      269,
+      269
+    ],
+    "anchored": true
+  },
+  {
+    "test": "ticket count",
+    "width": 1920,
+    "count": 7,
+    "overflow": false,
+    "aligned": true,
+    "widths": [
+      269,
+      269,
+      269,
+      269,
+      269,
+      269,
+      269
+    ],
+    "anchored": true
+  },
+  {
+    "test": "ticket count",
+    "width": 1366,
+    "count": 0,
+    "overflow": false,
+    "aligned": true,
+    "widths": [],
+    "anchored": true
+  },
+  {
+    "test": "ticket count",
+    "width": 1366,
+    "count": 1,
+    "overflow": false,
+    "aligned": true,
+    "widths": [
+      314
+    ],
+    "anchored": true
+  },
+  {
+    "test": "ticket count",
+    "width": 1366,
+    "count": 2,
+    "overflow": false,
+    "aligned": true,
+    "widths": [
+      314,
+      314
+    ],
+    "anchored": true
+  },
+  {
+    "test": "ticket count",
+    "width": 1366,
+    "count": 3,
+    "overflow": false,
+    "aligned": true,
+    "widths": [
+      314,
+      314,
+      314
+    ],
+    "anchored": true
+  },
+  {
+    "test": "ticket count",
+    "width": 1366,
+    "count": 4,
+    "overflow": false,
+    "aligned": true,
+    "widths": [
+      483,
+      483,
+      483,
+      483
+    ],
+    "anchored": true
+  },
+  {
+    "test": "ticket count",
+    "width": 1366,
+    "count": 5,
+    "overflow": false,
+    "aligned": true,
+    "widths": [
+      314,
+      314,
+      314,
+      314,
+      314
+    ],
+    "anchored": true
+  },
+  {
+    "test": "ticket count",
+    "width": 1366,
+    "count": 7,
+    "overflow": false,
+    "aligned": true,
+    "widths": [
+      314,
+      314,
+      314,
+      314,
+      314,
+      314,
+      314
+    ],
+    "anchored": true
+  },
+  {
+    "test": "ticket count",
+    "width": 600,
+    "count": 0,
+    "overflow": false,
+    "aligned": true,
+    "widths": [],
+    "anchored": true
+  },
+  {
+    "test": "ticket count",
+    "width": 600,
+    "count": 1,
+    "overflow": false,
+    "aligned": true,
+    "widths": [
+      360
+    ],
+    "anchored": true
+  },
+  {
+    "test": "ticket count",
+    "width": 600,
+    "count": 2,
+    "overflow": false,
+    "aligned": true,
+    "widths": [
+      468,
+      468
+    ],
+    "anchored": true
+  },
+  {
+    "test": "ticket count",
+    "width": 600,
+    "count": 3,
+    "overflow": false,
+    "aligned": true,
+    "widths": [
+      468,
+      468,
+      468
+    ],
+    "anchored": true
+  },
+  {
+    "test": "ticket count",
+    "width": 600,
+    "count": 4,
+    "overflow": false,
+    "aligned": true,
+    "widths": [
+      468,
+      468,
+      468,
+      468
+    ],
+    "anchored": true
+  },
+  {
+    "test": "ticket count",
+    "width": 600,
+    "count": 5,
+    "overflow": false,
+    "aligned": true,
+    "widths": [
+      468,
+      468,
+      468,
+      468,
+      468
+    ],
+    "anchored": true
+  },
+  {
+    "test": "ticket count",
+    "width": 600,
+    "count": 7,
+    "overflow": false,
+    "aligned": true,
+    "widths": [
+      468,
+      468,
+      468,
+      468,
+      468,
+      468,
+      468
+    ],
+    "anchored": true
+  },
+  {
+    "test": "ticket count",
+    "width": 390,
+    "count": 0,
+    "overflow": false,
+    "aligned": true,
+    "widths": [],
+    "anchored": true
+  },
+  {
+    "test": "ticket count",
+    "width": 390,
+    "count": 1,
+    "overflow": false,
+    "aligned": true,
+    "widths": [
+      300
+    ],
+    "anchored": true
+  },
+  {
+    "test": "ticket count",
+    "width": 390,
+    "count": 2,
+    "overflow": false,
+    "aligned": true,
+    "widths": [
+      300,
+      300
+    ],
+    "anchored": true
+  },
+  {
+    "test": "ticket count",
+    "width": 390,
+    "count": 3,
+    "overflow": false,
+    "aligned": true,
+    "widths": [
+      300,
+      300,
+      300
+    ],
+    "anchored": true
+  },
+  {
+    "test": "ticket count",
+    "width": 390,
+    "count": 4,
+    "overflow": false,
+    "aligned": true,
+    "widths": [
+      300,
+      300,
+      300,
+      300
+    ],
+    "anchored": true
+  },
+  {
+    "test": "ticket count",
+    "width": 390,
+    "count": 5,
+    "overflow": false,
+    "aligned": true,
+    "widths": [
+      300,
+      300,
+      300,
+      300,
+      300
+    ],
+    "anchored": true
+  },
+  {
+    "test": "ticket count",
+    "width": 390,
+    "count": 7,
+    "overflow": false,
+    "aligned": true,
+    "widths": [
+      300,
+      300,
+      300,
+      300,
+      300,
+      300,
+      300
+    ],
+    "anchored": true
+  },
+  {
+    "test": "ticket count",
+    "width": 240,
+    "count": 0,
+    "overflow": false,
+    "aligned": true,
+    "widths": [],
+    "anchored": true
+  },
+  {
+    "test": "ticket count",
+    "width": 240,
+    "count": 1,
+    "overflow": false,
+    "aligned": true,
+    "widths": [
+      193
+    ],
+    "anchored": true
+  },
+  {
+    "test": "ticket count",
+    "width": 240,
+    "count": 2,
+    "overflow": false,
+    "aligned": true,
+    "widths": [
+      193,
+      193
+    ],
+    "anchored": true
+  },
+  {
+    "test": "ticket count",
+    "width": 240,
+    "count": 3,
+    "overflow": false,
+    "aligned": true,
+    "widths": [
+      193,
+      193,
+      193
+    ],
+    "anchored": true
+  },
+  {
+    "test": "ticket count",
+    "width": 240,
+    "count": 4,
+    "overflow": false,
+    "aligned": true,
+    "widths": [
+      193,
+      193,
+      193,
+      193
+    ],
+    "anchored": true
+  },
+  {
+    "test": "ticket count",
+    "width": 240,
+    "count": 5,
+    "overflow": false,
+    "aligned": true,
+    "widths": [
+      193,
+      193,
+      193,
+      193,
+      193
+    ],
+    "anchored": true
+  },
+  {
+    "test": "ticket count",
+    "width": 240,
+    "count": 7,
+    "overflow": false,
+    "aligned": true,
+    "widths": [
+      193,
+      193,
+      193,
+      193,
+      193,
+      193,
+      193
+    ],
+    "anchored": true
+  },
+  {
+    "test": "navigation semantics",
+    "normalPrevented": true,
+    "routed": true,
+    "modifierPreserved": true,
+    "selectorOptions": 2
+  },
+  {
+    "test": "keyboard focus",
+    "tag": "A",
+    "focusVisible": true,
+    "outline": "solid"
+  },
+  {
+    "test": "period selection",
+    "passed": true
+  },
+  {
+    "test": "sales failure shown",
+    "passed": true
+  },
+  {
+    "test": "retry recovered",
+    "passed": true
+  },
+  {
+    "test": "bright",
+    "overflow": false,
+    "payment": "₦0.00",
+    "sales": "0",
+    "discountRows": 0
+  },
+  {
+    "test": "artwork",
+    "overflow": false,
+    "payment": "₦0.00",
+    "sales": "0",
+    "discountRows": 0
+  },
+  {
+    "test": "missing",
+    "overflow": false,
+    "payment": "Not available",
+    "sales": "0",
+    "discountRows": 0
+  },
+  {
+    "test": "populated",
+    "overflow": false,
+    "payment": "₦0.00",
+    "sales": "123,456,789",
+    "discountRows": 8
+  },
+  {
+    "test": "banner follows content",
+    "width": 1366,
+    "passed": true
+  },
+  {
+    "test": "banner follows content",
+    "width": 390,
+    "passed": true
+  },
+  {
+    "test": "banner follows content",
+    "width": 240,
+    "passed": true
+  },
+  {
+    "test": "enlarged text",
+    "passed": true
+  }
+]
