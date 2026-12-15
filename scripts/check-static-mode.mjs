@@ -41,6 +41,23 @@ const paid = events.data.find((e) => e.ticket_mode === 'paid' && e.phase === 'up
 const free = events.data.find((e) => e.ticket_mode === 'free')
 const eventId = paid.id
 const root = `/event-operations/${eventId}`
+// An older saved preview receives sample sales once, preserving existing records.
+const legacyPreview = JSON.parse(memory.get(DATA_KEY))
+legacyPreview.orders = []
+legacyPreview.attendees = []
+delete legacyPreview.samples_version
+memory.set(DATA_KEY, JSON.stringify(legacyPreview))
+const sampleSales = await get(`${root}/purchases`, { group_orders: 1 })
+assert.ok(sampleSales.data.length > 0)
+const sampleId = sampleSales.data[0].order.public_id
+const sampleSale = (await get(`${root}/purchases/${sampleId}`)).data
+assert.equal(sampleSale.order.public_id, sampleId)
+assert.ok(sampleSale.items.data.length > 0)
+assert.ok(sampleSale.attendees.data.length > 0)
+const seededCount = JSON.parse(memory.get(DATA_KEY)).orders.length
+await get(`${root}/purchases`, { group_orders: 1 })
+assert.equal(JSON.parse(memory.get(DATA_KEY)).orders.length, seededCount)
+await assert.rejects(get(`${root}/purchases/missing-sale`), (e) => e.response.status === 404)
 let record = (await get(`/create-event/${eventId}`)).data
 assert.ok(record.form.tickets.every((t) => t.inventory))
 assert.equal(record.lifecycle_state, 'open')

@@ -367,6 +367,14 @@ const router = createRouter({
   // Add scrollBehavior to reset scroll position to top on route changes
   scrollBehavior(to, from) {
     if (isScheduleNavigation(to, from)) return false
+    // Selecting a sale changes the detail pane, not the attendee list position.
+    if (
+      to.path === from.path &&
+      to.name === 'dashboard-event' &&
+      ['attendees', 'purchase'].includes(to.query.view) &&
+      ['attendees', 'purchase'].includes(from.query.view)
+    )
+      return false
     // Ticket selection is a full-screen layer over the same event profile.
     if (to.path === from.path && ['event-details', 'event-details-legacy'].includes(to.name)) {
       return false

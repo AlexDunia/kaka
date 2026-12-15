@@ -1,0 +1,487 @@
+/* Keep the receipt alongside the list, or fill the workspace below its header. */
+#app .event-workspace .workspace-attendees--list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 0;
+}
+#app .event-workspace .workspace-attendees--split {
+  gap: var(--ds-space-24);
+}
+#app .event-workspace .workspace-attendees--list > [data-route='attendees'] {
+  min-width: 0;
+  grid-column: 1;
+  grid-row: 2;
+}
+#app .event-workspace .attendee-sale-panel {
+  grid-column: 1;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-space-8);
+  background: var(--ds-color-surface);
+}
+#app .event-workspace .attendee-sale-panel__header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  grid-template-rows: 44px;
+  align-items: center;
+  column-gap: var(--ds-space-12);
+  box-sizing: border-box;
+  width: 100%;
+  flex-shrink: 0;
+  padding: var(--ds-space-8) var(--ds-space-20) var(--ds-space-12);
+  background: var(--ds-color-surface-subtle);
+  border-bottom: 1px solid var(--ds-color-border);
+}
+#app .event-workspace .attendee-sale-panel__header h2 {
+  grid-column: 1;
+  grid-row: 1;
+  align-self: center;
+  margin: 0 !important;
+  padding: 0;
+  font-size: var(--ds-size-body);
+  font-weight: 600;
+  line-height: 24px;
+}
+#app .event-workspace .attendee-sale-panel__header .attendee-sale-panel__context {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  margin: 0 !important;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+  color: var(--ds-color-text-secondary);
+}
+#app .event-workspace .attendee-sale-panel__close {
+  display: grid;
+  grid-column: 2;
+  grid-row: 1;
+  place-items: center;
+  flex: 0 0 44px;
+  align-self: center;
+  margin: 0;
+  width: 44px;
+  height: 44px;
+  padding: var(--ds-space-12);
+  border: 0;
+  border-radius: var(--ds-space-8);
+  background: transparent;
+  color: var(--ds-color-text-secondary);
+  cursor: pointer;
+  transition:
+    background-color var(--ds-motion-fast),
+    color var(--ds-motion-fast);
+}
+#app .event-workspace .attendee-sale-panel__close svg {
+  width: 20px;
+  height: 20px;
+}
+#app .event-workspace .attendee-sale-panel__close:hover {
+  background: var(--ds-color-brand-soft);
+  color: var(--ds-color-logo-ink);
+}
+#app .event-workspace .attendee-sale-panel__close:focus-visible {
+  outline: 2px solid var(--ds-color-brand);
+  outline-offset: 2px;
+}
+#app .event-workspace .attendee-sale-panel__body {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: var(--ds-space-20);
+  max-height: 70dvh;
+}
+#app .event-workspace .attendee-sale-panel [data-route='purchase'] {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+#app .event-workspace .attendee-sale-panel .rh-v25-all-details {
+  gap: var(--ds-space-24);
+}
+#app .event-workspace .attendee-sale-panel .rh-v25-heading {
+  margin: 0 0 var(--ds-space-20);
+}
+#app .event-workspace .attendee-sale-panel .rh-v25-heading h1 {
+  font-size: 18px;
+}
+#app .event-workspace .attendee-sale-panel :is(.rh-v24-receipt-top, .rh-v22-purchase-lead-main) {
+  flex-wrap: wrap;
+  gap: var(--ds-space-16);
+  padding: var(--ds-space-20);
+}
+#app .event-workspace .attendee-sale-panel .rh-v24-purchase-slip .rh-v22-receipt-facts {
+  grid-template-columns: minmax(0, 1fr);
+  margin-inline: var(--ds-space-20);
+  gap: 0;
+}
+#app .event-workspace .attendee-sale-panel :is(.rh-purchase-guest-content, .rh-v25-fields) {
+  grid-template-columns: minmax(0, 1fr);
+}
+#app .event-workspace .attendee-sale-panel .rh-purchase-guest-content {
+  padding: var(--ds-space-20);
+}
+#app .event-workspace .attendee-sale-panel .rh-v25-arrival-card {
+  border-left: 0;
+  border-top: 1px solid var(--ds-color-border);
+  padding: var(--ds-space-24) 0 0;
+}
+#app .event-workspace .attendee-sale-panel :is(.rh-v25-card-header, .rh-card-heading) {
+  padding: var(--ds-space-20);
+}
+#app .event-workspace .attendee-sale-panel :is(h2, h3, strong, .rh-v26-receipt-buyer) {
+  overflow-wrap: anywhere;
+  white-space: normal;
+  min-width: 0;
+}
+#app .event-workspace .attendee-sale-panel .rh-table-scroll {
+  overflow-x: auto;
+}
+#app .event-workspace .sale-row--related > td {
+  background: var(--ds-color-surface);
+}
+#app .event-workspace .rh-attendee-child-row:is(.sale-row--related, .sale-row--selected) > td {
+  background: rgba(17, 24, 39, 0.025);
+}
+#app .event-workspace .sale-row--selected > td {
+  background: var(--ds-color-surface);
+  box-shadow: none;
+}
+#app .event-workspace .sale-row--selected .rh-v22-view-btn {
+  border-color: rgba(17, 24, 39, 0.18);
+  color: var(--ds-color-logo-ink);
+}
+#app .event-workspace .sale-panel-enter-active {
+  transition:
+    opacity var(--ds-motion-reveal) ease-out,
+    transform var(--ds-motion-reveal) ease-out;
+}
+#app .event-workspace .sale-panel-leave-active {
+  transition:
+    opacity var(--ds-motion-popup-exit) ease-in,
+    transform var(--ds-motion-popup-exit) ease-in;
+}
+#app .event-workspace :is(.sale-panel-enter-from, .sale-panel-leave-to) {
+  opacity: 0;
+  transform: translateX(var(--ds-motion-popup-offset));
+}
+@media (min-width: 1200px) {
+  #app .event-workspace .workspace-attendees--list {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+  }
+  #app .event-workspace .workspace-attendees--list > [data-route='attendees'] {
+    min-height: 0;
+    grid-column: 1;
+    grid-row: 1;
+  }
+  #app .event-workspace .workspace-attendees--list .rh-attendee-source-tabs {
+    flex-wrap: wrap;
+  }
+  #app .event-workspace .workspace-attendees--split {
+    position: fixed;
+    top: var(--sale-desktop-top, 122px);
+    left: var(--sale-desktop-left, var(--sidebar));
+    right: 0;
+    bottom: 0;
+    z-index: 10;
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(340px, 36%);
+    gap: var(--ds-space-24);
+    padding-inline: clamp(24px, 4vw, 56px);
+    box-sizing: border-box;
+    transition: none !important;
+  }
+  #app .event-workspace .workspace-attendees--split > [data-route='attendees'] {
+    grid-column: 1;
+    grid-row: 1;
+    min-height: 0;
+    height: 100%;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-gutter: stable;
+  }
+  #app .event-workspace .workspace-attendees--split .rh-promotion-header {
+    position: sticky;
+    top: 0;
+    z-index: 24;
+    background: var(--ds-color-surface);
+  }
+  #app .event-workspace .workspace-attendees--list.workspace-attendees--split .attendee-sale-panel {
+    display: flex;
+    min-height: 0;
+    height: 100%;
+    overflow: hidden;
+  }
+  #app
+    .event-workspace
+    .workspace-attendees--list.workspace-attendees--split
+    .attendee-sale-panel__body {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-gutter: stable both-edges;
+  }
+  #app .event-workspace .workspace-attendees--split.workspace-attendees--list-scrolled {
+    top: var(--sale-banner-top, 0px);
+  }
+  body:has(.workspace-attendees--split:not(.workspace-attendees--layer)) {
+    overflow: hidden;
+  }
+  #app
+    .event-workspace:has(
+      .workspace-attendees--split.workspace-attendees--list-scrolled:not(
+          .workspace-attendees--layer
+        )
+    )
+    .topbar {
+    transform: none;
+    visibility: hidden;
+  }
+  #app .event-workspace .workspace-attendees--list .attendee-sale-panel {
+    grid-column: 2;
+    grid-row: 1;
+    display: block;
+    overflow: visible;
+    border: 0;
+    border-left: 1px solid var(--ds-color-border);
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  #app .event-workspace .workspace-attendees--list .attendee-sale-panel__header {
+    position: sticky;
+    top: var(--sale-sticky-top, var(--sale-header-top, 70px));
+    z-index: 4;
+    background: var(--ds-color-surface-subtle);
+  }
+  #app .event-workspace .workspace-attendees--list .attendee-sale-panel__body {
+    overflow: visible;
+    scrollbar-gutter: auto;
+    max-height: none;
+    padding: var(--ds-space-20) var(--ds-space-20) var(--ds-space-24);
+    scrollbar-gutter: stable both-edges;
+  }
+  #app .event-workspace .attendee-sale-panel .rh-v25-guest-section {
+    scroll-margin-top: calc(var(--sale-header-top, 70px) + 88px);
+  }
+  #app .event-workspace .attendee-sale-panel .rh-v25-heading h1 {
+    display: none;
+  }
+  #app .event-workspace .attendee-sale-panel .rh-v25-heading {
+    margin: 0;
+  }
+  #app .event-workspace .attendee-sale-panel .rh-v25-heading p {
+    margin-bottom: var(--ds-space-20);
+  }
+  #app
+    .event-workspace
+    .attendee-sale-panel
+    :is(.rh-v25-purchase-receipt, .rh-v25-info-card, .rh-booking-items) {
+    border: 0;
+    border-bottom: 1px solid var(--ds-color-border);
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    margin: 0;
+    min-width: 0;
+  }
+  #app
+    .event-workspace
+    .attendee-sale-panel
+    :is(
+      .rh-v24-receipt-top,
+      .rh-v22-purchase-lead-main,
+      .rh-purchase-guest-content,
+      .rh-card-heading
+    ) {
+    padding-inline: 0;
+  }
+  #app .event-workspace .attendee-sale-panel .rh-v24-purchase-slip .rh-v22-receipt-facts {
+    margin-inline: 0;
+  }
+  #app .event-workspace .workspace-attendees--split :is(.rh-v19-table, .rh-data-table) {
+    width: 100%;
+    min-width: 0;
+    table-layout: fixed;
+  }
+  #app .event-workspace .workspace-attendees--split :is(th, td) {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  #app .event-workspace .workspace-attendees--split .rh-v19-booking-row .rh-table-person {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr);
+    align-items: center;
+    gap: var(--ds-space-8);
+  }
+  #app .event-workspace .workspace-attendees--split .rh-v19-booking-row .rh-initial {
+    width: 32px;
+    height: 32px;
+  }
+  #app .event-workspace .workspace-attendees--split .rh-v19-booking-row .rh30-buyer-email {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 28px;
+    align-items: center;
+    gap: var(--ds-space-4);
+    margin-top: var(--ds-space-8);
+  }
+  #app .event-workspace .workspace-attendees--split .rh-v19-booking-row .rh-v22-view-btn {
+    min-height: 44px;
+    padding: 6px 4px;
+    line-height: 1.3;
+  }
+  #app .event-workspace .workspace-attendees--split .rh-v19-bookings-module {
+    border: 0;
+    border-radius: 0;
+    overflow: visible;
+    box-shadow: none;
+  }
+  #app .event-workspace .workspace-attendees--split :is(.rh-v19-scroll, .rh-table-scroll) {
+    overflow: visible;
+  }
+  #app .event-workspace .workspace-attendees--split .rh-v19-action-cell {
+    text-align: right;
+  }
+  #app
+    .event-workspace
+    .workspace-attendees--split
+    td[data-label='When they bought']
+    :is(strong, small) {
+    display: block;
+  }
+  #app .event-workspace .main-inner.content:has(.workspace-attendees--split) {
+    width: 100% !important;
+    max-width: none !important;
+    margin-inline: 0 !important;
+    padding-top: 0 !important;
+  }
+  #app .event-workspace:has(.workspace-attendees--split:not(.workspace-attendees--layer)) .topbar {
+    position: fixed;
+    left: var(--sidebar);
+    right: 0;
+    top: 0 !important;
+    transition: none !important;
+    animation: none !important;
+  }
+  #app
+    .event-workspace:has(> #nx-bar):has(
+      .workspace-attendees--split:not(.workspace-attendees--layer)
+    )
+    .topbar {
+    top: var(--rh30-banner-height) !important;
+  }
+  #app
+    .event-workspace:has(.workspace-attendees--split:not(.workspace-attendees--layer))
+    .topbar
+    .main-inner {
+    width: 100% !important;
+    max-width: none !important;
+    margin-inline: 0 !important;
+    padding-inline: clamp(24px, 4vw, 56px) !important;
+  }
+  #app
+    .event-workspace
+    .workspace-attendees--split
+    [data-route='attendees']
+    .rh-v19-table
+    thead
+    th {
+    position: sticky;
+    top: var(--attendee-table-top, 72px);
+    z-index: 22;
+    background: var(--ds-color-surface) !important;
+    box-shadow: none;
+  }
+}
+@media (max-width: 1199px) {
+  #app .event-workspace .workspace-attendees--split {
+    gap: 0;
+  }
+  #app .event-workspace .attendee-sale-panel {
+    position: fixed;
+    inset: 70px 0 0 var(--sidebar);
+    z-index: 25;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  #app .event-workspace:has(> #nx-bar) .attendee-sale-panel {
+    top: calc(70px + var(--rh30-banner-height));
+  }
+  #app .event-workspace .attendee-sale-panel__body {
+    flex: 1;
+    max-height: none;
+    padding: var(--ds-space-24);
+  }
+  #app .event-workspace .attendee-sale-panel__header {
+    flex-shrink: 0;
+    padding-inline: var(--ds-space-24);
+  }
+  #app .event-workspace :is(.sale-panel-enter-active, .sale-panel-leave-active) {
+    transition: transform var(--ds-motion-popup-enter) cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  #app .event-workspace .sale-panel-leave-active {
+    transition-duration: var(--ds-motion-popup-exit);
+  }
+  #app .event-workspace :is(.sale-panel-enter-from, .sale-panel-leave-to) {
+    opacity: 1;
+    transform: translateY(100%);
+  }
+  body:has(.workspace-attendees--layer) {
+    overflow: hidden;
+  }
+}
+@media (max-width: 760px) {
+  #app .event-workspace .attendee-sale-panel {
+    top: 63px;
+    left: 0;
+  }
+  #app .event-workspace:has(> #nx-bar) .attendee-sale-panel {
+    top: calc(63px + var(--rh30-banner-height));
+  }
+  #app .event-workspace .attendee-sale-panel__body {
+    padding: var(--ds-space-16);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #app .event-workspace .workspace-attendees--list {
+    transition: none;
+  }
+  #app
+    .event-workspace
+    :is(.sale-panel-enter-active, .sale-panel-leave-active, .attendee-sale-panel__close) {
+    transition: none;
+  }
+  #app .event-workspace :is(.sale-panel-enter-from, .sale-panel-leave-to) {
+    transform: none;
+  }
+}
+
+#app .event-workspace .rh-attendee-child-row .rh-v19-buyer-cell {
+  padding-left: var(--ds-space-24) !important;
+}
+#app .event-workspace .rh-attendee-child-row .rh-table-person {
+  border-left: 0;
+  padding-left: var(--ds-space-8);
+}
+#app .event-workspace .rh-attendee-child-row .rh-initial {
+  background: var(--ds-color-surface);
+  border: 1px solid var(--ds-color-border);
+}
+#app .event-workspace .rh-attendee-remaining-row td {
+  padding: var(--ds-space-12) var(--ds-space-24);
+  color: var(--ds-color-text-secondary);
+  font-size: 12px;
+}

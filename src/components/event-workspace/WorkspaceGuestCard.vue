@@ -13,6 +13,7 @@ const props = defineProps({
   timezone: String,
   historyHref: String,
   door: Boolean,
+  hideHeading: Boolean,
 })
 defineEmits(['edit', 'resend', 'alert', 'history', 'notify', 'scan'])
 const label = computed(() => guestName(props.guest))
@@ -50,7 +51,7 @@ const stamp = (field) => {
     :aria-label="`More about ${label}`"
   >
     <article class="rh-module rh-v25-info-card">
-      <div class="rh-v25-card-header rh-card-heading">
+      <div v-if="!hideHeading" class="rh-v25-card-header rh-card-heading">
         <h3><img class="icon" :src="pngIconUrl('user')" alt="" />More about {{ label }}</h3>
       </div>
       <div class="rh-purchase-guest-content">

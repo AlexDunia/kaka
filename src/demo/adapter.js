@@ -23,6 +23,7 @@ function read() {
   try {
     const db = JSON.parse(raw)
     if (db.schema !== 1 || !Array.isArray(db.events) || !Array.isArray(db.orders)) throw new Error()
+    if (!db.samples_version) populateSamples(db)
     return db
   } catch {
     fail(409, 'Your local preview could not be read. Reset the preview to start again.')
@@ -563,7 +564,16 @@ function operations(db, path, method, input, params) {
         attendees = guests.filter((g) => g.order_item.order.public_id === id)
       return wrap({
         order,
-        items: page(items, params),
+        items: page(
+          items.map((item) => ({
+            ...item,
+            amount_paid_minor: Math.max(
+              0,
+              item.line_total_minor - item.discount_minor - item.refunded_minor,
+            ),
+          })),
+          params,
+        ),
         attendees: page(attendees, params),
         totals: {
           ...order,
@@ -571,7 +581,11 @@ function operations(db, path, method, input, params) {
           quantity: items.reduce((n, l) => n + l.quantity, 0),
           people: attendees.length,
           expected_guests: attendees.length,
-          products: items.length,
+          products: items.map(({ unit_type, people_per_unit, quantity }) => ({
+            unit_type,
+            people_per_unit,
+            quantity,
+          })),
           complimentary: order.total_minor === 0,
         },
         discount: null,
@@ -591,7 +605,12 @@ function operations(db, path, method, input, params) {
             currency: o.currency,
             quantity: items.reduce((n, l) => n + l.quantity, 0),
             people: items.reduce((n, l) => n + l.quantity * l.people_per_unit, 0),
-            products: items.length,
+            products: items.map(({ ticket_name, unit_type, people_per_unit, quantity }) => ({
+              ticket_name,
+              unit_type,
+              people_per_unit,
+              quantity,
+            })),
             ticket_names: items.map((l) => l.ticket_name),
             arrived_guests: 0,
             guest_places: guests.filter((g) => g.order_item.order.public_id === o.public_id).length,

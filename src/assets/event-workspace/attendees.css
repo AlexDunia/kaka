@@ -47,22 +47,22 @@
 /* Make room for the requested payment column within the existing table. */
 @media (min-width: 761px) {
   #app .event-workspace [data-route='attendees'] .rh-v19-table thead .rh-purchase-buyer-head {
-    width: 26%;
+    width: var(--attendee-buyer-width, 26%);
   }
   #app .event-workspace [data-route='attendees'] .rh-v19-table thead .rh-purchase-ticket-head {
-    width: 17%;
+    width: var(--attendee-ticket-width, 17%);
   }
   #app .event-workspace [data-route='attendees'] .rh-v19-table thead .rh-purchase-amount-head {
-    width: 13%;
+    width: var(--attendee-amount-width, 13%);
   }
   #app .event-workspace [data-route='attendees'] .rh-v19-table thead .rh-purchase-arrival-head {
-    width: 17%;
+    width: var(--attendee-arrival-width, 17%);
   }
   #app .event-workspace [data-route='attendees'] .rh-v19-table thead .rh-purchase-date-head {
-    width: 15%;
+    width: var(--attendee-date-width, 15%);
   }
   #app .event-workspace [data-route='attendees'] .rh-v19-table thead .rh-purchase-details-head {
-    width: 12%;
+    width: var(--attendee-details-width, 12%);
   }
 }
 @media (max-width: 760px) {
@@ -115,4 +115,177 @@
 }
 #app .event-workspace [data-route='attendees'] .rh-v19-summary > .rh-summary-card:nth-child(3) {
   background: var(--attendee-welcome-surface);
+}
+
+/* Respond to the list's available space, including beside an open receipt. */
+@media (min-width: 761px) {
+  #app .event-workspace [data-route='attendees'] {
+    container: attendee-list / inline-size;
+  }
+  #app .event-workspace [data-route='attendees'] .rh-attendee-source-tabs {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+  #app .event-workspace [data-route='attendees'] .rh-v19-table {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    table-layout: fixed;
+  }
+  #app .event-workspace [data-route='attendees'] .rh-v19-scroll {
+    min-width: 0;
+    max-width: 100%;
+    overflow: visible;
+  }
+  #app .event-workspace [data-route='attendees'] .rh-v19-table :is(th, td) {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  #app .event-workspace [data-route='attendees'] .rh-v19-table :is(input, select, button, a) {
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+  }
+  #app .event-workspace [data-route='attendees'] .rh-v19-table .money-amount-figure {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  #app .event-workspace [data-route='attendees'] .rh-v19-table .rh30-buyer-email {
+    flex-wrap: wrap;
+  }
+  #app .event-workspace [data-route='attendees'] .rh-v19-table .rh30-buyer-email small {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+  }
+  #app .event-workspace [data-route='attendees'] .rh-v19-table .rh-v22-view-btn {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    min-height: 44px;
+    text-align: center;
+  }
+  #app .event-workspace [data-route='attendees'] .rh-v19-table .rh-purchase-column-label {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  @container attendee-list (max-width: 720px) {
+    #app .event-workspace [data-route='attendees'] .rh-v19-table {
+      --attendee-buyer-width: 25%;
+      --attendee-ticket-width: 18%;
+      --attendee-amount-width: 14%;
+      --attendee-arrival-width: 16%;
+      --attendee-date-width: 14%;
+      --attendee-details-width: 13%;
+    }
+    #app .event-workspace [data-route='attendees'] .rh-v19-table :is(th, td) {
+      padding: var(--ds-space-16) 6px !important;
+      letter-spacing: normal;
+    }
+    #app .event-workspace [data-route='attendees'] .rh-v19-table .rh-table-person {
+      gap: var(--ds-space-8);
+    }
+    #app .event-workspace [data-route='attendees'] .rh-v19-table .rh-person-copy {
+      flex: 1;
+      min-width: 0;
+    }
+    #app .event-workspace [data-route='attendees'] .rh-v19-table .rh-purchase-search {
+      flex-wrap: wrap;
+    }
+    #app .event-workspace [data-route='attendees'] .rh-v19-table .rh-v19-clear {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    #app .event-workspace [data-route='attendees'] .rh-v19-table .rh-v22-view-btn {
+      width: 100%;
+      padding-inline: 4px;
+    }
+    #app .event-workspace [data-route='attendees'] .rh-v19-table td > :is(strong, small) {
+      display: block;
+    }
+  }
+  @container attendee-list (max-width: 600px) {
+    #app .event-workspace [data-route='attendees'] .rh-v19-table :is(th, td) {
+      padding-inline: 4px !important;
+    }
+    #app .event-workspace [data-route='attendees'] .rh-v19-table .rh-table-person {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+    #app .event-workspace [data-route='attendees'] .rh-v19-table .rh-person-copy {
+      width: 100%;
+    }
+    #app .event-workspace [data-route='attendees'] .rh-v19-table thead :is(input, select) {
+      padding-inline: 4px !important;
+    }
+  }
+}
+
+/* Removed filters must not leave their old control spacing behind. */
+@media (min-width: 761px) {
+  #app .event-workspace [data-route='attendees'] .rh-v19-table thead th {
+    padding-block: var(--ds-space-12) !important;
+    height: auto;
+    vertical-align: middle;
+  }
+  #app .event-workspace [data-route='attendees'] .rh-v19-table .rh-purchase-column-label {
+    margin-bottom: 0;
+    min-height: 0;
+  }
+  #app
+    .event-workspace
+    [data-route='attendees']
+    .rh-v19-table
+    th:has(select, button)
+    .rh-purchase-column-label {
+    margin-bottom: var(--ds-space-8);
+  }
+}
+
+/* Keep purchase groups distinct through spacing and attendee shading. */
+#app .event-workspace [data-route='attendees'] :is(.rh-v19-bookings-module, .rh-v19-table) {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+@media (min-width: 761px) {
+  #app .event-workspace [data-route='attendees'] .rh-v19-table .rh-attendee-child-row > td {
+    background: rgba(17, 24, 39, 0.025);
+  }
+}
+#app .event-workspace [data-route='attendees'] .rh-v19-table .sale-group-spacing > td {
+  height: 12px;
+  padding: 0 !important;
+  border: 0;
+  background: transparent;
+}
+
+/* Opening a receipt changes the available width, never the table's vertical rhythm. */
+@media (min-width: 761px) {
+  #app .event-workspace [data-route='attendees'] .rh-v19-table .rh-v19-booking-row {
+    height: 120px;
+  }
+  #app .event-workspace [data-route='attendees'] .rh-v19-table tbody .rh-v19-booking-row > td {
+    padding-block: 28px !important;
+    font-size: 12px;
+    line-height: 1.7;
+  }
+  #app .event-workspace [data-route='attendees'] .rh-v19-table .rh30-buyer-email {
+    margin-top: var(--ds-space-8);
+  }
+  #app
+    .event-workspace
+    [data-route='attendees']
+    .rh-v19-table
+    td[data-label='Amount paid']
+    .money-amount {
+    font-size: 13px;
+  }
+}
+
+/* The attendee table uses spacing and shading, without divider strokes. */
+#app .event-workspace [data-route='attendees'] .rh-v19-table :is(thead, tbody, tr, th, td) {
+  border: 0 !important;
+  box-shadow: none !important;
 }

@@ -274,12 +274,7 @@ defineExpose({ toggle, pending, unread })
         @click="dismissReminder"
       >
         <svg viewBox="0 0 24 24" aria-hidden="true">
-          <image
-            :href="pngIconUrl('close')"
-            width="24"
-            height="24"
-            preserveAspectRatio="xMidYMid meet"
-          />
+          <path d="m6 6 12 12M18 6 6 18" />
         </svg>
       </button>
     </div>
@@ -486,8 +481,10 @@ defineExpose({ toggle, pending, unread })
 }
 .event-workspace > #nx-bar .rh30-banner-action {
   border: 0;
-  border-bottom: 1px solid currentColor;
   border-radius: 0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-thickness: 1px;
 }
 .event-workspace dialog.nx-panel[open] {
   display: flex;

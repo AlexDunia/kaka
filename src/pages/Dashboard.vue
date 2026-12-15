@@ -91,7 +91,13 @@ const showManage = (destination) => {
   router[replace ? 'replace' : 'push']({
     query: { view: key === 'overview' ? undefined : key, ...filters },
   })
-  window.scrollTo({ top: 0, behavior: 'instant' })
+  if (
+    !(
+      ['attendees', 'purchase'].includes(route.query.view) &&
+      ['attendees', 'purchase'].includes(key)
+    )
+  )
+    window.scrollTo({ top: 0, behavior: 'instant' })
 }
 
 const loadOverview = async (eventId, { force = false } = {}) => {

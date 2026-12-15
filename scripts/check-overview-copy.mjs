@@ -37,7 +37,10 @@ try {
   assert.match(all, /Your ticket sales so far/)
   assert.doesNotMatch(all, /More than last week|Fewer than last week|Same as last week/)
   assert.match(await render({ details: {} }), /Not available/)
-  assert.match(await render({ details: { units_sold: 0 } }), /snapshot-number[^>]*>0</)
+  assert.match(
+    await render({ details: { units_sold: 0 } }),
+    /snapshot-number[^>]*>[\s\S]*?money-amount-label[^>]*>0<\/span>/,
+  )
   const discounts = await render({
     details: {
       units_sold: 1,

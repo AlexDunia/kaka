@@ -485,7 +485,11 @@ export function makeOrder(db, quote, customer, token, attendees = []) {
         const guest = {
           id: ++db.nextId,
           event_id: e.id,
-          name: entered.name || `${order.customer_first_name} ${order.customer_last_name}`,
+          name:
+            entered.name ||
+            (n === 0 && seat === 0
+              ? `${order.customer_first_name} ${order.customer_last_name}`
+              : null),
           email: entered.email || order.customer_email,
           answers: entered,
           seat_index: seat,
@@ -533,6 +537,8 @@ export function populateSamples(db) {
   ]
   for (const e of db.events.filter((e) => e.status !== 'draft')) {
     names.forEach((name, i) => {
+      // Existing preview purchases and guest edits must survive sample updates.
+      if (db.orders.some((order) => order.checkout_token === `sample-${e.id}-${i}`)) return
       const t = e.form.tickets[i % 3],
         price = t ? Math.round(t.price * 100) : 0
       const order = makeOrder(
@@ -565,5 +571,6 @@ export function populateSamples(db) {
       order.paid_at = price ? order.created_at : null
     })
   }
+  db.samples_version = 1
   return db
 }

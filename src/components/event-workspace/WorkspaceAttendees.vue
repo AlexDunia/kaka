@@ -27,13 +27,68 @@ const props = defineProps({
 })
 const emit = defineEmits(['navigate', 'notify', 'scan'])
 const route = useRoute()
+const listPage = computed(
+  () => ['attendees', 'purchase'].includes(props.page) && props.context !== 'door',
+)
+const salePanelOpen = computed(() => listPage.value && Boolean(route.query.order))
+const salePanel = ref(null)
+const attendeeList = ref(null)
+const salePanelClose = ref(null)
+const compactSaleLayout = ref(false)
+const saleLayerStyle = ref({})
+const saleBannerTop = ref(0)
+const listPaneScrolled = ref(false)
+function scrollAttendeePane(event) {
+  listPaneScrolled.value = event.currentTarget.scrollTop > 0
+}
+let saleMedia
+let saleHeaderResize
+let saleShellChanges
+function updateSaleLayout() {
+  compactSaleLayout.value = Boolean(saleMedia?.matches)
+  const shell = attendeeList.value?.closest('.event-workspace')
+  const header = shell?.querySelector('.topbar')
+  if (!header) return
+  const bounds = header.getBoundingClientRect()
+  const banner = shell.querySelector('#nx-bar')
+  saleBannerTop.value = Math.max(0, banner?.getBoundingClientRect().bottom || 0)
+  saleLayerStyle.value = {
+    top: `${Math.max(0, !compactSaleLayout.value && Number.isFinite(bounds.height) ? saleBannerTop.value + bounds.height : bounds.bottom)}px`,
+    left: `${Math.max(0, bounds.left)}px`,
+  }
+}
+let saleTrigger = null
+function closeSalePanel() {
+  const query = { ...route.query }
+  for (const key of ['view', 'order', 'guest', 'history', 'ticket']) delete query[key]
+  emit('navigate', { view: 'attendees', ...query })
+}
+function salePanelKeys(event) {
+  if (event.key !== 'Escape' || event.defaultPrevented || event.target.closest('dialog')) return
+  event.preventDefault()
+  closeSalePanel()
+}
+watch(salePanelOpen, async (open) => {
+  await nextTick()
+  if (open) {
+    updateSaleLayout()
+    salePanelClose.value?.focus({ preventScroll: true })
+  } else if (saleTrigger?.isConnected) saleTrigger.focus({ preventScroll: compactSaleLayout.value })
+  else attendeeList.value?.focus({ preventScroll: compactSaleLayout.value })
+})
+watch(
+  () => route.query.order,
+  async () => {
+    await nextTick()
+    if (salePanel.value) salePanel.value.scrollTop = 0
+  },
+)
 const model = useWorkspaceAttendees(props.eventId, props.overview.event?.ticket_mode)
 const { guests, orders, mode, photos } = model
 const pageSkeleton = usePageLoading({
   pending: () =>
     model.loading.value ||
     model.purchaseDetailLoading.value ||
-    (props.page === 'purchase' && model.purchasesLoading.value) ||
     (props.page === 'checkin' && model.historyLoading.value),
   key: () => [props.page, route.query.order, route.query.history, route.query.ticket].join(':'),
 })
@@ -47,7 +102,6 @@ const search = ref(''),
   attendeeSource = ref('all'),
   attendeeCode = ref(''),
   attendeeChannel = ref('')
-const searchInput = ref(null)
 const sourceChoices = ref([])
 const sourceChoicePage = ref(0)
 const sourceChoiceLastPage = ref(1)
@@ -100,7 +154,7 @@ function chooseSource(value) {
 watch(
   () => [props.page, route.query.source, route.query.code, route.query.channel, route.query.tier],
   () => {
-    if (props.page !== 'attendees') return
+    if (!listPage.value) return
     attendeeSource.value = ['discount', 'social'].includes(route.query.source)
       ? route.query.source
       : 'all'
@@ -137,12 +191,30 @@ const hasFilters = computed(() =>
       Object.keys(connectedFilters.value).length,
   ),
 )
-const ticketTypes = computed(() => [
-  ...new Set([
-    ...(props.overview.ticket_types || []).map((t) => t.name),
-    ...guests.value.map((t) => t.type),
-  ]),
-])
+// The attendee endpoint is paginated; never invent names for guests outside this page.
+const guestsByOrder = computed(() => {
+  const grouped = new Map()
+  for (const guest of guests.value) {
+    const list = grouped.get(guest.orderPublicId) || []
+    list.push(guest)
+    grouped.set(guest.orderPublicId, list)
+  }
+  return grouped
+})
+function guestPreview(order) {
+  const total = Number(order.guestPlaces ?? order.people)
+  if (!Number.isFinite(total) || total <= 1) return null
+  const known = guestsByOrder.value.get(order.id) || []
+  const visible = known.slice(0, total)
+  return {
+    total,
+    guests: visible.map((guest) => ({
+      ...guest,
+      name: guest.originalName?.trim() || 'Unnamed guest',
+    })),
+    remaining: Math.max(0, total - visible.length),
+  }
+}
 const selectedOrder = computed(() =>
   model.purchaseDetail.value?.id === route.query.order ? model.purchaseDetail.value : null,
 )
@@ -253,7 +325,6 @@ function resetLocalFilters() {
 function clearFilters() {
   resetLocalFilters()
   navigate('attendees')
-  nextTick(() => searchInput.value?.focus())
 }
 function sourceKeys(event) {
   if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
@@ -291,8 +362,29 @@ function progress(order) {
   if (order.guestPlaces > 0 && order.arrivedGuests === order.guestPlaces) return 'all'
   return order.arrivedGuests > 0 ? 'some' : 'none'
 }
-function openPurchase(order) {
-  navigate('purchase', { order: order.id })
+function saleRowState(order, guestId) {
+  const related = salePanelOpen.value && route.query.order === order.id
+  const selected = related && String(route.query.guest || '') === String(guestId || '')
+  return { 'sale-row--selected': selected, 'sale-row--related': related && !selected }
+}
+function openPurchase(order, event, guestId) {
+  if (
+    event &&
+    (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+  )
+    return
+  event?.preventDefault()
+  saleTrigger = event?.currentTarget || null
+  emit('navigate', {
+    ...route.query,
+    view: 'attendees',
+    order: order.id,
+    guest: guestId || undefined,
+  })
+  if (salePanelOpen.value && route.query.order === order.id) {
+    if (guestId) nextTick(() => jumpToGuest(guestId, false))
+    else salePanel.value?.scrollTo({ top: 0, behavior: 'instant' })
+  }
 }
 function openHistory(guest) {
   navigate('checkin', {
@@ -391,7 +483,7 @@ const selectedGuest = ref(''),
   guestTooltip = ref(null)
 function syncSticky() {
   guestTooltip.value = null
-  if (props.page !== 'purchase' || purchaseGuests.value.length < 2) {
+  if (salePanelOpen.value || props.page !== 'purchase' || purchaseGuests.value.length < 2) {
     sticky.value = false
     return
   }
@@ -420,6 +512,18 @@ function jumpToGuest(id, smooth = true) {
   selectedGuest.value = id
   guestTooltip.value = null
   const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  const card = document.getElementById(`rh-v25-guest-${id}`)
+  if (salePanelOpen.value && salePanel.value && card) {
+    salePanel.value.scrollTo({
+      top:
+        salePanel.value.scrollTop +
+        card.getBoundingClientRect().top -
+        salePanel.value.getBoundingClientRect().top -
+        16,
+      behavior: smooth && !reduced ? 'smooth' : 'instant',
+    })
+    return
+  }
   document
     .getElementById(`rh-v25-guest-${id}`)
     ?.scrollIntoView({ behavior: smooth && !reduced ? 'smooth' : 'instant', block: 'start' })
@@ -464,7 +568,7 @@ watch(
     selectedGuest.value = String(route.query.guest || purchaseGuests.value[0]?.id || '')
     await nextTick()
     if (typeof window !== 'undefined') {
-      if (props.page === 'purchase' && route.query.guest)
+      if ((salePanelOpen.value || props.page === 'purchase') && route.query.guest)
         jumpToGuest(String(route.query.guest), false)
       syncSticky()
     }
@@ -495,32 +599,35 @@ function listFilters() {
   watch([search, tier, arrival, weeklyOnly], () => {
     clearTimeout(searchTimer)
     searchTimer = setTimeout(() => {
-      if (props.page === 'attendees') void model.setListFilters(listFilters())
+      if (listPage.value) void model.setListFilters(listFilters())
     }, 300)
   })
   watch(
-    () => [
-      props.page,
-      route.query.order,
-      route.query.guest,
-      route.query.history,
-      route.query.source,
-      route.query.code,
-      route.query.channel,
-      JSON.stringify(connectedFilters.value),
-    ],
+    [() => props.page, () => route.query.order, () => route.query.guest, () => route.query.history],
     () => {
-      if (['purchase', 'checkin'].includes(props.page) && route.query.order) {
+      if (['attendees', 'purchase', 'checkin'].includes(props.page) && route.query.order) {
         void model.loadPurchase(
           String(route.query.order),
           route.query.guest || route.query.history
             ? { attendee_id: route.query.guest || route.query.history }
             : {},
         )
-      } else if (props.page === 'attendees') {
+      } else if (listPage.value) {
         model.leavePurchase()
-        void model.setListFilters(listFilters())
       }
+    },
+    { immediate: true },
+  )
+  watch(
+    [
+      listPage,
+      attendeeSource,
+      attendeeCode,
+      attendeeChannel,
+      () => JSON.stringify(connectedFilters.value),
+    ],
+    () => {
+      if (listPage.value) void model.setListFilters(listFilters())
     },
     { immediate: true },
   )
@@ -536,19 +643,45 @@ function listFilters() {
   )
 }
 watch([purchaseGuests, pageSkeleton], async () => {
-  if (props.page !== 'purchase' || pageSkeleton.value || !route.query.guest) return
+  if (
+    (!salePanelOpen.value && props.page !== 'purchase') ||
+    pageSkeleton.value ||
+    !route.query.guest
+  )
+    return
   await nextTick()
   if (typeof window !== 'undefined') jumpToGuest(String(route.query.guest), false)
 })
 onMounted(() => {
+  saleMedia = window.matchMedia('(max-width: 1199px)')
+  saleMedia.addEventListener?.('change', updateSaleLayout)
+  window.addEventListener('resize', updateSaleLayout, { passive: true })
+  updateSaleLayout()
+  const shell = attendeeList.value?.closest('.event-workspace')
+  const header = shell?.querySelector('.topbar')
+  if (header && typeof ResizeObserver !== 'undefined') {
+    saleHeaderResize = new ResizeObserver(updateSaleLayout)
+    saleHeaderResize.observe(header)
+  }
+  if (shell && typeof MutationObserver !== 'undefined') {
+    saleShellChanges = new MutationObserver(updateSaleLayout)
+    saleShellChanges.observe(shell, { childList: true })
+  }
+  if (salePanelOpen.value) nextTick(() => salePanelClose.value?.focus({ preventScroll: true }))
+  // Direct sale links need the list as well as the selected receipt.
+  if (salePanelOpen.value) void model.setListFilters(listFilters())
   window.addEventListener('scroll', syncSticky, { passive: true })
   window.addEventListener('resize', syncSticky)
   window.addEventListener('afterprint', finishPrint)
-  if (props.page === 'purchase' && route.query.guest)
+  if ((salePanelOpen.value || props.page === 'purchase') && route.query.guest)
     nextTick(() => jumpToGuest(String(route.query.guest), false))
   syncSticky()
 })
 onBeforeUnmount(() => {
+  saleHeaderResize?.disconnect()
+  saleShellChanges?.disconnect()
+  saleMedia?.removeEventListener?.('change', updateSaleLayout)
+  window.removeEventListener('resize', updateSaleLayout)
   clearTimeout(searchTimer)
   window.removeEventListener('scroll', syncSticky)
   window.removeEventListener('resize', syncSticky)
@@ -558,7 +691,7 @@ onBeforeUnmount(() => {
 
 <template>
   <AuthenticatedPageSkeleton
-    v-if="pageSkeleton && page !== 'attendees'"
+    v-if="pageSkeleton && !listPage"
     :aria-label="
       page === 'attendees'
         ? free
@@ -575,18 +708,38 @@ onBeforeUnmount(() => {
     "
   />
   <div
-    v-show="page === 'attendees' || !pageSkeleton"
+    v-show="listPage || !pageSkeleton"
     class="workspace-attendees"
-    :class="{ 'workspace-printing-receipt': printing }"
+    :class="{
+      'workspace-printing-receipt': printing,
+      'workspace-attendees--list': listPage,
+      'workspace-attendees--split': salePanelOpen,
+      'workspace-attendees--layer': salePanelOpen && compactSaleLayout,
+      'workspace-attendees--list-scrolled': listPaneScrolled,
+    }"
+    :style="
+      salePanelOpen && !compactSaleLayout
+        ? {
+            '--sale-desktop-top': saleLayerStyle.top,
+            '--sale-desktop-left': saleLayerStyle.left,
+            '--sale-banner-top': `${saleBannerTop}px`,
+          }
+        : undefined
+    "
     @click.stop
     @submit.stop
     @keydown.stop
   >
     <section
-      v-show="page === 'attendees'"
+      ref="attendeeList"
+      v-show="listPage"
       data-route="attendees"
       class="rh-screen rh-v19-attendees"
       aria-label="Attendees"
+      tabindex="0"
+      :inert="salePanelOpen && compactSaleLayout"
+      :aria-hidden="salePanelOpen && compactSaleLayout ? 'true' : undefined"
+      @scroll.passive="scrollAttendeePane"
     >
       <header class="rh-promotion-header rh-workspace-tab-header">
         <div
@@ -620,8 +773,8 @@ onBeforeUnmount(() => {
           </button>
         </div>
       </header>
-      <AuthenticatedPageSkeleton v-if="pageSkeleton" variant="attendees" />
-      <div v-show="!pageSkeleton" style="display: contents">
+      <AuthenticatedPageSkeleton v-if="model.loading.value" variant="attendees" />
+      <div v-show="!model.loading.value" style="display: contents">
         <p v-if="model.error.value" role="alert" class="rh-note">
           {{ model.error.value }}
           <button type="button" class="rh-row-button" @click="model.retry">Try again</button>
@@ -697,69 +850,26 @@ onBeforeUnmount(() => {
                     <div class="rh-purchase-column-label">
                       {{ free ? 'Registered by' : 'Who bought' }}
                     </div>
-                    <div class="rh-purchase-search">
-                      <label class="rh-field rh-search-field"
-                        ><span class="rh-sr"
-                          >Search from the start of a name, email or order number</span
-                        ><input
-                          id="rh-attendee-search"
-                          maxlength="100"
-                          ref="searchInput"
-                          v-model="search"
-                          type="search"
-                          autocomplete="off"
-                          :placeholder="
-                            free
-                              ? 'Name, email or registration number'
-                              : 'Name, email or order number'
-                          " /></label
-                      ><button
-                        v-show="hasFilters"
-                        id="rh-v19-clear-filters"
-                        class="rh-v19-clear"
-                        type="button"
-                        @click="clearFilters"
-                      >
-                        Clear filters
-                      </button>
-                    </div>
+                    <button
+                      v-if="hasFilters"
+                      id="rh-v19-clear-filters"
+                      class="rh-v19-clear"
+                      type="button"
+                      @click="clearFilters"
+                    >
+                      Clear filters
+                    </button>
                   </th>
                   <th class="rh-purchase-ticket-head" scope="col">
                     <div class="rh-purchase-column-label">
                       {{ free ? 'What they registered for' : 'What they bought' }}
                     </div>
-                    <label v-if="attendeeSource === 'all'" class="rh-field rh-compact-select"
-                      ><span class="rh-sr">Ticket type</span
-                      ><select
-                        id="rh-attendee-tier"
-                        v-model="tier"
-                        aria-label="Filter by ticket type"
-                      >
-                        <option value="all">{{ free ? 'All passes' : 'All tickets' }}</option>
-                        <option v-for="type in ticketTypes" :key="type" :value="type">
-                          {{ type }}
-                        </option>
-                      </select></label
-                    >
                   </th>
                   <th scope="col" class="rh-purchase-amount-head">
                     <div class="rh-purchase-column-label">Amount paid</div>
                   </th>
                   <th class="rh-purchase-arrival-head" scope="col">
                     <div class="rh-purchase-column-label">Who's arrived</div>
-                    <label v-if="attendeeSource === 'all'" class="rh-field rh-compact-select"
-                      ><span class="rh-sr">Arrival</span
-                      ><select
-                        id="rh-attendee-arrival"
-                        v-model="arrival"
-                        aria-label="Filter by arrival status"
-                      >
-                        <option value="all">All guests</option>
-                        <option value="checked">Guests who've arrived</option>
-                        <option value="pending">Guests yet to arrive</option>
-                        <option value="complete">All guests arrived</option>
-                      </select></label
-                    >
                   </th>
                   <th class="rh-purchase-date-head" scope="col">
                     <div class="rh-purchase-column-label">
@@ -845,83 +955,195 @@ onBeforeUnmount(() => {
               </thead>
               <SkeletonTableRows v-if="recordsSkeleton" :columns="6" />
               <tbody v-show="!recordsSkeleton" id="rh-attendee-rows">
-                <tr v-for="order in filteredOrders" :key="order.id" class="rh-v19-booking-row">
-                  <td :data-label="free ? 'Registered by' : 'Who bought'" class="rh-v19-buyer-cell">
-                    <div class="rh-table-person">
-                      <span class="rh-initial">{{ initials(order.buyer) }}</span>
-                      <div class="rh-person-copy rh-table-entity">
-                        <strong>{{ order.buyer }}</strong>
-                        <div class="rh30-buyer-email">
-                          <small>{{ order.email }}</small
-                          ><WorkspaceCopyButton
-                            class="rh30-inline-email-copy"
-                            compact
-                            :value="order.email"
-                            :label="`Copy email for ${order.buyer}`"
-                            @notify="
-                              notify(
-                                $event === 'Copied to your clipboard.' ? 'Email copied' : $event,
-                              )
-                            "
-                          />
-                        </div>
-                        <small v-if="matchingGuests(order)" class="rh-v19-guest-match"
-                          >Guest: {{ matchingGuests(order) }}</small
-                        >
-                      </div>
-                    </div>
-                  </td>
-                  <td :data-label="free ? 'What they registered for' : 'What they bought'">
-                    <template v-for="(product, index) in saleProducts(order, free)" :key="index">
-                      <strong>{{ product.quantity }}</strong
-                      ><small class="rh-attendee-ticket-types">{{ product.description }}</small>
-                    </template>
-                  </td>
-                  <td data-label="Amount paid">
-                    <MoneyAmount :text="saleAmount(order)" /><small v-if="order.refundedMinor > 0"
-                      >After refund</small
-                    >
-                  </td>
-                  <td data-label="Who's arrived">
-                    <span class="rh-v19-progress" :class="progress(order)"
-                      ><span class="rh-v19-progress-dot" aria-hidden="true" />{{
-                        saleArrival(order.arrivedGuests, order.guestPlaces)
-                      }}</span
-                    >
-                  </td>
-                  <td
-                    :data-label="
-                      attendeeSource === 'discount'
-                        ? 'Discount code'
-                        : attendeeSource === 'social'
-                          ? 'Sharing link'
-                          : free
-                            ? 'Registered'
-                            : 'When they bought'
-                    "
+                <template v-for="order in filteredOrders" :key="order.id">
+                  <tr
+                    class="rh-v19-booking-row"
+                    :class="[
+                      saleRowState(order),
+                      { 'sale-group-row sale-group-start': Boolean(guestPreview(order)) },
+                    ]"
                   >
-                    <template v-if="attendeeSource !== 'all'">
-                      <strong>{{ sourceText(order) }}</strong>
-                      <small v-if="attendeeSource === 'discount' && order.discount?.partner"
-                        >{{ order.discount.partner_is_historical ? 'Creator' : 'Current creator' }}:
-                        {{ order.discount.partner }}</small
-                      >
-                    </template>
-                    <template v-else>
-                      <strong>{{ visitDate(order.purchased, event.timezone) }}</strong>
-                      <small>{{ visitDate(order.purchased, event.timezone, true) }}</small>
-                    </template>
-                  </td>
-                  <td data-label="Details" class="rh-v19-action-cell">
-                    <a
-                      class="rh-v19-detail-button rh-v22-view-btn"
-                      :href="destination('purchase', { order: order.id })"
-                      :aria-label="`View ${recordWord} for ${order.buyer}`"
-                      @click.prevent="openPurchase(order)"
-                      >View {{ recordWord }}</a
+                    <td
+                      :data-label="free ? 'Registered by' : 'Who bought'"
+                      class="rh-v19-buyer-cell"
                     >
-                  </td>
-                </tr>
+                      <div class="rh-table-person">
+                        <span class="rh-initial">{{ initials(order.buyer) }}</span>
+                        <div class="rh-person-copy rh-table-entity">
+                          <strong>{{ order.buyer }}</strong>
+                          <div class="rh30-buyer-email">
+                            <small>{{ order.email }}</small
+                            ><WorkspaceCopyButton
+                              class="rh30-inline-email-copy"
+                              compact
+                              :value="order.email"
+                              :label="`Copy email for ${order.buyer}`"
+                              @notify="
+                                notify(
+                                  $event === 'Copied to your clipboard.' ? 'Email copied' : $event,
+                                )
+                              "
+                            />
+                          </div>
+                          <small v-if="guestPreview(order)" class="rh-buyer-guest-count"
+                            >{{ guestPreview(order).total }} guests in this purchase</small
+                          >
+                          <small v-if="matchingGuests(order)" class="rh-v19-guest-match"
+                            >Guest: {{ matchingGuests(order) }}</small
+                          >
+                        </div>
+                      </div>
+                    </td>
+                    <td :data-label="free ? 'What they registered for' : 'What they bought'">
+                      <template v-for="(product, index) in saleProducts(order, free)" :key="index">
+                        <strong>{{ product.quantity }}</strong
+                        ><small class="rh-attendee-ticket-types">{{ product.description }}</small>
+                      </template>
+                    </td>
+                    <td data-label="Amount paid">
+                      <MoneyAmount :text="saleAmount(order)" /><small v-if="order.refundedMinor > 0"
+                        >After refund</small
+                      >
+                    </td>
+                    <td data-label="Who's arrived">
+                      <span class="rh-v19-progress" :class="progress(order)"
+                        ><span class="rh-v19-progress-dot" aria-hidden="true" />{{
+                          saleArrival(order.arrivedGuests, order.guestPlaces)
+                        }}</span
+                      >
+                    </td>
+                    <td
+                      :data-label="
+                        attendeeSource === 'discount'
+                          ? 'Discount code'
+                          : attendeeSource === 'social'
+                            ? 'Sharing link'
+                            : free
+                              ? 'Registered'
+                              : 'When they bought'
+                      "
+                    >
+                      <template v-if="attendeeSource !== 'all'">
+                        <strong>{{ sourceText(order) }}</strong>
+                        <small v-if="attendeeSource === 'discount' && order.discount?.partner"
+                          >{{
+                            order.discount.partner_is_historical ? 'Creator' : 'Current creator'
+                          }}: {{ order.discount.partner }}</small
+                        >
+                      </template>
+                      <template v-else>
+                        <strong>{{ visitDate(order.purchased, event.timezone) }}</strong>
+                        <small>{{ visitDate(order.purchased, event.timezone, true) }}</small>
+                      </template>
+                    </td>
+                    <td data-label="Details" class="rh-v19-action-cell">
+                      <a
+                        class="rh-v19-detail-button rh-v22-view-btn"
+                        :href="
+                          destination('attendees', {
+                            ...route.query,
+                            view: 'attendees',
+                            order: order.id,
+                            guest: undefined,
+                          })
+                        "
+                        :aria-current="
+                          saleRowState(order)['sale-row--selected'] ? 'true' : undefined
+                        "
+                        aria-controls="attendee-sale-panel"
+                        :aria-label="`View ${recordWord} for ${order.buyer}`"
+                        @click="openPurchase(order, $event)"
+                        >View {{ recordWord }}</a
+                      >
+                    </td>
+                  </tr>
+                  <tr
+                    v-for="(guest, guestIndex) in guestPreview(order)?.guests || []"
+                    :key="guest.id"
+                    class="rh-v19-booking-row rh-attendee-child-row sale-group-row"
+                    :class="[
+                      saleRowState(order, guest.id),
+                      {
+                        'sale-group-end':
+                          guestIndex === guestPreview(order).guests.length - 1 &&
+                          !guestPreview(order).remaining,
+                      },
+                    ]"
+                  >
+                    <td data-label="Attendee" class="rh-v19-buyer-cell">
+                      <div class="rh-table-person">
+                        <span class="rh-initial">{{ initials(guest.name) }}</span>
+                        <div class="rh-person-copy rh-table-entity">
+                          <strong>{{ guest.name }}</strong>
+                          <small>Attendee in {{ order.buyer }}'s purchase</small>
+                          <small v-if="guest.email && guest.email !== order.email">{{
+                            guest.email
+                          }}</small>
+                        </div>
+                      </div>
+                    </td>
+                    <td data-label="Ticket">
+                      <strong>{{ guest.type }}</strong
+                      ><small>1 guest</small>
+                    </td>
+                    <td data-label="Amount paid"><small>Included in purchase</small></td>
+                    <td data-label="Who's arrived">
+                      <span class="rh-v19-progress"
+                        ><span class="rh-v19-progress-dot" aria-hidden="true" />{{
+                          guest.inside
+                            ? 'Checked in'
+                            : Number(guest.entries) > 0
+                              ? 'Checked out'
+                              : 'Yet to arrive'
+                        }}</span
+                      >
+                    </td>
+                    <td :data-label="attendeeSource === 'all' ? 'When they bought' : 'Source'">
+                      <template v-if="attendeeSource !== 'all'"
+                        ><strong>{{ sourceText(order) }}</strong></template
+                      >
+                      <template v-else
+                        ><strong>{{ visitDate(order.purchased, event.timezone) }}</strong
+                        ><small>{{
+                          visitDate(order.purchased, event.timezone, true)
+                        }}</small></template
+                      >
+                    </td>
+                    <td data-label="Details" class="rh-v19-action-cell">
+                      <a
+                        class="rh-v19-detail-button rh-v22-view-btn"
+                        :href="
+                          destination('attendees', {
+                            ...route.query,
+                            view: 'attendees',
+                            order: order.id,
+                            guest: guest.id,
+                          })
+                        "
+                        aria-controls="attendee-sale-panel"
+                        :aria-current="
+                          saleRowState(order, guest.id)['sale-row--selected'] ? 'true' : undefined
+                        "
+                        :aria-label="`View attendee ${guest.name}, purchased by ${order.buyer}`"
+                        @click="openPurchase(order, $event, guest.id)"
+                        >View attendee</a
+                      >
+                    </td>
+                  </tr>
+                  <tr
+                    v-if="guestPreview(order)?.remaining"
+                    class="rh-attendee-remaining-row sale-group-row sale-group-end"
+                  >
+                    <td colspan="6">
+                      {{ guestPreview(order).remaining }} more
+                      {{ guestPreview(order).remaining === 1 ? 'guest' : 'guests' }} in this
+                      purchase. View {{ recordWord }} for details.
+                    </td>
+                  </tr>
+                  <tr v-if="guestPreview(order)" class="sale-group-spacing" aria-hidden="true">
+                    <td colspan="6"></td>
+                  </tr>
+                </template>
                 <tr v-if="!filteredOrders.length && !model.error.value">
                   <td colspan="6" class="rh-v19-empty">
                     <template>{{
@@ -1108,344 +1330,407 @@ onBeforeUnmount(() => {
         This guest’s details aren’t available. Go back and choose the guest again.
       </p>
     </section>
-    <section
-      v-if="page === 'purchase' && context !== 'door'"
-      data-route="purchase"
-      class="rh-screen rh-v22-purchase-page rh-v25-page"
-      aria-labelledby="rh-v22-purchase-title"
-    >
-      <p v-if="model.error.value" class="rh-note" role="alert">
-        {{ model.error.value }}
-        <button class="rh-row-button" @click="loadReceipt()">Try again</button>
-      </p>
-      <div class="rh-v25-heading rh-v26-purchase-heading rh28-purchase-hero">
-        <div class="rh28-purchase-copy">
-          <h1 id="rh-v22-purchase-title">
-            <AuthenticatedEmoji name="ticket" />
-            {{
-              selectedOrder
-                ? free
-                  ? 'Sale details'
-                  : 'Sale details'
-                : model.error.value
-                  ? free
-                    ? 'Sale details unavailable'
-                    : 'Sale details unavailable'
-                  : `We couldn’t find this ${recordWord}`
-            }}
-          </h1>
-          <p v-if="!selectedOrder">Try again, or go back and choose a {{ recordWord }}.</p>
-        </div>
-        <div v-if="selectedOrder" class="rh28-photo-wrap">
-          <div
-            id="rh28-photo-frame"
-            class="rh28-guest-photo"
-            role="img"
-            :aria-label="
-              photo
-                ? `Photo for ${selectedOrder.buyer}`
-                : `No photo added for ${selectedOrder.buyer}`
-            "
+    <Transition name="sale-panel">
+      <aside
+        v-if="salePanelOpen"
+        id="attendee-sale-panel"
+        class="attendee-sale-panel"
+        :style="compactSaleLayout ? saleLayerStyle : { '--sale-header-top': saleLayerStyle.top }"
+        :aria-label="free ? 'Registration details' : 'Sale details'"
+        @keydown="salePanelKeys"
+      >
+        <header class="attendee-sale-panel__header">
+          <h2>{{ free ? 'Registration details' : 'Sale details' }}</h2>
+          <p v-if="route.query.guest && doorGuest" class="attendee-sale-panel__context">
+            More about {{ guestName(doorGuest) }}
+          </p>
+          <button
+            ref="salePanelClose"
+            type="button"
+            class="attendee-sale-panel__close"
+            :aria-label="free ? 'Close registration details' : 'Close sale details'"
+            @click="closeSalePanel"
           >
-            <img
-              v-if="photo"
-              id="rh28-buyer-photo"
-              :src="photo"
-              :alt="`Photo of ${selectedOrder.buyer}`"
-            />
-            <div v-else id="rh28-photo-initials" class="rh28-photo-fallback" aria-hidden="true">
-              {{ initials(selectedOrder.buyer) }}
-            </div>
-          </div>
-        </div>
-      </div>
-      <div v-if="selectedOrder" class="rh-v25-all-details">
-        <section
-          id="rh-v25-purchase-receipt"
-          class="rh-module rh-v22-purchase-lead rh-v23-purchase-slip rh-v24-purchase-slip rh-v25-purchase-receipt"
-          :aria-label="'Sale details'"
-        >
-          <div class="rh-v24-receipt-top">
-            <h2>
-              <img class="icon" :src="pngIconUrl('document')" alt="" />{{
-                `${buyerName(selectedOrder)}'s purchase`
-              }}
-            </h2>
-            <button
-              id="rh-v24-print-purchase"
-              class="rh-v24-print-btn"
-              type="button"
-              @click="printReceipt"
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              aria-hidden="true"
             >
-              <img class="icon" :src="pngIconUrl('printer')" alt="" /><span>{{
-                'Print receipt'
-              }}</span>
-            </button>
-          </div>
-          <div class="rh-v22-purchase-lead-main">
-            <div>
-              <h2><AuthenticatedEmoji name="ticket" /> {{ saleDescription(selectedOrder) }}</h2>
-              <div class="rh-v22-buyer-contact">
-                <span class="rh-v26-receipt-buyer">{{ selectedOrder.email }}</span
-                ><WorkspaceCopyButton
-                  :value="selectedOrder.email"
-                  :label="`Copy ${selectedOrder.buyer}’s email address`"
-                  @notify="notify($event === 'Copied to your clipboard.' ? 'Email copied' : $event)"
-                />
+              <path d="m6 6 12 12M18 6 6 18" />
+            </svg>
+          </button>
+        </header>
+        <div
+          ref="salePanel"
+          class="attendee-sale-panel__body"
+          :aria-busy="pageSkeleton"
+          @scroll.passive="syncSticky"
+        >
+          <AuthenticatedPageSkeleton
+            v-if="pageSkeleton"
+            variant="purchase"
+            :aria-label="free ? 'Loading registration details…' : 'Loading sale details…'"
+          />
+          <section
+            v-else
+            data-route="purchase"
+            class="rh-screen rh-v22-purchase-page rh-v25-page"
+            aria-labelledby="rh-v22-purchase-title"
+          >
+            <p v-if="model.error.value" class="rh-note" role="alert">
+              {{ model.error.value }}
+              <button class="rh-row-button" @click="loadReceipt()">Try again</button>
+            </p>
+            <div class="rh-v25-heading rh-v26-purchase-heading rh28-purchase-hero">
+              <div class="rh28-purchase-copy">
+                <h1 id="rh-v22-purchase-title">
+                  <AuthenticatedEmoji name="ticket" />
+                  {{
+                    selectedOrder
+                      ? free
+                        ? 'Sale details'
+                        : 'Sale details'
+                      : model.error.value
+                        ? free
+                          ? 'Sale details unavailable'
+                          : 'Sale details unavailable'
+                        : `We couldn’t find this ${recordWord}`
+                  }}
+                </h1>
+                <p v-if="!selectedOrder">Try again, or go back and choose a {{ recordWord }}.</p>
+              </div>
+              <div v-if="selectedOrder" class="rh28-photo-wrap">
+                <div
+                  id="rh28-photo-frame"
+                  class="rh28-guest-photo"
+                  role="img"
+                  :aria-label="
+                    photo
+                      ? `Photo for ${selectedOrder.buyer}`
+                      : `No photo added for ${selectedOrder.buyer}`
+                  "
+                >
+                  <img
+                    v-if="photo"
+                    id="rh28-buyer-photo"
+                    :src="photo"
+                    :alt="`Photo of ${selectedOrder.buyer}`"
+                  />
+                  <div
+                    v-else
+                    id="rh28-photo-initials"
+                    class="rh28-photo-fallback"
+                    aria-hidden="true"
+                  >
+                    {{ initials(selectedOrder.buyer) }}
+                  </div>
+                </div>
               </div>
             </div>
-            <span class="rh-v22-paid">{{ paymentStatus }}</span>
-          </div>
-          <div class="rh-v22-receipt-facts">
-            <div
-              v-for="([label, value], index) in receiptFacts"
-              :key="label"
-              :class="{ 'rh-v24-metric': index > 1 }"
-            >
-              <span
-                ><img
-                  class="icon"
-                  :src="pngIconUrl(['document', 'calendar', 'people', 'wallet'][index])"
-                  alt=""
-                />{{ label }}</span
+            <div v-if="selectedOrder" class="rh-v25-all-details">
+              <section
+                id="rh-v25-purchase-receipt"
+                class="rh-module rh-v22-purchase-lead rh-v23-purchase-slip rh-v24-purchase-slip rh-v25-purchase-receipt"
+                :aria-label="'Sale details'"
               >
-              <div class="rh28-email-line rh-compact-copy">
-                <strong>{{ value }}</strong
-                ><WorkspaceCopyButton
-                  v-if="index === 0"
-                  :value="value"
-                  :label="`Copy ${free ? 'registration' : 'order'} number`"
-                  @notify="
-                    notify(
-                      $event === 'Copied to your clipboard.'
-                        ? free
-                          ? 'Registration number copied'
-                          : 'Order number copied'
-                        : $event,
+                <div class="rh-v24-receipt-top">
+                  <h2>
+                    <img class="icon" :src="pngIconUrl('document')" alt="" />{{
+                      `${buyerName(selectedOrder)}'s purchase`
+                    }}
+                  </h2>
+                  <button
+                    id="rh-v24-print-purchase"
+                    class="rh-v24-print-btn"
+                    type="button"
+                    @click="printReceipt"
+                  >
+                    <img class="icon" :src="pngIconUrl('printer')" alt="" /><span>{{
+                      'Print receipt'
+                    }}</span>
+                  </button>
+                </div>
+                <div class="rh-v22-purchase-lead-main">
+                  <div>
+                    <h2>
+                      <AuthenticatedEmoji name="ticket" /> {{ saleDescription(selectedOrder) }}
+                    </h2>
+                    <div class="rh-v22-buyer-contact">
+                      <span class="rh-v26-receipt-buyer">{{ selectedOrder.email }}</span
+                      ><WorkspaceCopyButton
+                        :value="selectedOrder.email"
+                        :label="`Copy ${selectedOrder.buyer}’s email address`"
+                        @notify="
+                          notify($event === 'Copied to your clipboard.' ? 'Email copied' : $event)
+                        "
+                      />
+                    </div>
+                  </div>
+                  <span class="rh-v22-paid">{{ paymentStatus }}</span>
+                </div>
+                <div class="rh-v22-receipt-facts">
+                  <div
+                    v-for="([label, value], index) in receiptFacts"
+                    :key="label"
+                    :class="{ 'rh-v24-metric': index > 1 }"
+                  >
+                    <span
+                      ><img
+                        class="icon"
+                        :src="pngIconUrl(['document', 'calendar', 'people', 'wallet'][index])"
+                        alt=""
+                      />{{ label }}</span
+                    >
+                    <div class="rh28-email-line rh-compact-copy">
+                      <strong>{{ value }}</strong
+                      ><WorkspaceCopyButton
+                        v-if="index === 0"
+                        :value="value"
+                        :label="`Copy ${free ? 'registration' : 'order'} number`"
+                        @notify="
+                          notify(
+                            $event === 'Copied to your clipboard.'
+                              ? free
+                                ? 'Registration number copied'
+                                : 'Order number copied'
+                              : $event,
+                          )
+                        "
+                      />
+                    </div>
+                    <small v-if="index === 2">{{
+                      selectedOrder.expectedGuests === 1 ? 'Guest' : 'Guests'
+                    }}</small>
+                    <small v-if="index === 3">For your event</small>
+                  </div>
+                </div>
+                <div id="rh-v24-purchase-guest-names" class="rh-v24-receipt-guests">
+                  <span>See who {{ buyerShortName(selectedOrder) }} booked for</span>
+                  <div>
+                    <button
+                      v-for="guest in purchaseGuests"
+                      :key="guest.id"
+                      type="button"
+                      class="rh-v24-guest-name"
+                      @click="openPurchase(selectedOrder, $event, guest.id)"
+                    >
+                      {{ guestName(guest) }}
+                    </button>
+                  </div>
+                </div>
+                <div class="rh-v23-purchase-footer">
+                  <span class="rh-wordmark" aria-label="Rush Hour Tickets"
+                    ><span class="rh-wordmark-name">Rush Hour</span
+                    ><span class="rh-wordmark-tickets">Tickets</span></span
+                  ><span>{{ 'Sale details' }}</span>
+                </div>
+              </section>
+              <section class="rh-module rh-booking-items" aria-labelledby="booking-items-heading">
+                <div class="rh-card-heading rh-card-heading--stacked">
+                  <h2 id="booking-items-heading">
+                    <img class="icon" :src="pngIconUrl('ticket')" alt="" />{{
+                      `What ${buyerShortName(selectedOrder)} ${!['paid', 'registered', 'partially_refunded', 'refunded'].includes(selectedOrder.payment) ? 'requested' : selectedOrder.complimentary ? 'booked' : 'bought'}`
+                    }}
+                  </h2>
+                </div>
+                <p v-if="selectedOrder.discount">
+                  They used <strong>{{ selectedOrder.discount.code }}</strong> and saved
+                  <MoneyAmount :text="money(selectedOrder.discountMinor)" />.
+                </p>
+                <div class="rh-table-scroll">
+                  <table class="rh-data-table">
+                    <thead>
+                      <tr>
+                        <th>Ticket</th>
+                        <th>How many</th>
+                        <th>Discount</th>
+                        <th>Amount paid</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr v-for="line in selectedOrder.lines" :key="line.id">
+                        <td>{{ line.ticket_name }}</td>
+                        <td>
+                          {{ line.quantity
+                          }}{{
+                            line.unit_type === 'table'
+                              ? ` ${line.quantity === 1 ? 'table' : 'tables'} of ${line.people_per_unit}`
+                              : ''
+                          }}
+                        </td>
+                        <td><MoneyAmount :text="money(line.discount_minor, line.currency)" /></td>
+                        <td>
+                          <MoneyAmount :text="money(line.amount_paid_minor, line.currency)" />
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+                <p v-if="selectedOrder.refundedMinor">
+                  <MoneyAmount :text="money(selectedOrder.refundedMinor)" /> has been refunded for
+                  this event.
+                </p>
+                <nav
+                  v-if="model.purchaseItemPage.value.last_page > 1"
+                  class="rh-form-actions"
+                  aria-label="Ticket pages"
+                >
+                  <button
+                    class="rh-button rh-button-outline"
+                    :disabled="
+                      model.purchaseDetailLoading.value ||
+                      model.purchaseItemPage.value.current_page <= 1
+                    "
+                    @click="
+                      loadReceipt(
+                        model.purchaseGuestPage.value.current_page,
+                        model.purchaseItemPage.value.current_page - 1,
+                      )
+                    "
+                  >
+                    Previous tickets
+                  </button>
+                  <span
+                    >Page {{ model.purchaseItemPage.value.current_page }} of
+                    {{ model.purchaseItemPage.value.last_page }}</span
+                  >
+                  <button
+                    class="rh-button rh-button-outline"
+                    :disabled="
+                      model.purchaseDetailLoading.value ||
+                      model.purchaseItemPage.value.current_page >=
+                        model.purchaseItemPage.value.last_page
+                    "
+                    @click="
+                      loadReceipt(
+                        model.purchaseGuestPage.value.current_page,
+                        model.purchaseItemPage.value.current_page + 1,
+                      )
+                    "
+                  >
+                    Next tickets
+                  </button>
+                </nav>
+              </section>
+              <nav
+                v-if="model.purchaseGuestPage.value.last_page > 1"
+                class="rh-form-actions"
+                :aria-label="free ? 'Guests in this registration' : 'Guests in this purchase'"
+              >
+                <button
+                  class="rh-button rh-button-outline"
+                  :disabled="
+                    model.purchaseDetailLoading.value ||
+                    model.purchaseGuestPage.value.current_page <= 1
+                  "
+                  @click="
+                    loadReceipt(
+                      model.purchaseGuestPage.value.current_page - 1,
+                      model.purchaseItemPage.value.current_page,
                     )
                   "
+                >
+                  Previous guests
+                </button>
+                <span
+                  >Page {{ model.purchaseGuestPage.value.current_page }} of
+                  {{ model.purchaseGuestPage.value.last_page }} ·
+                  {{ model.purchaseGuestPage.value.total }}
+                  {{ model.purchaseGuestPage.value.total === 1 ? 'guest' : 'guests' }} in this
+                  {{ recordWord }}</span
+                >
+                <button
+                  class="rh-button rh-button-outline"
+                  :disabled="
+                    model.purchaseDetailLoading.value ||
+                    model.purchaseGuestPage.value.current_page >=
+                      model.purchaseGuestPage.value.last_page
+                  "
+                  @click="
+                    loadReceipt(
+                      model.purchaseGuestPage.value.current_page + 1,
+                      model.purchaseItemPage.value.current_page,
+                    )
+                  "
+                >
+                  Next guests
+                </button>
+              </nav>
+              <div id="rh-v25-receipt-end" aria-hidden="true" />
+              <div id="rh-v25-primary-guest">
+                <WorkspaceGuestCard
+                  v-if="purchaseGuests[0]"
+                  :guest="purchaseGuests[0]"
+                  :hide-heading="
+                    salePanelOpen && String(route.query.guest) === purchaseGuests[0].id
+                  "
+                  :order="selectedOrder"
+                  :model="model"
+                  :free="free"
+                  :timezone="event.timezone"
+                  :history-href="
+                    destination('checkin', {
+                      history: purchaseGuests[0].id,
+                      ticket: purchaseGuests[0].ticketPublicId,
+                      order: selectedOrder.id,
+                    })
+                  "
+                  @edit="openEdit"
+                  @resend="resend"
+                  @alert="openAlert"
+                  @history="openHistory"
+                  @notify="notify"
                 />
               </div>
-              <small v-if="index === 2">{{
-                selectedOrder.expectedGuests === 1 ? 'Guest' : 'Guests'
-              }}</small>
-              <small v-if="index === 3">For your event</small>
-            </div>
-          </div>
-          <div id="rh-v24-purchase-guest-names" class="rh-v24-receipt-guests">
-            <span>See who {{ buyerShortName(selectedOrder) }} booked for</span>
-            <div>
-              <button
-                v-for="guest in purchaseGuests"
-                :key="guest.id"
-                type="button"
-                class="rh-v24-guest-name"
-                @click="jumpToGuest(guest.id)"
+              <section
+                v-if="purchaseGuests.length > 1"
+                id="rh-v25-other-section"
+                class="rh-v25-other-section"
+                aria-labelledby="rh-v25-other-heading"
               >
-                {{ guestName(guest) }}
-              </button>
+                <div class="rh-v25-other-heading">
+                  <div>
+                    <span class="rh-v25-section-label">{{
+                      free ? 'Also in this registration' : 'Also on this purchase'
+                    }}</span>
+                    <h2 id="rh-v25-other-heading">
+                      <AuthenticatedEmoji name="document" /> {{ purchaseGuests.length - 1 }} more
+                      {{ purchaseGuests.length === 2 ? 'guest' : 'guests' }}
+                    </h2>
+                  </div>
+                </div>
+                <div id="rh-v25-other-guests">
+                  <WorkspaceGuestCard
+                    v-for="guest in purchaseGuests.slice(1)"
+                    :key="guest.id"
+                    :guest="guest"
+                    :hide-heading="salePanelOpen && String(route.query.guest) === guest.id"
+                    :order="selectedOrder"
+                    :model="model"
+                    :free="free"
+                    :timezone="event.timezone"
+                    :history-href="
+                      destination('checkin', {
+                        history: guest.id,
+                        ticket: guest.ticketPublicId,
+                        order: selectedOrder.id,
+                      })
+                    "
+                    @edit="openEdit"
+                    @resend="resend"
+                    @alert="openAlert"
+                    @history="openHistory"
+                    @notify="notify"
+                  />
+                </div>
+              </section>
             </div>
-          </div>
-          <div class="rh-v23-purchase-footer">
-            <span class="rh-wordmark" aria-label="Rush Hour Tickets"
-              ><span class="rh-wordmark-name">Rush Hour</span
-              ><span class="rh-wordmark-tickets">Tickets</span></span
-            ><span>{{ 'Sale details' }}</span>
-          </div>
-        </section>
-        <section class="rh-module rh-booking-items" aria-labelledby="booking-items-heading">
-          <div class="rh-card-heading rh-card-heading--stacked">
-            <h2 id="booking-items-heading">
-              <img class="icon" :src="pngIconUrl('ticket')" alt="" />{{
-                `What ${buyerShortName(selectedOrder)} ${!['paid', 'registered', 'partially_refunded', 'refunded'].includes(selectedOrder.payment) ? 'requested' : selectedOrder.complimentary ? 'booked' : 'bought'}`
-              }}
-            </h2>
-          </div>
-          <p v-if="selectedOrder.discount">
-            They used <strong>{{ selectedOrder.discount.code }}</strong> and saved
-            <MoneyAmount :text="money(selectedOrder.discountMinor)" />.
-          </p>
-          <div class="rh-table-scroll">
-            <table class="rh-data-table">
-              <thead>
-                <tr>
-                  <th>Ticket</th>
-                  <th>How many</th>
-                  <th>Discount</th>
-                  <th>Amount paid</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="line in selectedOrder.lines" :key="line.id">
-                  <td>{{ line.ticket_name }}</td>
-                  <td>
-                    {{ line.quantity
-                    }}{{
-                      line.unit_type === 'table'
-                        ? ` ${line.quantity === 1 ? 'table' : 'tables'} of ${line.people_per_unit}`
-                        : ''
-                    }}
-                  </td>
-                  <td><MoneyAmount :text="money(line.discount_minor, line.currency)" /></td>
-                  <td>
-                    <MoneyAmount :text="money(line.amount_paid_minor, line.currency)" />
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <p v-if="selectedOrder.refundedMinor">
-            <MoneyAmount :text="money(selectedOrder.refundedMinor)" /> has been refunded for this
-            event.
-          </p>
-          <nav
-            v-if="model.purchaseItemPage.value.last_page > 1"
-            class="rh-form-actions"
-            aria-label="Ticket pages"
-          >
-            <button
-              class="rh-button rh-button-outline"
-              :disabled="
-                model.purchaseDetailLoading.value || model.purchaseItemPage.value.current_page <= 1
-              "
-              @click="
-                loadReceipt(
-                  model.purchaseGuestPage.value.current_page,
-                  model.purchaseItemPage.value.current_page - 1,
-                )
-              "
-            >
-              Previous tickets
-            </button>
-            <span
-              >Page {{ model.purchaseItemPage.value.current_page }} of
-              {{ model.purchaseItemPage.value.last_page }}</span
-            >
-            <button
-              class="rh-button rh-button-outline"
-              :disabled="
-                model.purchaseDetailLoading.value ||
-                model.purchaseItemPage.value.current_page >= model.purchaseItemPage.value.last_page
-              "
-              @click="
-                loadReceipt(
-                  model.purchaseGuestPage.value.current_page,
-                  model.purchaseItemPage.value.current_page + 1,
-                )
-              "
-            >
-              Next tickets
-            </button>
-          </nav>
-        </section>
-        <nav
-          v-if="model.purchaseGuestPage.value.last_page > 1"
-          class="rh-form-actions"
-          :aria-label="free ? 'Guests in this registration' : 'Guests in this purchase'"
-        >
-          <button
-            class="rh-button rh-button-outline"
-            :disabled="
-              model.purchaseDetailLoading.value || model.purchaseGuestPage.value.current_page <= 1
-            "
-            @click="
-              loadReceipt(
-                model.purchaseGuestPage.value.current_page - 1,
-                model.purchaseItemPage.value.current_page,
-              )
-            "
-          >
-            Previous guests
-          </button>
-          <span
-            >Page {{ model.purchaseGuestPage.value.current_page }} of
-            {{ model.purchaseGuestPage.value.last_page }} ·
-            {{ model.purchaseGuestPage.value.total }}
-            {{ model.purchaseGuestPage.value.total === 1 ? 'guest' : 'guests' }} in this
-            {{ recordWord }}</span
-          >
-          <button
-            class="rh-button rh-button-outline"
-            :disabled="
-              model.purchaseDetailLoading.value ||
-              model.purchaseGuestPage.value.current_page >= model.purchaseGuestPage.value.last_page
-            "
-            @click="
-              loadReceipt(
-                model.purchaseGuestPage.value.current_page + 1,
-                model.purchaseItemPage.value.current_page,
-              )
-            "
-          >
-            Next guests
-          </button>
-        </nav>
-        <div id="rh-v25-receipt-end" aria-hidden="true" />
-        <div id="rh-v25-primary-guest">
-          <WorkspaceGuestCard
-            v-if="purchaseGuests[0]"
-            :guest="purchaseGuests[0]"
-            :order="selectedOrder"
-            :model="model"
-            :free="free"
-            :timezone="event.timezone"
-            :history-href="
-              destination('checkin', {
-                history: purchaseGuests[0].id,
-                ticket: purchaseGuests[0].ticketPublicId,
-                order: selectedOrder.id,
-              })
-            "
-            @edit="openEdit"
-            @resend="resend"
-            @alert="openAlert"
-            @history="openHistory"
-            @notify="notify"
-          />
+          </section>
         </div>
-        <section
-          v-if="purchaseGuests.length > 1"
-          id="rh-v25-other-section"
-          class="rh-v25-other-section"
-          aria-labelledby="rh-v25-other-heading"
-        >
-          <div class="rh-v25-other-heading">
-            <div>
-              <span class="rh-v25-section-label">{{
-                free ? 'Also in this registration' : 'Also on this purchase'
-              }}</span>
-              <h2 id="rh-v25-other-heading">
-                <AuthenticatedEmoji name="document" /> {{ purchaseGuests.length - 1 }} more
-                {{ purchaseGuests.length === 2 ? 'guest' : 'guests' }}
-              </h2>
-            </div>
-          </div>
-          <div id="rh-v25-other-guests">
-            <WorkspaceGuestCard
-              v-for="guest in purchaseGuests.slice(1)"
-              :key="guest.id"
-              :guest="guest"
-              :order="selectedOrder"
-              :model="model"
-              :free="free"
-              :timezone="event.timezone"
-              :history-href="
-                destination('checkin', {
-                  history: guest.id,
-                  ticket: guest.ticketPublicId,
-                  order: selectedOrder.id,
-                })
-              "
-              @edit="openEdit"
-              @resend="resend"
-              @alert="openAlert"
-              @history="openHistory"
-              @notify="notify"
-            />
-          </div>
-        </section>
-      </div>
-    </section>
+      </aside>
+    </Transition>
 
     <section
       v-if="page === 'checkin' && route.query.history"

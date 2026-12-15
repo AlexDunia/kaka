@@ -73,10 +73,7 @@ try {
       0,
     )
     return html
-      .slice(
-        html.indexOf('class="overview-hero-stats"'),
-        html.indexOf('class="overview-ticket-shelf'),
-      )
+      .slice(html.indexOf('class="overview-hero-stats"'), html.indexOf('id="sales"'))
       .replace(/&#39;/g, "'")
       .replace(/>\s+/g, '>')
       .replace(/\s+</g, '<')
@@ -119,23 +116,87 @@ try {
   const ticketHtml = await renderToString(
     createSSRApp(Overview, { overview: store.getOverview(7) }),
   )
-  for (const [variant, count] of [2, 2, 2, 2, 2].entries()) {
-    assert.equal(
-      (ticketHtml.match(new RegExp(`data-variant="${variant}"`, 'g')) || []).length,
-      count,
-    )
+  assert.doesNotMatch(ticketHtml, /Event guide|Reach your guests|Your guest list|On event day/)
+  assert.equal((ticketHtml.match(/class="overview-action-card"/g) || []).length, 4)
+  assert.equal((ticketHtml.match(/width="96" height="60"/g) || []).length, 4)
+  for (const phase of ['draft', 'upcoming', 'live', 'ended']) {
+    for (const ticket_mode of ['free', 'paid']) {
+      const stateHtml = await renderToString(
+        createSSRApp(Overview, {
+          overview: { ...fixture(7), event: { ...fixture(7).event, phase, ticket_mode } },
+        }),
+      )
+      assert.ok(stateHtml.includes(`data-phase="${phase}"`))
+      assert.equal((stateHtml.match(/class="overview-action-card"/g) || []).length, 4)
+      assert.doesNotMatch(stateHtml, /Event guide|NaN|Infinity/)
+    }
   }
-  payload.ticket_types.forEach((ticket) => {
-    delete ticket.display_variant
-  })
-  await store.fetchOverview(7, { force: true })
-  const fallbackHtml = await renderToString(
-    createSSRApp(Overview, { overview: store.getOverview(7) }),
+  assert.equal((ticketHtml.match(/overview-best-ticket/g) || []).length, 1)
+  assert.ok(
+    ticketHtml.indexOf('class="overview-hero-stats"') < ticketHtml.indexOf('id="sales"'),
+    'Hero includes the summary before weekly sales',
   )
-  assert.deepEqual(
-    [...fallbackHtml.matchAll(/data-variant="(\d)"/g)].map((match) => Number(match[1])),
-    [0, 1, 2, 3, 4, 0, 1, 2, 3, 4],
+  assert.ok(
+    ticketHtml.indexOf('id="sales"') < ticketHtml.indexOf('id="ticket-types"'),
+    'Weekly sales appears before the best-selling ticket card',
   )
+
+  assert.match(ticketHtml, /One of your best-selling tickets/)
+  assert.ok(
+    ticketHtml.indexOf('id="best-ticket-heading"') < ticketHtml.indexOf('id="ticket-types"'),
+    'The caption sits outside the coloured ticket card',
+  )
+  assert.match(ticketHtml, /Your best day this week/)
+  const ticketCard = ticketHtml.split('id="ticket-types"')[1].split('</article>')[0]
+  assert.doesNotMatch(ticketCard, /<a\b|<button\b|See all your ticket/)
+  assert.match(ticketCard, /<dl class="best-ticket-stats"/)
+  assert.match(ticketCard, /All time/)
+
+  const bestDayHtml = await renderToString(
+    createSSRApp(Overview, {
+      overview: {
+        ...payload,
+        best_sales_day: {
+          this_week: { label: 'Monday, 14 December', units_sold: 7 },
+          overall: { label: 'Friday, 4 December', units_sold: 90 },
+        },
+      },
+    }),
+  )
+  const weeklyDay = bestDayHtml.split('class="panel overview-best-day"')[1].split('</article>')[0]
+  assert.match(weeklyDay, /Monday, 14 December/)
+  assert.match(weeklyDay, /7 tickets sold that day/)
+  assert.doesNotMatch(weeklyDay, /Friday, 4 December/)
+  const noDayHtml = await renderToString(
+    createSSRApp(Overview, { overview: { ...payload, best_sales_day: { this_week: null } } }),
+  )
+  assert.match(noDayHtml, /No ticket sales this week/)
+
+  const renderTickets = async (ticket_types, free = false) =>
+    renderToString(
+      createSSRApp(Overview, {
+        overview: {
+          ...payload,
+          ticket_types,
+          event: { ...payload.event, ticket_mode: free ? 'free' : 'paid' },
+        },
+      }),
+    )
+  const leaders = [
+    { id: 1, name: 'General admission', sold_units: 20, available_units: 80, sold_percent: 20 },
+    { id: 2, name: 'VIP', sold_units: 5, available_units: 0, sold_percent: 100 },
+  ]
+  const leaderHtml = await renderTickets(leaders)
+  assert.match(leaderHtml, /Your best-selling ticket is/)
+  assert.match(leaderHtml, /best-ticket-name[^>]*>General admission/)
+  assert.doesNotMatch(leaderHtml, /class="ticket-row"/)
+  assert.match(await renderTickets(leaders, true), /Your most popular ticket is/)
+  assert.match(
+    await renderTickets(leaders.map((t) => ({ ...t, sold_units: 0 }))),
+    /after your first sale/,
+  )
+  assert.match(await renderTickets([{ ...leaders[0], sold_units: null }]), /not available yet/)
+  assert.match(await renderTickets([]), /once they&#39;re set up/)
 
   for (const [buyers, expected] of [
     [0, '\u2014'],
@@ -179,6 +240,32 @@ try {
   payload = fixture(8)
   await store.fetchOverview(8)
   assert.ok((await summary()).includes('₦1,234.56'), 'A retry restores the server figures')
+  const renderExpectedGuests = async () => {
+    const view = await renderToString(createSSRApp(Overview, { overview: store.getOverview(8) }))
+    assert.match(view, /Total guests expected/)
+    assert.match(view, /Event countdown/)
+    return view.match(/data-expected-guests[^>]*>([\s\S]*?)<\/strong>/)[1]
+  }
+  for (const [serverTotal, expected] of [
+    [14, '14'],
+    [10, '10'],
+    [0, '0'],
+    [null, 'Not available'],
+    [-1, 'Not available'],
+  ]) {
+    payload = {
+      ...fixture(8),
+      sales: { ...fixture(8).sales, admission_entries_covered: serverTotal },
+    }
+    const before = calls
+    await store.fetchOverview(8, { force: true })
+    assert.equal(calls, before + 1, 'Guest totals arrive through the existing overview API request')
+    assert.equal(
+      await renderExpectedGuests(),
+      expected,
+      'Use admission entitlements, not ticket units or a paginated guest list',
+    )
+  }
   console.log(
     'PASS: joined hero strip without duplicate summary, API/store wiring, exact money, event/currency isolation, cache invalidation, account reset, unknown values and failure recovery.',
   )

@@ -1,3 +1,25 @@
+// API dates include an explicit offset; never interpret an unzoned date in the device's timezone.
+export function eventCountdown(event, now = Date.now()) {
+  const timestamp = (value) =>
+    typeof value === 'string' && /(?:Z|[+-]\d{2}:\d{2})$/i.test(value) ? Date.parse(value) : NaN
+  if (event?.phase === 'ended') return { state: 'ended' }
+  if (event?.phase === 'draft' || event?.status === 'draft') return { state: 'draft' }
+  const starts = timestamp(event?.starts_at)
+  const ends = timestamp(event?.ends_at)
+  if (!Number.isFinite(now) || !Number.isFinite(starts) || (Number.isFinite(ends) && ends < starts))
+    return { state: 'unknown' }
+  if (Number.isFinite(ends) && now >= ends) return { state: 'ended' }
+  if (event?.phase === 'live' || now >= starts) return { state: 'live' }
+  const minutes = Math.ceil((starts - now) / 60000)
+  return {
+    state: 'upcoming',
+    days: Math.floor(minutes / 1440),
+    hours: Math.floor((minutes % 1440) / 60),
+    minutes: minutes % 60,
+    remaining: starts - now,
+  }
+}
+
 export function ticketDisplayVariants(ticketTypes) {
   let previous = -1
   return ticketTypes.map((ticket, index) => {

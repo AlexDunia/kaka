@@ -178,7 +178,9 @@ const visibleGroups = computed(() =>
 )
 const discountWorkspace = computed(() => isDiscountWorkspace(props.view, route.query))
 const bookingNavigation = computed(() =>
-  bookingHeader(props.view, route.query, attendeeMode.value === 'free'),
+  props.view === 'purchase'
+    ? null
+    : bookingHeader(props.view, route.query, attendeeMode.value === 'free'),
 )
 const title = computed(() =>
   accountWorkspace.value
@@ -218,11 +220,11 @@ const pageSkeleton = usePageLoading({
   pending: () => props.loading,
   key: () =>
     [
-      props.view,
+      props.view === 'purchase' ? 'attendees' : props.view,
       route.query.tab,
       props.event?.id,
       route.query.screen,
-      route.query.order,
+      ['attendees', 'purchase'].includes(props.view) ? undefined : route.query.order,
       route.query.guest,
       route.query.history,
       route.query.entrance,
@@ -243,9 +245,16 @@ const showPageSkeleton = computed(
     !(
       props.overview &&
       !props.loading &&
-      ['promote', 'discounts', 'attendees', 'checkin', 'earnings', 'settings', 'edit'].includes(
-        page.value,
-      )
+      [
+        'promote',
+        'discounts',
+        'attendees',
+        'purchase',
+        'checkin',
+        'earnings',
+        'settings',
+        'edit',
+      ].includes(page.value)
     ),
 )
 const workspaceRoot = ref(null)
@@ -712,6 +721,7 @@ const phase = computed(
 <style src="@/assets/event-workspace/brand.css"></style>
 <style src="@/assets/event-workspace/overview.css"></style>
 <style src="@/assets/event-workspace/attendees.css"></style>
+<style src="@/assets/event-workspace/sale-panel.css"></style>
 <style src="@/assets/event-workspace/checkin.css"></style>
 <style src="@/assets/event-workspace/promote.css"></style>
 <style src="@/assets/event-workspace/shell.css"></style>

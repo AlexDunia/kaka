@@ -79,6 +79,7 @@ try {
         state = this.$.setupState
         state.model.purchaseDetailLoading.value = false
         state.model.historyLoading.value = false
+        state.pageSkeleton = false
         seed(state)
       },
     })

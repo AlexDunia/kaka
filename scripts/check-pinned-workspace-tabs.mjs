@@ -9,11 +9,22 @@ let visible = true
 let containerLeft = 226
 let containerTop = 70
 let headerBottom = 70
+let splitView = false
+let bannerBottom = 52
+let tabHeight = 80
+const saleOffsets = new Map()
+const saleWorkspace = {
+  style: {
+    setProperty: (key, value) => saleOffsets.set(key, value),
+    removeProperty: (key) => saleOffsets.delete(key),
+  },
+}
 const classes = new Set()
 const values = new Map()
-const bounds = () => ({ top: anchorTop, left: 280, width: 960, height: 80 })
+const bounds = () => ({ top: anchorTop, left: 280, width: 960, height: tabHeight })
 let spacer
 const header = {
+  closest: () => (splitView ? saleWorkspace : null),
   getClientRects: () => (visible ? [{}] : []),
   querySelector: () => ({}),
   getBoundingClientRect: () =>
@@ -37,7 +48,12 @@ const topbar = { getBoundingClientRect: () => ({ bottom: headerBottom, left: 220
 const root = {
   value: {
     querySelectorAll: () => [header],
-    querySelector: (selector) => (selector === '.topbar' ? topbar : {}),
+    querySelector: (selector) =>
+      selector === '.topbar'
+        ? topbar
+        : selector === '#nx-bar'
+          ? { getBoundingClientRect: () => ({ bottom: bannerBottom }) }
+          : {},
   },
 }
 const context = {
@@ -98,12 +114,34 @@ assert.equal(header.getBoundingClientRect().left, 280)
 assert.equal(values.get('--pinned-tabs-background-width'), '1080px')
 assert.equal(values.get('--pinned-tabs-cover-top'), '70px')
 assert.equal(spacer.style.height, '80px')
+splitView = true
+anchorTop = 20
+listeners.get('resize')()
+flush()
+assert.equal(classes.size, 0, 'Split-view tabs use their own scroll container')
+assert.equal(spacer, null, 'Independent scrolling needs no document spacer')
+assert.equal(saleOffsets.get('--attendee-table-top'), '80px')
+assert.equal(saleOffsets.get('--sale-sticky-top'), '0px')
+bannerBottom = 0
+tabHeight = 112
+anchorTop = -10
+listeners.get('resize')()
+flush()
+assert.equal(
+  saleOffsets.get('--attendee-table-top'),
+  '112px',
+  'Wrapped tabs update the table heading offset',
+)
+bannerBottom = 52
+tabHeight = 80
+splitView = false
 // The same algorithm must work with and without a containing-block offset.
 containerLeft = 0
 containerTop = 0
 listeners.get('resize')()
 flush()
 assert.equal(header.getBoundingClientRect().top, 70)
+assert.equal(saleOffsets.size, 0, 'Closing the split view restores the normal header offsets')
 assert.equal(header.getBoundingClientRect().left, 280)
 headerBottom = 63
 containerTop = 25

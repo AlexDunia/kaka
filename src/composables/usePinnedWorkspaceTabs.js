@@ -5,6 +5,12 @@ export function usePinnedWorkspaceTabs(root) {
   let header, spacer, resize, mutations, frame
   let pinned = false
   let height = 0
+  let saleWorkspace
+  function clearSaleOffsets() {
+    saleWorkspace?.style.removeProperty('--attendee-table-top')
+    saleWorkspace?.style.removeProperty('--sale-sticky-top')
+    saleWorkspace = null
+  }
 
   function release() {
     header?.classList.remove('is-pinned-workspace-tabs')
@@ -33,6 +39,7 @@ export function usePinnedWorkspaceTabs(root) {
         candidate.getClientRects().length && candidate.querySelector('[role="tablist"]'),
     )
     if (next !== header) {
+      clearSaleOffsets()
       release()
       header = next
     }
@@ -40,7 +47,26 @@ export function usePinnedWorkspaceTabs(root) {
     const topbar = host.querySelector('.topbar')
     const content = host.querySelector('.main-inner.content')
     if (!topbar || !content) return
-    const top = Math.max(0, topbar.getBoundingClientRect().bottom)
+    const split = header.closest('.workspace-attendees--split:not(.workspace-attendees--layer)')
+    if (saleWorkspace !== split) {
+      clearSaleOffsets()
+      saleWorkspace = split
+    }
+    const banner = split ? host.querySelector('#nx-bar') : null
+    const top = Math.max(
+      0,
+      split ? banner?.getBoundingClientRect().bottom || 0 : topbar.getBoundingClientRect().bottom,
+    )
+    if (split) {
+      if (pinned) {
+        const current = header
+        release()
+        header = current
+      }
+      split.style.setProperty('--attendee-table-top', `${header.getBoundingClientRect().height}px`)
+      split.style.setProperty('--sale-sticky-top', '0px')
+      return
+    }
     const anchor = (spacer || header).getBoundingClientRect()
     if (anchor.top > top) {
       if (pinned) {
@@ -75,8 +101,9 @@ export function usePinnedWorkspaceTabs(root) {
       '--pinned-tabs-cover-top',
       `${Math.max(0, header.getBoundingClientRect().top)}px`,
     )
-    header.style.setProperty('--pinned-tabs-background-left', `${bar.left - rail.left}px`)
-    header.style.setProperty('--pinned-tabs-background-width', `${bar.width}px`)
+    const background = header.closest('.workspace-attendees--split') ? rail : bar
+    header.style.setProperty('--pinned-tabs-background-left', `${background.left - rail.left}px`)
+    header.style.setProperty('--pinned-tabs-background-width', `${background.width}px`)
   }
   function schedule() {
     if (frame == null) frame = requestAnimationFrame(update)
@@ -105,5 +132,6 @@ export function usePinnedWorkspaceTabs(root) {
     mutations?.disconnect()
     if (frame != null) cancelAnimationFrame(frame)
     release()
+    clearSaleOffsets()
   })
 }
