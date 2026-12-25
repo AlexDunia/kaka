@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue'
-import { XMarkIcon } from '@/components/icons/pngIcons'
+import { XMarkIcon } from '@heroicons/vue/24/outline'
 import ScheduleTimeDropdown from './ScheduleTimeDropdown.vue'
 import { formatScheduleDate, formatSessionTime } from '@/utils/explicitSchedule'
 const props = defineProps({ editor: Object })

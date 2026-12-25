@@ -56,6 +56,17 @@ export function validExplicitScheduleShape(value) {
         ([date, day]) =>
           calendarDate(date) &&
           objectMap(day) &&
+          (day.name === undefined || (typeof day.name === 'string' && day.name.length <= 100)) &&
+          (day.coverImage === undefined ||
+            (typeof day.coverImage === 'string' && day.coverImage.length <= 7000000)) &&
+          (day.coverSource === undefined ||
+            (calendarDate(day.coverSource) &&
+              day.coverSource !== date &&
+              typeof config.days[day.coverSource]?.coverImage === 'string')) &&
+          (day.repeat === undefined ||
+            (objectMap(day.repeat) &&
+              calendarDate(day.repeat.anchor) &&
+              ['weekly', 'monthly'].includes(day.repeat.frequency))) &&
           ['source', 'linked', 'independent', 'exception'].includes(day.inheritance) &&
           canonicalSessions(day.sessions),
       ) &&
@@ -121,6 +132,13 @@ export function formatSessionTime(value) {
   const [h, m] = value.split(':').map(Number)
   return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`
 }
+export const formatScheduleSession = (slot) =>
+  `${formatSessionTime(slot.startTime)} to ${formatSessionTime(slot.endTime)}${slot.endTime < slot.startTime ? ' (next day)' : ''}`
+const minuteOfDay = (value) => Number(value.slice(0, 2)) * 60 + Number(value.slice(3))
+export const sessionDuration = (slot) => {
+  const duration = minuteOfDay(slot.endTime) - minuteOfDay(slot.startTime)
+  return duration < 0 ? duration + 1440 : duration
+}
 export const sameSessions = (a, b) =>
   JSON.stringify(a.map((s) => [s.startTime, s.endTime])) ===
   JSON.stringify(b.map((s) => [s.startTime, s.endTime]))
@@ -133,12 +151,97 @@ export function sessionError(slots) {
       !/^([01]\d|2[0-3]):[0-5]\d$/.test(slot.endTime || '')
     )
       return 'Choose a start and end time.'
-    if (slot.endTime <= slot.startTime) return 'End time must be after start time.'
+    if (slot.endTime === slot.startTime) return 'Choose a different end time.'
   }
   const sorted = [...slots].sort((a, b) => a.startTime.localeCompare(b.startTime))
   for (let i = 1; i < sorted.length; i++)
-    if (sorted[i].startTime < sorted[i - 1].endTime)
+    if (
+      minuteOfDay(sorted[i].startTime) <
+      minuteOfDay(sorted[i - 1].startTime) + sessionDuration(sorted[i - 1])
+    )
       return 'These times overlap. Choose a different time.'
+  return ''
+}
+// New selections stay on one day and follow the order in which sessions were added.
+// The reader still accepts older overnight records so existing drafts can be opened.
+export function sameDaySessionError(slots) {
+  const issue = sessionError(slots)
+  if (issue) return issue
+  if (!slots.length || slots.some((slot) => !slot.startTime || !slot.endTime))
+    return 'Choose a start and end time.'
+  for (let index = 0; index < slots.length; index++) {
+    if (slots[index].endTime <= slots[index].startTime)
+      return 'Choose an end time after the start time on the same day.'
+    if (index && slots[index].startTime < slots[index - 1].endTime)
+      return 'Start this time at or after the previous end time.'
+  }
+  return ''
+}
+const previousMinute = (value) => {
+  const minute = minuteOfDay(value) - 1
+  return minute < 0
+    ? ''
+    : `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`
+}
+export function sessionTimeBounds(slots, index, field) {
+  const previous = slots[index - 1]
+  const next = slots[index + 1]
+  const minimum = previous?.endTime || '00:00'
+  const disabled = Boolean(index && sameDaySessionError(slots.slice(0, index)))
+  if (field === 'startTime')
+    return {
+      minimum,
+      maximum: next?.startTime ? previousMinute(next.startTime) : '23:58',
+      disabled: disabled || Boolean(next?.startTime === '00:00'),
+    }
+  const start = slots[index]?.startTime
+  return {
+    minimum,
+    after: start || '',
+    maximum: next?.startTime || '23:59',
+    disabled: disabled || !/^([01]\d|2[0-3]):[0-5]\d$/.test(start || '') || start < minimum,
+  }
+}
+export function sessionTimeAllowed(slots, index, field, value) {
+  const bounds = sessionTimeBounds(slots, index, field)
+  return (
+    !bounds.disabled &&
+    /^([01]\d|2[0-3]):[0-5]\d$/.test(value || '') &&
+    value >= bounds.minimum &&
+    value <= bounds.maximum &&
+    (!bounds.after || value > bounds.after)
+  )
+}
+export function setSessionTime(slots, index, field, value) {
+  if (!sessionTimeAllowed(slots, index, field, value)) return false
+  slots[index][field] = value
+  for (let current = index; current < slots.length; current++) {
+    const slot = slots[current]
+    if (
+      current > index &&
+      slot.startTime &&
+      !sessionTimeAllowed(slots, current, 'startTime', slot.startTime)
+    ) {
+      slot.startTime = ''
+      slot.endTime = ''
+    }
+    if (slot.endTime && !sessionTimeAllowed(slots, current, 'endTime', slot.endTime))
+      slot.endTime = ''
+  }
+  return true
+}
+export function scheduleOverlapError(config) {
+  const intervals = Object.entries(config.days)
+    .flatMap(([date, day]) =>
+      day.sessions.map((slot) => {
+        const start = Date.parse(`${date}T${slot.startTime}:00Z`)
+        return [start, start + sessionDuration(slot) * 60000]
+      }),
+    )
+    .sort((a, b) => a[0] - b[0])
+  for (let index = 1; index < intervals.length; index++)
+    if (intervals[index][0] < intervals[index - 1][1])
+      return 'These times overlap another event date. Choose a different time.'
   return ''
 }
 export const completeSessions = (slots) =>
@@ -263,9 +366,13 @@ export function explicitScheduleError(schedule, { publish = false, today = '' } 
   if (publish && Object.keys(config.drafts).some((date) => withinRange(date, config)))
     return 'Finish or remove your unfinished time changes before publishing.'
   for (const date of days) {
+    if (publish && !config.days[date].sessions.length)
+      return 'Choose a start and end time for every event date.'
     const sessionIssue = sessionError(config.days[date].sessions)
     if (sessionIssue) return sessionIssue
   }
+  const overlap = scheduleOverlapError(config)
+  if (overlap) return overlap
   if (publish && today && !days.some((date) => date >= today))
     return 'Add an upcoming event day before publishing.'
   return ''
@@ -300,6 +407,10 @@ export function readExplicitSchedule(value) {
     if (!objectMap(config)) continue
     config.startDate ??= ''
     config.endDateExclusive ??= ''
+    // PHP serializes empty associative maps as arrays. Accept only the empty form.
+    for (const key of ['days', 'drafts']) {
+      if (Array.isArray(config[key]) && config[key].length === 0) config[key] = {}
+    }
     if (objectMap(config.drafts))
       Object.values(config.drafts).forEach((draft) => {
         if (!Array.isArray(draft?.slots)) return

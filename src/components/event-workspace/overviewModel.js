@@ -2,13 +2,19 @@
 export function eventCountdown(event, now = Date.now()) {
   const timestamp = (value) =>
     typeof value === 'string' && /(?:Z|[+-]\d{2}:\d{2})$/i.test(value) ? Date.parse(value) : NaN
+  for (const state of ['cancelled', 'postponed']) {
+    if (event?.phase === state || event?.status === state) return { state }
+  }
   if (event?.phase === 'ended') return { state: 'ended' }
   if (event?.phase === 'draft' || event?.status === 'draft') return { state: 'draft' }
+  if (event?.status && event.status !== 'active') return { state: event.status }
   const starts = timestamp(event?.starts_at)
-  const ends = timestamp(event?.ends_at)
+  const ends = timestamp(event?.timing?.ends_at || event?.ends_at)
   if (!Number.isFinite(now) || !Number.isFinite(starts) || (Number.isFinite(ends) && ends < starts))
     return { state: 'unknown' }
   if (Number.isFinite(ends) && now >= ends) return { state: 'ended' }
+  if (!Number.isFinite(ends) && now >= starts && daysUntilEvent(event, new Date(now)) < 0)
+    return { state: 'ended' }
   if (event?.phase === 'live' || now >= starts) return { state: 'live' }
   const minutes = Math.ceil((starts - now) / 60000)
   return {
@@ -18,6 +24,40 @@ export function eventCountdown(event, now = Date.now()) {
     minutes: minutes % 60,
     remaining: starts - now,
   }
+}
+
+// Display labels are separate from the stable API phases used by existing workflows.
+// Laravel supplies event-local day boundaries; older responses and static previews
+// use the same calendar-day rules against the authoritative event timestamps.
+export function eventTiming(event, now = Date.now()) {
+  const countdown = eventCountdown(event, now)
+  const days = daysUntilEvent(event, new Date(now))
+  let state = countdown.state
+  if (state === 'upcoming') {
+    const today = Date.parse(event?.timing?.today_at)
+    const tomorrow = Date.parse(event?.timing?.tomorrow_at)
+    if (Number.isFinite(today) && Number.isFinite(tomorrow))
+      state = now >= today ? 'today' : now >= tomorrow ? 'tomorrow' : 'upcoming'
+    else
+      state =
+        days === 0 ? 'today' : days === 1 ? 'tomorrow' : days === null ? 'unknown' : 'upcoming'
+  }
+  const fallbackLabel =
+    {
+      today: 'Today',
+      tomorrow: 'Tomorrow',
+      live: 'Happening now',
+      ended: 'Ended',
+      draft: 'Draft',
+      cancelled: 'Cancelled',
+      postponed: 'Postponed',
+      unknown: 'Date to be confirmed',
+    }[state] || (state === 'upcoming' && days != null ? `${days} days to go` : 'Your event')
+  const label =
+    event?.timing?.state === state && state !== 'upcoming' && typeof event.timing.label === 'string'
+      ? event.timing.label
+      : fallbackLabel
+  return { state, label, days, countdown }
 }
 
 export function ticketDisplayVariants(ticketTypes) {
@@ -56,7 +96,12 @@ export function daysUntilEvent(event, now = new Date()) {
 export function overviewStage(event, now = new Date()) {
   if (event?.phase === 'draft' || event?.status === 'draft') return 'draft'
   if (event?.phase === 'ended') return 'completed'
-  if (event?.phase === 'live') return 'event-day'
+  if (['cancelled', 'postponed'].includes(event?.phase)) return event.phase
+  const countdown = eventCountdown(event, now.getTime())
+  if (['cancelled', 'postponed', 'draft'].includes(countdown.state)) return countdown.state
+  if (countdown.state === 'ended') return 'completed'
+  if (countdown.state === 'live' || event?.phase === 'live') return 'event-day'
+  if (countdown.state === 'unknown') return 'on-sale'
   const days = daysUntilEvent(event, now)
   if (days === null) return 'on-sale'
   if (days < 0) return 'completed'

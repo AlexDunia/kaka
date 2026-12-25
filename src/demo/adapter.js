@@ -3,11 +3,13 @@ import {
   clone,
   seedData,
   populateSamples,
+  applyStaticEventArtwork,
   publicEvent,
   eventListItem,
   page,
   metrics,
   overview,
+  salesWeek,
   makeOrder,
 } from './data.js'
 import { isStaticMode } from './mode.js'
@@ -19,12 +21,12 @@ const fail = (status, message) => {
 }
 function read() {
   const raw = localStorage.getItem(DATA_KEY)
-  if (!raw) return populateSamples(seedData())
+  if (!raw) return applyStaticEventArtwork(populateSamples(seedData()))
   try {
     const db = JSON.parse(raw)
     if (db.schema !== 1 || !Array.isArray(db.events) || !Array.isArray(db.orders)) throw new Error()
     if (!db.samples_version) populateSamples(db)
-    return db
+    return applyStaticEventArtwork(db)
   } catch {
     fail(409, 'Your local preview could not be read. Reset the preview to start again.')
   }
@@ -375,26 +377,7 @@ export async function staticAdapter(config) {
       report = overview(db, e)
     if (action === 'overview') result = wrap(report)
     else if (action === 'sales-week') {
-      const days =
-        params.week === 'all'
-          ? report.sales_trend.all
-          : report.sales_trend.all.filter(
-              (p) =>
-                p.date >= params.week &&
-                p.date <
-                  new Date(Date.parse(params.week) + 7 * 86400000).toISOString().slice(0, 10),
-            )
-      result = wrap({
-        week: params.week,
-        timezone: e.form.timeZone,
-        period: { from: days[0]?.date || params.week, until: days.at(-1)?.date || params.week },
-        units_sold: days.reduce((n, p) => n + p.units_sold, 0),
-        days,
-        sources: report.sources,
-        discounts: db.discounts
-          .filter((d) => d.event_id === e.id)
-          .map((d) => ({ ...d, orders: d.used, remaining_uses: d.usage_limit - d.used })),
-      })
+      result = wrap(salesWeek(db, e, report, params.week))
     } else if (action === 'share-links') {
       const linkId = path.split('/')[5]
       if (method === 'post') {

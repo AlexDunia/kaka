@@ -1,4 +1,5 @@
 ﻿import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { createServer } from 'vite'
 import { createSSRApp, reactive, ref, nextTick } from 'vue'
 import { renderToString } from '@vue/server-renderer'
@@ -195,7 +196,7 @@ try {
     1,
     'removing a shared source preserves other days',
   )
-  assert.ok(rules.sessionError([{ startTime: '22:00', endTime: '02:00' }]))
+  assert.equal(rules.sessionError([{ startTime: '22:00', endTime: '02:00' }]), '')
   assert.ok(
     rules.sessionError([
       { startTime: '09:00', endTime: '11:00' },
@@ -236,7 +237,7 @@ try {
   assert.equal(defaultState.form.eventType, 'one_time')
   assert.ok(defaultHtml.includes('One-time') && defaultHtml.includes('Recurring'))
   assert.ok(!defaultHtml.includes('How often does your event run?'))
-  assert.ok(defaultHtml.includes('When'), 'one-time date controls remain visible by default')
+  assert.ok(defaultHtml.includes('Start date') && defaultHtml.includes('End date'), 'one-time uses the shared inline date controls')
   const app = createSSRApp(Editor)
   app.use(createPinia()).use(router)
   const warnings = []
@@ -250,10 +251,10 @@ try {
     },
   })
   const html = await renderToString(app)
-  assert.ok(html.includes('How often does your event run?'))
-  assert.ok(html.includes('Every week') && html.includes('Every month'))
-  assert.ok(html.includes('Start date for weekly events'))
-  assert.ok(html.includes('End date for weekly events'))
+  assert.ok(!html.includes('Add event date'), 'recurring dates have no extra heading')
+  assert.ok(html.includes('Customize this occurrence'))
+  assert.ok(html.includes('Add date'))
+  assert.ok(!html.includes('<dialog'), 'new schedules start with an inline date form')
   assert.ok(!html.includes('Pick when your event starts and ends.'))
   assert.ok(!html.includes('Every day'))
   assert.ok(!html.includes('Your schedule'), 'overview waits for a valid period')
@@ -299,6 +300,14 @@ try {
     const returned =
       behavior === 'legacy' ? { frequency: 'weekly' } : rules.cloneSchedule(request.recurrence)
     if (behavior === 'partial') delete returned.configurations.weekly.days['2026-11-29']
+    if (['upload', 'wrong-cover'].includes(behavior)) {
+      const day = returned.configurations.weekly.days['2026-11-29']
+      const hash = createHash('sha256')
+        .update(Buffer.from(day.coverImage.split(',')[1], 'base64'))
+        .digest('hex')
+      day.coverImage = `https://storage.example/storage/events/images/70/${behavior === 'upload' ? hash : 'different'}.png`
+    }
+
     return {
       config,
       status: 200,
@@ -314,6 +323,17 @@ try {
     (await service.patchEvent(70, { recurrence: payload.recurrence }, 2)).data.version,
     3,
   )
+  editorState.form.recurrence.configurations.weekly.days['2026-11-29'].coverImage =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j3ioAAAAASUVORK5CYII='
+  behavior = 'upload'
+  assert.equal(
+    (await service.createEventDraft(editorState.form)).data.id,
+    70,
+    'uploaded covers match their confirmed storage paths',
+  )
+  behavior = 'wrong-cover'
+  await assert.rejects(() => service.createEventDraft(editorState.form), /could not confirm/)
+  delete editorState.form.recurrence.configurations.weekly.days['2026-11-29'].coverImage
   for (behavior of ['legacy', 'partial'])
     await assert.rejects(() => service.createEventDraft(editorState.form), /could not confirm/)
   for (behavior of ['conflict', 'forbidden', 'unsupported', 'failure'])
@@ -322,6 +342,23 @@ try {
     editorState.form.recurrence.configurations.weekly.days['2026-11-29'],
     'failed saves retain the editable schedule',
   )
+  const originalSaveAdapter = api.defaults.adapter
+  let writes = 0
+  api.defaults.adapter = async (config) => {
+    writes++
+    return originalSaveAdapter(config)
+  }
+  editorState.recurringEditor = {
+    pendingError: () => 'Add this date or cancel your changes before saving your event.',
+  }
+  await editorState.saveDraft()
+  assert.equal(writes, 0, 'a pending inline date cannot silently be omitted from an event save')
+  assert.ok(editorState.errors.repeatSchedule.includes('Add this date'))
+  editorState.maxStepReached = 2
+  editorState.setStep(2)
+  assert.equal(editorState.currentStep, 1, 'step navigation protects pending inline edits')
+  editorState.recurringEditor = null
+  api.defaults.adapter = originalSaveAdapter
   const { isScheduleNavigation } = await server.ssrLoadModule('/src/utils/routePresentation.js')
   assert.equal(
     isScheduleNavigation(
@@ -359,16 +396,13 @@ try {
     },
   })
   const rangeHtml = await renderToString(rangeApp)
-  assert.ok(rangeHtml.includes('Add days here'))
+  assert.ok(!rangeHtml.includes('Add event date'))
+  assert.ok(rangeHtml.includes('schedule-date-button'))
   assert.ok(
     !rangeHtml.includes('schedule-month-card'),
     'one picker replaces the external month cards',
   )
-  rangeState.month = '2026-11'
-  await rangeState.navigateMonth(1)
-  assert.equal(rangeState.month, '2026-12')
-  await rangeState.navigateMonth(1)
-  assert.equal(rangeState.month, '2026-12', 'navigation stops at the overall end month')
+  assert.equal(rangeState.groups.length, 0)
   const { default: Search } = await server.ssrLoadModule(
     '/src/components/public/PublicEventSearch.vue',
   )

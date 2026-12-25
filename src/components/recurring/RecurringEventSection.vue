@@ -1,477 +1,669 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { ChevronLeftIcon, ChevronRightIcon, XMarkIcon } from '@/components/icons/pngIcons'
-import ScheduleCalendar from './ScheduleCalendar.vue'
+import { useRoute } from 'vue-router'
+import { ChevronDownIcon, PencilSquareIcon, TrashIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import ScheduleDatePicker from './ScheduleDatePicker.vue'
-import ScheduleDayEditor from './ScheduleDayEditor.vue'
-import { useExplicitScheduleEditor } from '@/composables/useExplicitScheduleEditor'
+import ScheduleTimeDropdown from './ScheduleTimeDropdown.vue'
+import ScheduleRepeatEditor from './ScheduleRepeatEditor.vue'
 import {
-  addCalendarDays,
   cloneSchedule,
   createExplicitSchedule,
   formatScheduleDate,
-  formatSessionTime,
+  formatScheduleSession,
+  calendarDate,
+  scheduleOverlapError,
   isExplicitSchedule,
-  rangeError,
-  rangeMaximum,
-  removeScheduleDay,
-  scheduledDays,
-  scheduleMonths,
-  withinRange,
+  sameDaySessionError,
+  sessionTimeBounds,
+  setSessionTime,
+  completeSessions,
 } from '@/utils/explicitSchedule'
+import {
+  addRepeatedDates,
+  extendScheduleRange,
+  normalizeScheduleGroups,
+  repeatBatchError,
+  repeatEventDates,
+  scheduleGroups,
+  schedulingMaximum,
+  occurrenceCover,
+  removeOccurrenceDate,
+} from '@/utils/repeatEventDates'
 
 const props = defineProps({ modelValue: Object, today: String, error: String })
 const emit = defineEmits(['update:modelValue'])
-const route = useRoute(),
-  router = useRouter()
+const route = useRoute()
 const schedule = ref(
   cloneSchedule(isExplicitSchedule(props.modelValue) ? props.modelValue : createExplicitSchedule()),
 )
 watch(
   () => props.modelValue,
   (value) => {
-    if (value !== schedule.value && isExplicitSchedule(value)) schedule.value = cloneSchedule(value)
+    if (isExplicitSchedule(value)) schedule.value = cloneSchedule(value)
   },
 )
-const today = computed(() => props.today)
-const mode = computed(() => schedule.value.activeMode)
-const config = computed(() => schedule.value.configurations[mode.value])
+const config = computed(() => schedule.value.configurations[schedule.value.activeMode])
+const hasOtherSavedDates = computed(() =>
+  Object.entries(schedule.value.configurations).some(
+    ([mode, saved]) =>
+      mode !== schedule.value.activeMode &&
+      (Object.keys(saved.days).length || Object.keys(saved.drafts).length),
+  ),
+)
+const groups = computed(() => scheduleGroups(config.value))
+const maximum = computed(() => schedulingMaximum(props.today, config.value))
+const root = ref(null),
+  addButton = ref(null),
+  returnFocus = ref(null)
+const panel = ref(groups.value.length ? '' : 'date'),
+  message = ref(''),
+  status = ref(''),
+  openControl = ref('')
+const editing = ref(''),
+  sourceDate = ref('')
+const draft = reactive({
+  date: props.today || '',
+  sessions: [{ startTime: '', endTime: '' }],
+  customize: false,
+  name: '',
+  coverImage: '',
+})
+const canAddTime = computed(
+  () =>
+    draft.sessions.length < 24 &&
+    !sameDaySessionError(draft.sessions) &&
+    draft.sessions.at(-1).endTime < '23:59',
+)
+const repeat = reactive({ frequency: 'weekly', until: '', customize: false, edits: {} })
+const readingImage = ref(false)
+let reader
+const previewDates = computed(() =>
+  repeatEventDates(sourceDate.value, repeat.frequency, repeat.until, maximum.value),
+)
+const readOnly = computed(() => Boolean(editing.value && editing.value < props.today))
+const repeatTitle = computed(() =>
+  repeat.frequency === 'weekly'
+    ? `Repeat every ${formatScheduleDate(sourceDate.value, { weekday: 'long' })}`
+    : `Repeat monthly on day ${Number(sourceDate.value.slice(-2))}`,
+)
 function update(change) {
   const next = cloneSchedule(schedule.value)
-  change(next)
+  change(next.configurations[next.activeMode])
   schedule.value = next
   emit('update:modelValue', next)
 }
-const editor = reactive(
-  useExplicitScheduleEditor(
-    schedule,
-    (change) => update((next) => change(next.configurations[next.activeMode])),
-    today,
-  ),
-)
-const months = computed(() => scheduleMonths(config.value, mode.value))
-const added = computed(() => scheduledDays(config.value))
-const validRange = computed(() => !rangeError(config.value, mode.value))
-const maximum = computed(() => rangeMaximum(config.value.startDate, mode.value))
-const mounted = ref(false)
-const finishAfterConfirmation = ref(false)
-const month = ref(''),
-  workspaceOpen = ref(false),
-  mobile = ref(false)
-const monthDialog = ref(null),
-  dayDialog = ref(null),
-  confirmDialog = ref(null),
-  desktopHost = ref(null),
-  mobileHost = ref(null)
-const returnFocus = ref(null)
-let ownsHistory = false,
-  media
-const daysThisMonth = computed(() => added.value.filter((date) => date.startsWith(month.value)))
-const unfinishedThisMonth = computed(() =>
-  Object.keys(config.value.drafts).filter(
-    (date) => date.startsWith(month.value) && withinRange(date, config.value),
-  ),
-)
-const sessionsThisMonth = computed(() =>
-  daysThisMonth.value.reduce((sum, date) => sum + config.value.days[date].sessions.length, 0),
-)
-const minimumDay = computed(() =>
-  config.value.startDate > today.value ? config.value.startDate : today.value,
-)
-function chooseMode(value) {
-  editor.park()
-  editor.reset()
-  update((next) => {
-    next.activeMode = value
-  })
-}
-function changeStart(value) {
-  editor.park()
-  update((next) => {
-    const current = next.configurations[next.activeMode]
-    current.startDate = value
-    if (current.endDateExclusive && rangeError(current, next.activeMode))
-      current.endDateExclusive = ''
-  })
-}
-function changeEnd(value) {
-  update((next) => {
-    next.configurations[next.activeMode].endDateExclusive = value
-  })
-}
-async function openMonth(value, date = '', push = true) {
-  if (!months.value.includes(value)) return
-  returnFocus.value = typeof document !== 'undefined' ? document.activeElement : null
-  month.value = value
-  workspaceOpen.value = true
-  if (date) editor.load(date, false)
-  else editor.reset()
+async function show(view) {
+  if (typeof document !== 'undefined') returnFocus.value = document.activeElement
+  panel.value = view
+  message.value = ''
+  status.value = ''
+  openControl.value = ''
   await nextTick()
-  if (!monthDialog.value) return
-  if (!monthDialog.value.open) monthDialog.value.showModal()
-  if (mobile.value && push) {
-    await router.push({ query: { ...route.query, scheduleMonth: value, scheduleMode: mode.value } })
-    ownsHistory = true
-  }
+  root.value
+    ?.querySelector(view === 'date' ? '#schedule-date-title' : '#schedule-repeat-title')
+    ?.focus({ preventScroll: true })
 }
-async function selectDay(date) {
-  if (!editor.validateCompletion()) return
-  editor.load(date)
-  if (mobile.value) {
-    await nextTick()
-    dayDialog.value.showModal()
-  }
+function resetDraft() {
+  editing.value = ''
+  Object.assign(draft, {
+    date: props.today,
+    sessions: [{ startTime: '', endTime: '' }],
+    customize: false,
+    name: '',
+    coverImage: '',
+  })
 }
-function closeDay() {
-  if (!editor.validateCompletion()) return false
-  editor.park()
-  dayDialog.value?.close()
-  return true
+function close() {
+  reader?.abort()
+  readingImage.value = false
+  panel.value = groups.value.length ? '' : 'date'
+  openControl.value = ''
+  message.value = ''
+  resetDraft()
+  void nextTick(() => {
+    if (returnFocus.value?.isConnected) returnFocus.value.focus({ preventScroll: true })
+    else addButton.value?.focus({ preventScroll: true })
+  })
 }
-async function closeMonth(fromRoute = false) {
-  if (!closeDay()) return
-  editor.park()
-  monthDialog.value?.close()
-  workspaceOpen.value = false
-  editor.reset()
-  if (!fromRoute && route.query.scheduleMonth) {
-    if (ownsHistory) router.back()
-    else {
-      const query = { ...route.query }
-      delete query.scheduleMonth
-      delete query.scheduleMode
-      await router.replace({ query })
+function pendingDate() {
+  if (panel.value !== 'date') return false
+  return Boolean(
+    readingImage.value ||
+      editing.value ||
+      draft.date !== props.today ||
+      draft.name ||
+      draft.coverImage ||
+      draft.sessions.some((slot) => slot.startTime || slot.endTime),
+  )
+}
+function canLeaveDate() {
+  if (!pendingDate()) return true
+  message.value = 'Add this date or cancel your changes before choosing another date.'
+  return false
+}
+function pendingError() {
+  if (readingImage.value) message.value = 'Wait for your cover to finish preparing before saving.'
+  else if (pendingDate())
+    message.value = 'Add this date or cancel your changes before saving your event.'
+  else if (panel.value === 'repeat')
+    message.value = 'Add your repeated dates or cancel the repeat range before saving your event.'
+  else return ''
+  return message.value
+}
+defineExpose({ pendingError })
+function chooseSavedMode(mode) {
+  if (!canLeaveDate()) return
+  close()
+  const next = cloneSchedule(schedule.value)
+  next.activeMode = mode
+  schedule.value = next
+  emit('update:modelValue', next)
+}
+function openDate(date = '') {
+  reader?.abort()
+  readingImage.value = false
+  editing.value = date
+  const day = config.value.days[date]
+  const parked = config.value.drafts[date]
+  Object.assign(draft, {
+    date: date || props.today,
+    sessions: cloneSchedule(
+      parked?.slots || (day?.sessions.length ? day.sessions : [{ startTime: '', endTime: '' }]),
+    ),
+    customize: Boolean(day?.name || occurrenceCover(config.value, date)),
+    name: day?.name || '',
+    coverImage: occurrenceCover(config.value, date),
+  })
+  void show('date')
+}
+function saveDate() {
+  if (readingImage.value) return
+  if (readOnly.value) return close()
+  if (!calendarDate(draft.date) || draft.date < props.today || draft.date > maximum.value)
+    return (message.value = 'Choose a date within your 12-month scheduling period.')
+  if (
+    draft.date !== editing.value &&
+    (config.value.days[draft.date] || config.value.drafts[draft.date])
+  )
+    return (message.value = 'You already have this date. Edit its times in your schedule.')
+  const issue = sameDaySessionError(draft.sessions)
+  if (issue || !completeSessions(draft.sessions).length)
+    return (message.value = issue || 'Choose a start and end time.')
+  if (draft.customize && /[<>]/.test(draft.name))
+    return (message.value = 'Use plain text for this event name.')
+  const proposed = cloneSchedule(config.value)
+  if (editing.value) delete proposed.days[editing.value]
+  proposed.days[draft.date] = { sessions: draft.sessions }
+  const overlap = scheduleOverlapError(proposed)
+  if (overlap) return (message.value = overlap)
+  update((current) => {
+    const previous = current.days[editing.value]
+    const unchangedCover =
+      previous?.coverSource && draft.coverImage === occurrenceCover(current, editing.value)
+    if (editing.value && editing.value !== draft.date) removeOccurrenceDate(current, editing.value)
+    current.days[draft.date] = {
+      ...previous,
+      sessions: completeSessions(draft.sessions),
+      inheritance: 'independent',
+      ...(draft.customize && draft.name.trim() ? { name: draft.name.trim() } : {}),
+      ...(draft.customize && draft.coverImage ? { coverImage: draft.coverImage } : {}),
     }
+    if (!draft.customize || !draft.name.trim()) delete current.days[draft.date].name
+    if (!draft.customize || !draft.coverImage) delete current.days[draft.date].coverImage
+    if (unchangedCover && draft.customize && draft.coverImage && editing.value === draft.date)
+      delete current.days[draft.date].coverImage
+    else delete current.days[draft.date].coverSource
+    if (editing.value !== draft.date) delete current.days[draft.date].repeat
+    for (const day of Object.values(current.days)) {
+      if (day.coverSource && !current.days[day.coverSource]?.coverImage) delete day.coverSource
+    }
+    delete current.drafts[draft.date]
+    extendScheduleRange(current)
+    normalizeScheduleGroups(current)
+  })
+  close()
+}
+function removeDate(date) {
+  if (date < props.today) return
+  update((current) => {
+    removeOccurrenceDate(current, date)
+  })
+  status.value = 'Date removed from your schedule. Save your event to keep this change.'
+  if (
+    !groups.value.length ||
+    (panel.value === 'repeat' && sourceDate.value === date) ||
+    (panel.value === 'date' && editing.value === date)
+  )
+    close()
+}
+function openRepeat(date, frequency) {
+  if (!canLeaveDate()) return
+  sourceDate.value = date
+  Object.assign(repeat, { frequency, until: '', customize: false, edits: {} })
+  void show('repeat')
+}
+function chooseRepeat(date, frequency) {
+  openControl.value = ''
+  openRepeat(date, frequency)
+}
+function removeTime(index) {
+  draft.sessions.splice(index, 1)
+  openControl.value = ''
+}
+function addTime() {
+  const issue = sameDaySessionError(draft.sessions)
+  if (issue) return (message.value = issue)
+  if (!canAddTime.value) return
+  draft.sessions.push({ startTime: '', endTime: '' })
+  openControl.value = `date-${draft.sessions.length - 1}-startTime`
+  message.value = ''
+}
+function slotsFor(date) {
+  return repeat.customize && repeat.edits[date]
+    ? repeat.edits[date]
+    : config.value.days[sourceDate.value]?.sessions || []
+}
+function setRepeatTime(date, index, field, value) {
+  const slots = repeat.edits[date] || cloneSchedule(config.value.days[sourceDate.value].sessions)
+  if (!setSessionTime(slots, index, field, value))
+    return (message.value = 'Choose a time within this date’s available times.')
+  repeat.edits[date] = slots
+  openControl.value = field === 'startTime' ? `${date}-${index}-endTime` : ''
+  message.value = ''
+}
+function saveRepeat() {
+  const sessions = Object.fromEntries(previewDates.value.map((date) => [date, slotsFor(date)]))
+  const issue = repeatBatchError(config.value, previewDates.value, sessions, maximum.value)
+  if (issue) return (message.value = issue)
+  update((current) =>
+    addRepeatedDates(current, sourceDate.value, repeat.frequency, previewDates.value, sessions),
+  )
+  close()
+}
+function setTime(index, field, value) {
+  if (!setSessionTime(draft.sessions, index, field, value))
+    return (message.value = 'Choose a time within this date’s available times.')
+  openControl.value = field === 'startTime' ? `date-${index}-endTime` : ''
+  message.value = ''
+}
+function toggleControl(key) {
+  openControl.value = openControl.value === key ? '' : key
+}
+function dismissControls(event) {
+  if (!event.target.closest('.schedule-time-control, .schedule-date-field, .schedule-repeat-menu'))
+    openControl.value = ''
+}
+function outside(event) {
+  if (!root.value?.contains(event.target)) openControl.value = ''
+}
+function leaveMenu(event) {
+  if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget))
+    openControl.value = ''
+}
+function menuEscape(event) {
+  if (!openControl.value.startsWith('menu-')) return
+  event.preventDefault()
+  event.stopPropagation()
+  event.target.closest('details')?.querySelector('summary')?.focus()
+  openControl.value = ''
+}
+function finish() {
+  const count = Object.keys(config.value.days).length
+  status.value = `Schedule ready. ${count} ${count === 1 ? 'date' : 'dates'} added. Save your event to keep these dates.`
+}
+function dateEnter(event) {
+  if (event.target.matches('input[type="text"]')) {
+    event.preventDefault()
+    if (!readingImage.value) saveDate()
   }
-  ownsHistory = false
-  await nextTick()
-  returnFocus.value?.focus?.()
+}
+function uploadCover(event) {
+  const file = event.target.files?.[0]
+  event.target.value = ''
+  if (!file) return
+  if (
+    !['image/jpeg', 'image/png', 'image/gif', 'image/webp'].includes(file.type) ||
+    file.size > 5 * 1024 * 1024
+  )
+    return (message.value = 'Choose a JPEG, PNG, GIF or WebP image up to 5 MB.')
+  reader?.abort()
+  reader = new FileReader()
+  readingImage.value = true
+  reader.onload = () => {
+    draft.coverImage = String(reader.result)
+    readingImage.value = false
+    message.value = ''
+  }
+  reader.onerror = () => {
+    readingImage.value = false
+    message.value = 'We couldn’t read that image. Choose it again.'
+  }
+  reader.readAsDataURL(file)
 }
 watch(
-  () => editor.confirmation,
-  async (pending) => {
-    if (pending) {
-      await nextTick()
-      confirmDialog.value?.showModal()
-    }
+  () => route.fullPath,
+  () => {
+    openControl.value = ''
   },
 )
-function confirmBulk() {
-  const saved = editor.save(true)
-  confirmDialog.value.close()
-  if (saved && finishAfterConfirmation.value) finishDay()
-  finishAfterConfirmation.value = false
-}
-function cancelBulk() {
-  finishAfterConfirmation.value = false
-  editor.confirmation = null
-  confirmDialog.value?.close()
-}
-function finishDay() {
-  if (!editor.validateCompletion()) return
-  if (editor.canSave && !editor.save()) {
-    finishAfterConfirmation.value = true
-    return
-  }
-  editor.park()
-  editor.reset()
-  dayDialog.value?.close()
-}
-function removeOverviewDay(date) {
-  if (date < today.value) return
-  update((next) => removeScheduleDay(next.configurations[next.activeMode], date))
-}
-function addDays() {
-  const first =
-    months.value.find((value) => value >= minimumDay.value.slice(0, 7)) || months.value[0]
-  if (first) void openMonth(first)
-}
-async function navigateMonth(offset) {
-  if (!editor.validateCompletion()) return
-  const next = months.value[months.value.indexOf(month.value) + offset]
-  if (!next) return
-  editor.park()
-  editor.reset()
-  month.value = next
-  if (mobile.value)
-    await router.replace({
-      query: { ...route.query, scheduleMonth: next, scheduleMode: mode.value },
-    })
-}
-
-watch(
-  () => [
-    route.query.scheduleMonth,
-    route.query.scheduleMode,
-    validRange.value,
-    mode.value,
-    mounted.value,
-  ],
-  ([target, targetMode]) => {
-    if (!mounted.value) return
-    if (target && ['weekly', 'monthly'].includes(targetMode) && targetMode !== mode.value) {
-      update((next) => {
-        next.activeMode = targetMode
-      })
-      return
-    }
-    if (
-      target &&
-      targetMode === mode.value &&
-      validRange.value &&
-      months.value.includes(target) &&
-      !workspaceOpen.value
-    )
-      void openMonth(target, '', false)
-    else if (!target && workspaceOpen.value && mobile.value) void closeMonth(true)
-  },
-  { immediate: true, flush: 'post' },
-)
-function viewportChange(event) {
-  if (workspaceOpen.value) void closeMonth()
-  mobile.value = event.matches
-}
-onMounted(() => {
-  media = window.matchMedia('(max-width: 650px)')
-  mobile.value = media.matches
-  mounted.value = true
-  media.addEventListener('change', viewportChange)
-})
+onMounted(() => document.addEventListener('pointerdown', outside))
 onBeforeUnmount(() => {
-  media?.removeEventListener('change', viewportChange)
+  reader?.abort()
+  document.removeEventListener('pointerdown', outside)
 })
 </script>
 
 <template>
   <section
+    ref="root"
     class="rh-schedule"
     aria-label="Recurring event schedule"
     data-error-key="repeatSchedule"
+    @pointerdown="dismissControls"
+    @keydown.esc="menuEscape"
   >
-    <div class="schedule-field">
-      <span class="schedule-label">How often does your event run?</span>
-      <div class="schedule-frequency" role="group" aria-label="How often">
-        <button
-          v-for="option in [
-            { key: 'weekly', label: 'Every week' },
-            { key: 'monthly', label: 'Every month' },
-          ]"
-          :key="option.key"
-          type="button"
-          :aria-pressed="mode === option.key"
-          @click="chooseMode(option.key)"
-        >
-          {{ option.label }}
-        </button>
-      </div>
-    </div>
-    <div class="schedule-dates">
-      <ScheduleDatePicker
-        :model-value="config.startDate"
-        :label="
-          mode === 'weekly' ? 'Start date for weekly events' : 'Start date for monthly events'
-        "
-        :minimum="today"
-        @update:model-value="changeStart"
-      />
-      <ScheduleDatePicker
-        :model-value="config.endDateExclusive"
-        :label="mode === 'weekly' ? 'End date for weekly events' : 'End date for monthly events'"
-        :disabled="!config.startDate"
-        :minimum="addCalendarDays(config.startDate, 1)"
-        :maximum="maximum"
-        :placeholder="config.startDate ? 'Choose date' : 'Choose start date first'"
-        @update:model-value="changeEnd"
-      />
+    <div
+      v-if="hasOtherSavedDates"
+      class="schedule-frequency schedule-list-heading"
+      role="group"
+      aria-label="Saved schedules"
+    >
+      <button
+        v-for="mode in ['weekly', 'monthly']"
+        :key="mode"
+        type="button"
+        :aria-pressed="schedule.activeMode === mode"
+        @click="chooseSavedMode(mode)"
+      >
+        {{ mode === 'weekly' ? 'Saved weekly dates' : 'Saved monthly dates' }}
+      </button>
     </div>
     <p v-if="error" class="schedule-error" role="alert">{{ error }}</p>
-    <template v-if="validRange">
-      <section class="schedule-overview">
-        <div class="schedule-row">
-          <h2>Your schedule</h2>
-          <button v-if="added.length" type="button" class="schedule-secondary" @click="addDays">
-            Add days
-          </button>
-        </div>
-        <p v-if="!added.length" class="schedule-muted">
-          No days added yet. Choose your event days and times.
-          <button type="button" class="schedule-link" @click="addDays">Add days here</button>
-        </p>
-        <ul v-else class="schedule-overview-list">
-          <li v-for="date in added" :key="date">
-            <div class="schedule-row">
+    <div v-if="groups.length" class="schedule-saved-list" aria-label="Event dates">
+      <div
+        v-for="group in groups"
+        :key="group.key"
+        class="schedule-saved-entry"
+        :data-schedule-date="group.dates[0]"
+      >
+        <div class="schedule-date-group">
+          <div class="schedule-date-summary">
+            <div class="schedule-date-badge" aria-hidden="true">
+              <small>{{ formatScheduleDate(group.dates[0], { month: 'short' }) }}</small
+              ><strong>{{ Number(group.dates[0].slice(-2)) }}</strong>
+            </div>
+            <div class="schedule-date-info">
               <strong>{{
-                formatScheduleDate(date, { weekday: 'long', day: 'numeric', month: 'long' })
+                config.days[group.dates[0]].name ||
+                formatScheduleDate(group.dates[0], {
+                  weekday: 'long',
+                  day: 'numeric',
+                  month: 'long',
+                  year: 'numeric',
+                })
               }}</strong>
+              <p v-if="config.days[group.dates[0]].name" class="schedule-muted">
+                {{ formatScheduleDate(group.dates[0]) }}
+              </p>
+              <p
+                v-for="slot in config.days[group.dates[0]].sessions"
+                :key="slot.startTime"
+                class="schedule-muted"
+              >
+                {{ formatScheduleSession(slot) }}
+              </p>
+              <p v-if="!config.days[group.dates[0]].sessions.length" class="schedule-muted">
+                No time selected
+              </p>
+              <p v-if="group.frequency" class="schedule-series-label">
+                {{ group.frequency === 'weekly' ? 'Weekly' : 'Monthly' }} ·
+                {{ group.dates.length }} dates
+              </p>
+            </div>
+            <div class="schedule-date-actions">
+              <details
+                v-if="
+                  !group.frequency &&
+                  group.dates[0] >= today &&
+                  config.days[group.dates[0]].sessions.length
+                "
+                :open="openControl === `menu-${group.dates[0]}`"
+                class="schedule-repeat-menu"
+                @focusout="leaveMenu"
+              >
+                <summary
+                  :aria-expanded="openControl === `menu-${group.dates[0]}`"
+                  @click.prevent="toggleControl(`menu-${group.dates[0]}`)"
+                >
+                  Repeat<ChevronDownIcon aria-hidden="true" />
+                </summary>
+                <div>
+                  <button
+                    v-for="frequency in ['weekly', 'monthly']"
+                    :key="frequency"
+                    type="button"
+                    @click="chooseRepeat(group.dates[0], frequency)"
+                  >
+                    {{ frequency === 'weekly' ? 'Weekly' : 'Monthly'
+                    }}<small>{{
+                      frequency === 'weekly'
+                        ? `Every ${formatScheduleDate(group.dates[0], { weekday: 'long' })}`
+                        : `On day ${Number(group.dates[0].slice(-2))} of each month`
+                    }}</small>
+                  </button>
+                </div>
+              </details>
+              <button
+                type="button"
+                class="schedule-icon schedule-close"
+                :aria-label="`Edit ${formatScheduleDate(group.dates[0])}`"
+                @click="openDate(group.dates[0])"
+              >
+                <PencilSquareIcon />
+              </button>
+              <button
+                type="button"
+                class="schedule-icon schedule-close"
+                :disabled="group.dates[0] < today"
+                :aria-label="`Remove ${formatScheduleDate(group.dates[0])}`"
+                @click="removeDate(group.dates[0])"
+              >
+                <TrashIcon />
+              </button>
+            </div>
+          </div>
+          <div v-if="group.frequency" class="schedule-series-children">
+            <div v-for="date in group.dates.slice(1)" :key="date" class="schedule-series-child">
+              <div class="schedule-child-info">
+                <strong>{{
+                  config.days[date].name ||
+                  formatScheduleDate(date, {
+                    weekday: 'short',
+                    day: 'numeric',
+                    month: 'short',
+                    year: 'numeric',
+                  })
+                }}</strong>
+                <p v-if="config.days[date].name" class="schedule-muted">
+                  {{ formatScheduleDate(date) }}
+                </p>
+                <p
+                  v-for="slot in config.days[date].sessions"
+                  :key="slot.startTime"
+                  class="schedule-muted"
+                >
+                  {{ formatScheduleSession(slot) }}
+                </p>
+              </div>
               <div class="schedule-day-actions">
                 <button
                   type="button"
-                  class="schedule-link"
+                  class="schedule-icon schedule-close"
                   :aria-label="`Edit ${formatScheduleDate(date)}`"
-                  @click="openMonth(date.slice(0, 7), date)"
+                  @click="openDate(date)"
                 >
-                  Edit
-                </button>
-                <button
+                  <PencilSquareIcon /></button
+                ><button
                   type="button"
                   class="schedule-icon schedule-close"
-                  :aria-label="`Remove ${formatScheduleDate(date)} from your schedule`"
                   :disabled="date < today"
-                  @click="removeOverviewDay(date)"
+                  :aria-label="`Remove ${formatScheduleDate(date)}`"
+                  @click="removeDate(date)"
                 >
-                  <XMarkIcon />
+                  <TrashIcon />
                 </button>
               </div>
             </div>
-            <p v-if="!config.days[date].sessions.length" class="schedule-muted">No time selected</p>
-            <p
-              v-for="slot in config.days[date].sessions"
-              :key="`${slot.startTime}-${slot.endTime}`"
-            >
-              {{ formatSessionTime(slot.startTime) }} to {{ formatSessionTime(slot.endTime) }}
-            </p>
-          </li>
-        </ul>
-      </section>
-      <p class="schedule-muted">
-        Add days and times, then save your event.
-      </p>
-    </template>
-    <Teleport to="body">
-      <dialog
-        ref="monthDialog"
-        class="rh-schedule schedule-month-dialog"
-        :class="{ 'schedule-mobile-page': mobile }"
-        aria-labelledby="schedule-month-title"
-        @cancel.prevent="closeMonth()"
-      >
-        <header class="schedule-dialog-head">
-          <button
-            v-if="mobile"
-            type="button"
-            class="schedule-icon"
-            aria-label="Back to event"
-            @click="closeMonth()"
-          >
-            <ChevronLeftIcon />
-          </button>
-          <div>
-            <h2 id="schedule-month-title">
-              {{
-                month ? formatScheduleDate(`${month}-01`, { month: 'long', year: 'numeric' }) : ''
-              }}
-            </h2>
-            <p>Choose your event days.</p>
           </div>
-          <button
-            v-if="!mobile"
-            type="button"
-            class="schedule-icon"
-            aria-label="Close month"
-            @click="closeMonth()"
-          >
-            <XMarkIcon />
-          </button>
-        </header>
-        <div class="schedule-workspace">
-          <section class="schedule-calendar-pane">
-            <p class="schedule-muted">
-              {{ formatScheduleDate(config.startDate) }} to
-              {{ formatScheduleDate(config.endDateExclusive) }}
-            </p>
-            <div class="schedule-month-nav">
+        </div>
+        <ScheduleRepeatEditor
+          v-if="panel === 'repeat' && sourceDate === group.dates[0]"
+          :title="repeatTitle"
+          :source-date="sourceDate"
+          :frequency="repeat.frequency"
+          :until="repeat.until"
+          :maximum="maximum"
+          :customize="repeat.customize"
+          :dates="previewDates"
+          :sessions-for="slotsFor"
+          :open-control="openControl"
+          :error="message"
+          @update:until="repeat.until = $event"
+          @update:customize="repeat.customize = $event"
+          @toggle-control="toggleControl"
+          @set-time="setRepeatTime"
+          @cancel="close"
+          @save="saveRepeat"
+        />
+      </div>
+    </div>
+
+    <section
+      v-if="panel === 'date'"
+      class="schedule-date-editor"
+      aria-label="Event date"
+      @keydown.enter="dateEnter"
+    >
+      <p v-if="readOnly" class="schedule-muted schedule-inline-hint">
+        Past dates stay in your schedule. You can’t change them here.
+      </p>
+      <fieldset
+        id="schedule-date-title"
+        tabindex="-1"
+        aria-label="Event date details"
+        :disabled="readOnly || readingImage"
+      >
+        <div class="schedule-inline-fields">
+          <ScheduleDatePicker
+            v-model="draft.date"
+            label="Date"
+            :disabled="readOnly || readingImage"
+            :minimum="today"
+            :maximum="maximum"
+            :open="openControl === 'date-calendar'"
+            @toggle="toggleControl('date-calendar')"
+          />
+          <div class="schedule-sessions">
+            <div v-for="(slot, index) in draft.sessions" :key="index" class="schedule-session">
+              <ScheduleTimeDropdown
+                v-for="field in ['startTime', 'endTime']"
+                :key="field"
+                :model-value="slot[field]"
+                :label="field === 'startTime' ? 'Start time' : 'End time'"
+                :anchor="slot.startTime"
+                v-bind="sessionTimeBounds(draft.sessions, index, field)"
+                :open="openControl === `date-${index}-${field}`"
+                @toggle="toggleControl(`date-${index}-${field}`)"
+                @update:model-value="setTime(index, field, $event)"
+              />
               <button
+                v-if="draft.sessions.length > 1"
                 type="button"
-                class="schedule-icon"
-                aria-label="Previous month"
-                :disabled="month === months[0]"
-                @click="navigateMonth(-1)"
+                class="schedule-icon schedule-close"
+                :aria-label="`Remove time ${index + 1}`"
+                @click="removeTime(index)"
               >
-                <ChevronLeftIcon />
-              </button>
-              <strong>{{
-                month ? formatScheduleDate(`${month}-01`, { month: 'long', year: 'numeric' }) : ''
-              }}</strong>
-              <button
-                type="button"
-                class="schedule-icon"
-                aria-label="Next month"
-                :disabled="month === months[months.length - 1]"
-                @click="navigateMonth(1)"
-              >
-                <ChevronRightIcon />
+                <XMarkIcon />
               </button>
             </div>
-            <ScheduleCalendar
-              v-if="month"
-              :month="month"
-              :minimum="minimumDay"
-              :maximum="addCalendarDays(config.endDateExclusive, -1)"
-              :days="config.days"
-              :drafts="config.drafts"
-              :active="editor.selected"
-              :preview="editor.previewDates"
-              @select="selectDay"
+          </div>
+        </div>
+        <div class="schedule-occurrence-options">
+          <div class="schedule-occurrence-tools">
+            <label class="schedule-check"
+              ><input v-model="draft.customize" type="checkbox" />Customize this occurrence</label
+            >
+            <button
+              v-if="draft.sessions.length < 24"
+              type="button"
+              class="schedule-link"
+              :disabled="!canAddTime"
+              @click="addTime"
+            >
+              Add another time for the same day
+            </button>
+          </div>
+          <div v-if="draft.customize" class="schedule-occurrence-custom">
+            <label class="schedule-label" for="occurrence-name">Event name (optional)</label
+            ><input
+              id="occurrence-name"
+              v-model="draft.name"
+              type="text"
+              maxlength="100"
+              class="schedule-name-input"
+              placeholder="Use original event name"
             />
-            <p class="schedule-muted">Highlighted dates are your event days.</p>
-          </section>
-          <section v-show="!mobile" ref="desktopHost" class="schedule-editor-pane"></section>
+            <label class="schedule-label" for="occurrence-cover">Event cover (optional)</label>
+            <div class="schedule-cover-upload">
+              <img
+                v-if="draft.coverImage"
+                :src="draft.coverImage"
+                alt="Cover for this event date"
+                class="schedule-cover-preview"
+              /><input
+                id="occurrence-cover"
+                type="file"
+                accept="image/jpeg,image/png,image/gif,image/webp"
+                @change="uploadCover"
+              /><button
+                v-if="draft.coverImage"
+                type="button"
+                class="schedule-link"
+                @click="draft.coverImage = ''"
+              >
+                Remove
+              </button>
+            </div>
+          </div>
         </div>
-        <footer class="schedule-dialog-foot">
-          <p role="status">
-            {{ daysThisMonth.length }} event days · {{ sessionsThisMonth }} times<span
-              v-if="unfinishedThisMonth.length"
-            >
-              · {{ unfinishedThisMonth.length }} unfinished</span
-            >
-          </p>
-          <button
-            v-if="!editor.selected || mobile"
-            type="button"
-            class="schedule-secondary"
-            @click="closeMonth()"
-          >
-            Done
-          </button>
-        </footer>
-      </dialog>
-      <dialog
-        ref="dayDialog"
-        class="rh-schedule schedule-day-dialog"
-        aria-label="Event day times"
-        @cancel.prevent="closeDay"
-      >
-        <header class="schedule-day-close">
-          <button type="button" class="schedule-icon" aria-label="Close day" @click="closeDay">
-            <XMarkIcon />
-          </button>
-        </header>
-        <div ref="mobileHost"></div>
-      </dialog>
-      <Teleport
-        v-if="workspaceOpen && desktopHost && mobileHost"
-        :to="mobile ? mobileHost : desktopHost"
-        ><ScheduleDayEditor :editor="editor" @done="finishDay" @removed="dayDialog?.close()"
-      /></Teleport>
-      <dialog
-        ref="confirmDialog"
-        class="rh-schedule schedule-confirm-dialog"
-        aria-label="Replace existing times"
-        @cancel.prevent="cancelBulk"
-      >
-        <h2>Replace the times on your other added days?</h2>
-        <p>
-          This replaces different times and unfinished changes on your other days.
-        </p>
-        <div class="schedule-save-row">
-          <button type="button" class="schedule-primary" @click="confirmBulk">Replace times</button
-          ><button type="button" class="schedule-secondary" @click="cancelBulk">
-            Keep existing times
-          </button>
-        </div>
-      </dialog>
-    </Teleport>
+      </fieldset>
+      <p v-if="message" class="schedule-error" role="alert">{{ message }}</p>
+      <div class="schedule-inline-actions">
+        <button v-if="groups.length" type="button" class="schedule-link" @click="close">
+          Cancel</button
+        ><button type="button" class="schedule-primary" :disabled="readingImage" @click="saveDate">
+          {{
+            readingImage
+              ? 'Preparing cover…'
+              : readOnly
+                ? 'Done'
+                : editing
+                  ? 'Save changes'
+                  : 'Add date'
+          }}
+        </button>
+      </div>
+    </section>
+    <div v-if="!panel && groups.length" class="schedule-inline-footer">
+      <button ref="addButton" type="button" class="schedule-link" @click="openDate()">
+        Add another date</button
+      ><button type="button" class="schedule-primary" @click="finish">Done</button>
+    </div>
+    <p v-if="status" class="schedule-muted schedule-inline-status" role="status">{{ status }}</p>
+    <p class="schedule-muted schedule-list-note">
+      Your dates are saved when you save your event. Publishing recurring events isn’t available
+      yet.
+    </p>
   </section>
 </template>
 <style src="@/styles/recurring-schedule.css"></style>

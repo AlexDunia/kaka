@@ -11,7 +11,7 @@ try {
   const { buildCreateEventPayload } = await server.ssrLoadModule('/src/services/createEventService.js')
   const { generateOccurrences, scheduleHasOverlap } = await server.ssrLoadModule('/src/utils/recurrenceSchedule.js')
   const warnings = []
-  async function render(frequency, mode = 'on_date', type = 'recurring') {
+  async function render(frequency, mode = 'on_date', type = 'recurring', seedTiming = true) {
     let state
     const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', name: 'home', component: {} }, { path: '/create-event', name: 'CreateEvent', component: {} }] })
     await router.push('/create-event')
@@ -21,8 +21,10 @@ try {
     app.mixin({ created() {
       if (this.$.type.__name !== 'CreateEvent') return
       state = this.$.setupState
-      state.form.startsAt = new Date(2027, 0, 26, 18, 0)
-      state.form.endsAt = new Date(2027, 0, 26, 22, 0)
+      if (seedTiming) {
+        state.form.startsAt = new Date(2027, 0, 26, 18, 0)
+        state.form.endsAt = new Date(2027, 0, 26, 22, 0)
+      }
       // This regression suite exercises existing saved rule-based schedules.
       state.legacyScheduleLoaded = type === 'recurring'
       state.selectEventType(type)
@@ -33,6 +35,26 @@ try {
     } })
     return { html: await renderToString(app), state }
   }
+  const fresh = await render(null, 'on_date', 'one_time', false)
+  assert.equal(fresh.state.form.startsAt, null)
+  assert.equal(fresh.state.form.endsAt, null)
+  assert.ok(!fresh.html.includes('Duration:'))
+  assert.equal(buildCreateEventPayload(fresh.state.form).startsAtLocal, null)
+  assert.equal(buildCreateEventPayload(fresh.state.form).endsAtLocal, null)
+  fresh.state.form.startsAt = new Date(2027, 0, 26, 18)
+  assert.equal(fresh.state.eventDurationLabel, '', 'a start alone cannot establish duration')
+  fresh.state.form.endsAt = new Date(2027, 0, 26, 22)
+  assert.equal(fresh.state.eventDurationLabel, '4 hours')
+  fresh.state.form.endsAt = new Date(2027, 0, 26, 17)
+  assert.equal(fresh.state.eventDurationLabel, '', 'invalid timing has no duration')
+  fresh.state.form.startsAt = null
+  assert.equal(fresh.state.eventDurationLabel, '', 'an end alone cannot establish duration')
+  fresh.state.hydrateEventForm({ eventType: 'one_time', timeZone: 'Africa/Lagos',
+    startsAtLocal: '2027-01-26T18:00:00', endsAtLocal: '2027-01-27T22:00:00' })
+  assert.equal(fresh.state.eventDurationLabel, '1 day, 4 hours', 'saved event dates still establish duration')
+  const refreshed = await render(null, 'on_date', 'one_time', false)
+  assert.ok(!refreshed.html.includes('Duration:'), 'a fresh page never invents a duration')
+  console.log('PASS blank new-event dates, partial/invalid timing, confirmed duration, saved-event hydration and fresh-page duration')
   const initial = await render(null)
   assert.ok(initial.html.includes('How often?'))
   assert.ok(!initial.html.includes('Stop repeating'))
@@ -146,10 +168,13 @@ try {
   assert.deepEqual(changedDays.state.cells.filter(day => day?.scheduled).map(day => day.day), [2, 9])
   const invalidRange = await renderCalendar({ startDate: '2027-02-10', endDate: '2027-02-01', weekdays: [1] })
   assert.equal(invalidRange.state.cells.length, 0)
-  assert.ok(invalidRange.html.includes('Choose an overall start date'))
+  assert.ok(invalidRange.html.includes('Choose a start and end date to see your schedule.'))
   const oneTime = await render(null, 'on_date', 'one_time')
   assert.ok(!oneTime.html.includes('How often?'))
-  assert.ok(oneTime.html.includes('Select start date and time'))
+  assert.ok(oneTime.html.includes('Start date') && oneTime.html.includes('End date'))
+  assert.ok(!oneTime.html.includes('Customize this occurrence'))
+  assert.ok(!oneTime.html.includes('Add another time for the same day'))
+  assert.ok(!oneTime.html.includes('Add date'))
   assert.deepEqual(warnings, [])
   console.log('PASS recurring controls, weekly calendar/navigation, overall date ranges, daily/weekly/monthly schedules, invalid input, overlap and unchanged payload')
 } finally {

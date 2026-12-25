@@ -1,0 +1,504 @@
+/* Basics owns its form rhythm. Keep this scoped so other creation steps retain
+   their presentation. Global typography uses !important for paragraphs; the
+   matching rules below restore the design system's helper and error hierarchy. */
+#app .create-event-page.basics-active,
+#app .create-event-page .basics-screen {
+  --basics-canvas: var(--ds-color-canvas);
+  --basics-surface: var(--ds-color-surface);
+  --basics-field: var(--ds-color-surface);
+  --basics-edge: var(--ds-color-border);
+  --basics-input-edge: var(--ds-color-border-control);
+  --basics-card-edge: var(--ds-color-border-card);
+  --basics-heading: var(--ds-color-text);
+}
+
+#app .create-event-page.is-light.basics-active,
+#app .create-event-page.is-light .basics-screen {
+  --basics-canvas: color-mix(in srgb, var(--ds-color-surface-subtle) 42%, var(--ds-color-surface));
+  --basics-field: color-mix(in srgb, var(--ds-color-surface-subtle) 16%, var(--ds-color-surface));
+  --basics-edge: color-mix(in srgb, var(--ds-color-text) 8%, transparent);
+  --basics-input-edge: color-mix(in srgb, var(--ds-color-text) 12%, transparent);
+  --basics-card-edge: color-mix(in srgb, var(--ds-color-text) 8%, transparent);
+  --basics-heading: color-mix(in srgb, var(--ds-color-text) 72%, var(--ds-color-logo-ink));
+}
+
+#app .create-event-page.is-dark.basics-active,
+#app .create-event-page.is-dark .basics-screen {
+  --ds-color-surface: var(--color-surface);
+  --ds-color-surface-subtle: var(--color-tab-bg);
+  --ds-color-text: var(--color-text);
+  --ds-color-text-secondary: var(--color-muted);
+  --ds-color-text-muted: var(--color-muted);
+  --ds-color-border: var(--color-border);
+  --ds-color-border-control: var(--color-border);
+  --ds-color-border-card: var(--color-border);
+  --ds-color-brand: var(--color-accent);
+  --ds-color-selection-soft: color-mix(in srgb, var(--color-accent) 12%, var(--color-surface));
+  --ds-color-selection-border: color-mix(in srgb, var(--color-accent) 30%, var(--color-border));
+  --ds-color-action: var(--color-text);
+  --ds-color-action-hover: color-mix(in srgb, var(--color-text) 90%, var(--color-surface));
+  --ds-color-on-action: var(--color-surface);
+}
+
+#app .create-event-page .basics-screen {
+  gap: var(--ds-space-32);
+  color: var(--ds-color-text);
+}
+
+#app .create-event-page.basics-active {
+  background: var(--basics-canvas);
+}
+
+#app .create-event-page.basics-active .ce-wrap {
+  padding-block: var(--ds-space-48) var(--ds-space-64);
+}
+
+#app .create-event-page.basics-active .create-event-intro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-32);
+  margin-bottom: var(--ds-space-40);
+}
+
+#app .create-event-page.basics-active .basics-page-heading h1 {
+  margin: 0 0 var(--ds-space-12) !important;
+  color: var(--basics-heading);
+  font-size: 24px !important;
+  line-height: 1.25 !important;
+  letter-spacing: -0.025em !important;
+}
+
+#app .create-event-page.basics-active .basics-page-heading h1 em {
+  color: var(--ds-color-brand);
+  font-style: italic;
+}
+
+#app .create-event-page.basics-active .basics-page-heading .rh-auth-emoji {
+  width: 20px !important;
+  height: 20px !important;
+  margin-inline-end: 0;
+}
+
+#app .create-event-page.basics-active .basics-page-heading p {
+  max-width: 52ch;
+  margin: 0 !important;
+  color: var(--ds-color-text-secondary);
+  font-size: var(--ds-size-body) !important;
+  line-height: 1.65 !important;
+}
+
+#app .create-event-page .basics-screen p {
+  margin: 0 !important;
+}
+
+#app .create-event-page .basics-screen .ce-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-48);
+  padding: var(--ds-space-48) var(--ds-rhythm-card-padding);
+  border-radius: var(--ds-radius-overlay);
+  border: 1px solid var(--basics-card-edge);
+  background: var(--basics-surface);
+  box-shadow: 0 2px 8px rgb(17 24 39 / 0.015);
+}
+
+#app .create-event-page .basics-screen .ce-card .field {
+  gap: var(--ds-space-12);
+  margin-bottom: 0;
+}
+
+#app .create-event-page .basics-screen .basics-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-32);
+  min-width: 0;
+}
+
+#app .create-event-page .basics-screen .basics-section-heading {
+  margin: 0 0 calc(-1 * var(--ds-space-12)) !important;
+  color: var(--basics-heading);
+  font-size: var(--ds-size-body) !important;
+  line-height: 1.5 !important;
+  letter-spacing: normal !important;
+}
+
+#app .create-event-page .basics-screen .basics-section--schedule {
+  gap: var(--ds-space-24);
+}
+
+#app .create-event-page .basics-screen .basics-section--schedule .basics-section-heading {
+  margin-bottom: 0 !important;
+}
+
+#app .create-event-page .basics-screen .basics-section--category {
+  gap: var(--ds-space-20);
+}
+
+#app .create-event-page .basics-screen .basics-section--category .basics-section-heading {
+  margin-bottom: 0 !important;
+}
+
+#app .create-event-page .basics-screen .two-col {
+  gap: var(--ds-space-24);
+}
+
+#app .create-event-page .basics-screen .divider {
+  justify-content: flex-start;
+  margin: var(--ds-space-32) 0 var(--ds-space-16);
+}
+
+#app .create-event-page .basics-screen .divider::before,
+#app .create-event-page .basics-screen .divider::after {
+  display: none;
+}
+
+#app .create-event-page .basics-screen .divider span {
+  color: var(--ds-color-text);
+  font-size: var(--ds-size-body);
+  font-weight: var(--ds-weight-semibold);
+  line-height: 1.5;
+}
+
+#app .create-event-page .basics-screen :is(label, .schedule-label, .recurrence-label) {
+  color: var(--ds-color-text-secondary);
+  font-size: var(--ds-size-label);
+  font-weight: var(--ds-weight-semibold);
+  line-height: 1.5;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+#app .create-event-page .basics-screen .schedule-label {
+  margin-bottom: var(--ds-space-12);
+}
+
+#app .create-event-page .basics-screen label span {
+  margin-inline-start: var(--ds-space-4);
+  color: var(--ds-color-text-muted);
+  font-weight: var(--ds-weight-regular);
+}
+
+#app
+  .create-event-page
+  .basics-screen
+  :is(
+    .field-input,
+    .category-trigger,
+    .schedule-date-button,
+    .schedule-time-field,
+    .schedule-name-input
+  ) {
+  box-sizing: border-box;
+  min-height: 48px;
+  padding: var(--ds-space-12);
+  border: 1px solid var(--basics-input-edge);
+  border-radius: var(--ds-radius-control);
+  background: var(--basics-field);
+  color: var(--ds-color-text);
+  font-size: var(--ds-size-body);
+  font-weight: var(--ds-weight-regular);
+  line-height: 1.5;
+  letter-spacing: normal;
+}
+
+#app .create-event-page .basics-screen .schedule-time-field strong {
+  font-size: var(--ds-size-body);
+  font-weight: var(--ds-weight-regular);
+}
+
+#app .create-event-page .basics-screen .field-input::placeholder {
+  color: var(--ds-color-text-muted);
+  opacity: 1;
+}
+
+#app .create-event-page .basics-screen :is(input, select, button, summary):focus-visible {
+  outline: 2px solid var(--ds-color-brand) !important;
+  outline-offset: 3px;
+}
+
+#app
+  .create-event-page
+  .basics-screen
+  :is(.field-input, .category-trigger, .schedule-date-button, .schedule-time-field):focus-visible {
+  border-color: var(--ds-color-brand) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ds-color-brand) 10%, transparent) !important;
+}
+
+#app .create-event-page .basics-screen :is(.field-input, .category-trigger).error {
+  border-color: var(--ds-color-danger) !important;
+}
+
+#app .create-event-page .basics-screen :is(.pill-row, .schedule-frequency, .repeat-frequency-row) {
+  gap: var(--ds-space-8);
+}
+
+#app .create-event-page .basics-screen .event-type-options {
+  margin-bottom: var(--ds-space-8);
+}
+
+#app
+  .create-event-page
+  .basics-screen
+  :is(.pill, .repeat-frequency-pill, .schedule-primary, .schedule-secondary) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ds-space-8);
+  min-height: 48px;
+  padding: var(--ds-space-12) var(--ds-space-16);
+  border-radius: var(--ds-radius-control);
+  font-size: var(--ds-size-body);
+  font-weight: var(--ds-weight-medium);
+  line-height: 1.5;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+#app .create-event-page .basics-screen :is(.pill, .repeat-frequency-pill) {
+  min-height: 44px;
+  padding-block: var(--ds-space-8);
+  border: 1px solid var(--basics-edge);
+  background: var(--basics-surface);
+  color: var(--ds-color-text-secondary);
+}
+
+#app .create-event-page .basics-screen :is(.pill, .repeat-frequency-pill).selected {
+  border-color: var(--ds-color-selection-border);
+  background: var(--ds-color-selection-soft);
+  color: var(--ds-color-brand);
+}
+
+#app .create-event-page.is-light .basics-screen :is(.pill, .repeat-frequency-pill).selected {
+  border-color: color-mix(in srgb, var(--ds-color-brand) 14%, transparent);
+  background: color-mix(in srgb, var(--ds-color-brand) 2%, var(--basics-surface));
+}
+
+#app .create-event-page .basics-screen :is(.pill, .repeat-frequency-pill):not(.selected):hover {
+  border-color: color-mix(in srgb, var(--ds-color-text) 16%, transparent);
+  background: var(--ds-color-surface-subtle);
+  color: var(--ds-color-text);
+}
+
+#app
+  .create-event-page
+  .basics-screen
+  :is(
+    .help,
+    .error-text,
+    .schedule-muted,
+    .schedule-error,
+    .schedule-series-label,
+    .schedule-session-status
+  ) {
+  font-size: var(--ds-size-small) !important;
+  line-height: 1.5 !important;
+}
+
+#app .create-event-page .basics-screen :is(.help, .schedule-muted, .schedule-session-status) {
+  color: var(--ds-color-text-secondary);
+}
+
+#app .create-event-page .basics-screen :is(.error-text, .schedule-error) {
+  color: var(--ds-color-danger);
+}
+
+#app .create-event-page .basics-screen .schedule-error,
+#app .create-event-page .basics-screen .schedule-inline-hint,
+#app .create-event-page .basics-screen .schedule-inline-status {
+  margin-top: var(--ds-space-8) !important;
+}
+
+#app .create-event-page .basics-screen .schedule-list-note {
+  margin-top: var(--ds-space-16) !important;
+}
+
+#app .create-event-page .basics-screen .event-duration {
+  margin: calc(-1 * var(--ds-space-12)) 0 0;
+  padding: var(--ds-space-12);
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-color-surface-subtle);
+  color: var(--ds-color-text-secondary);
+}
+
+#app .create-event-page .basics-screen :is(.schedule-inline-fields, .schedule-sessions) {
+  gap: var(--ds-space-24);
+}
+
+#app .create-event-page .basics-screen .one-time-timing .schedule-time-control {
+  margin-top: var(--ds-space-24);
+}
+
+#app .create-event-page .basics-screen :is(.schedule-inline-card, .schedule-date-summary) {
+  padding: var(--ds-space-16);
+}
+
+#app .create-event-page .basics-screen :is(.schedule-inline-actions, .schedule-inline-footer) {
+  gap: var(--ds-space-16);
+  margin-top: var(--ds-space-16);
+}
+
+#app
+  .create-event-page
+  .basics-screen
+  :is(.category-menu, .venue-results, .schedule-time-picker, .schedule-date-dropdown) {
+  border: 1px solid var(--basics-edge);
+  border-radius: var(--ds-radius-card);
+  background: var(--basics-surface);
+  box-shadow: 0 8px 24px rgb(17 24 39 / 0.08);
+}
+
+#app
+  .create-event-page
+  .basics-screen
+  :is(.category-option, .venue-results button, .schedule-time-options button) {
+  min-height: 40px;
+  padding: var(--ds-space-8) var(--ds-space-12);
+  font-size: var(--ds-size-body);
+  line-height: 1.5;
+}
+
+/* Smaller artwork keeps the control and its value in the foreground. */
+#app
+  .create-event-page
+  .basics-screen
+  :is(.pill, .category-option, .input-with-icon, .create-event-icon-field, .rh-schedule)
+  svg {
+  width: 16px;
+  height: 16px;
+  flex-basis: 16px;
+  flex-shrink: 0;
+  stroke-width: 1.5;
+}
+
+#app
+  .create-event-page
+  .basics-screen
+  :is(.category-trigger, .schedule-date-button, .schedule-time-field)
+  > svg,
+#app .create-event-page .basics-screen .create-event-icon-field .select-chevron {
+  width: 12px;
+  height: 12px;
+  flex-basis: 12px;
+}
+
+#app .create-event-page .basics-screen .input-with-icon > svg,
+#app .create-event-page .basics-screen .create-event-icon-field .field-symbol {
+  left: var(--ds-space-12);
+}
+
+#app .create-event-page .basics-screen .input-with-icon > input,
+#app .create-event-page .basics-screen .create-event-icon-field > .field-input {
+  padding-inline-start: var(--ds-space-40);
+}
+
+#app .create-event-page.basics-active .preview-toggle {
+  gap: var(--ds-space-8);
+  margin: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+#app .create-event-page.basics-active .nav-actions {
+  margin-top: var(--ds-space-32);
+}
+
+#app .create-event-page.basics-active :is(.ghost-btn, .preview-btn) {
+  min-height: 40px;
+  padding: var(--ds-space-8) var(--ds-space-16);
+  border: 1px solid var(--basics-edge);
+  border-radius: var(--ds-radius-control);
+  background: var(--basics-surface);
+  color: var(--ds-color-text);
+  font-size: var(--ds-size-body);
+  font-weight: var(--ds-weight-medium);
+  line-height: 1.5;
+}
+
+/* Saving a draft is secondary to completing the current step. The shared action
+   rule uses !important, so override it only within the Basics header. */
+#app .create-event-page.basics-active .ce-header .ghost-btn:not(:disabled) {
+  border-color: var(--basics-edge) !important;
+  background: var(--basics-surface) !important;
+  color: var(--ds-color-text) !important;
+}
+
+#app .create-event-page.basics-active .ce-header .ghost-btn:hover:not(:disabled) {
+  background: var(--ds-color-surface-subtle) !important;
+}
+
+#app .create-event-page.basics-active .preview-col {
+  gap: var(--ds-space-20);
+}
+
+#app .create-event-page.basics-active .primary-btn {
+  min-height: 48px;
+  padding: var(--ds-space-12) var(--ds-space-16);
+  border-radius: var(--ds-radius-control);
+  font-size: var(--ds-size-body);
+  line-height: 1.5;
+}
+
+#app .create-event-page.basics-active .primary-btn:not(:disabled) {
+  background: var(--ds-color-action);
+  color: var(--ds-color-on-action);
+}
+
+#app .create-event-page.basics-active .primary-btn:not(:disabled):hover {
+  background: var(--ds-color-action-hover);
+  transform: none;
+  box-shadow: none;
+}
+
+#app .create-event-page.basics-active .side-label {
+  padding: 0;
+  letter-spacing: normal;
+}
+
+#app .create-event-page.basics-active .tip-card {
+  padding: var(--ds-space-20);
+  border: 1px solid var(--basics-card-edge);
+  border-radius: var(--ds-radius-card);
+  background: var(--basics-surface);
+  box-shadow: none;
+}
+
+#app .create-event-page.basics-active .tip-card p {
+  margin: var(--ds-space-8) 0 0 !important;
+  font-size: var(--ds-size-small) !important;
+  line-height: 1.5 !important;
+}
+
+#app .create-event-page.basics-active .ce-header :is(.ce-header-back, .theme-btn) > svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+#app .create-event-page.basics-active .preview-col .event-card__content p > svg {
+  width: 16px !important;
+  height: 16px !important;
+  flex: 0 0 16px !important;
+}
+
+@media (max-width: 650px) {
+  #app .create-event-page .basics-screen .ce-card {
+    gap: var(--ds-space-40);
+    padding: var(--ds-space-32) var(--ds-space-24);
+  }
+
+  #app .create-event-page.basics-active .ce-wrap {
+    padding-top: var(--ds-space-32);
+  }
+
+  #app .create-event-page.basics-active .create-event-intro {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: var(--ds-space-24);
+    margin-bottom: var(--ds-space-32);
+  }
+
+  #app .create-event-page.basics-active .preview-toggle {
+    justify-content: flex-start;
+  }
+}

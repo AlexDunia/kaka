@@ -9,50 +9,64 @@
         :placeholder="placeholder"
         :value="formattedValue"
         @click="openPicker"
+        @keydown.enter.prevent="openPicker"
+        @keydown.space.prevent="openPicker"
+        aria-haspopup="dialog"
+        :aria-expanded="isPickerOpen"
+        :aria-invalid="Boolean(error)"
         class="datetime-input"
         :class="{ 'is-placeholder': !modelValue }"
       />
-      <button type="button" @click="openPicker" class="calendar-icon-btn">
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          width="20"
-          height="20"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        ><image :href="pngIconUrl('calendar')" width="24" height="24" preserveAspectRatio="xMidYMid meet" /></svg>
+      <button
+        type="button"
+        @click="openPicker"
+        class="calendar-icon-btn"
+        aria-label="Choose date and time"
+      >
+        <CalendarDaysIcon aria-hidden="true" />
       </button>
     </div>
     <p v-if="error" class="error-message">{{ error }}</p>
 
     <Teleport to="body">
-      <Transition name="rh-popup" appear><div data-popup-overlay v-if="isPickerOpen" class="datetime-picker-modal-overlay" @click.self="closePicker">
-        <div data-popup-panel class="datetime-picker-modal">
-          <DateTimePicker
-            :title="modalTitle"
-            :initial-date-time="modelValue || new Date()"
-            :min-date="minDate"
-            :min-date-time="minDateTime"
-            :max-date="maxDate"
-            :max-date-time="maxDateTime"
-            :use12-hour-format="use12HourFormat"
-            :invalid-time-message="invalidTimeMessage"
-            @update:date-time="updateDateTime"
-            @close="closePicker"
-          />
-        </div>
-      </div></Transition>
+      <Transition name="rh-popup" appear
+        ><div
+          data-popup-overlay
+          v-if="isPickerOpen"
+          class="datetime-picker-modal-overlay"
+          @click.self="closePicker"
+        >
+          <div
+            ref="pickerPanel"
+            data-popup-panel
+            class="datetime-picker-modal"
+            role="dialog"
+            aria-modal="true"
+            :aria-label="modalTitle"
+            @keydown="handlePickerKeydown"
+          >
+            <DateTimePicker
+              :title="modalTitle"
+              :initial-date-time="modelValue || new Date()"
+              :min-date="minDate"
+              :min-date-time="minDateTime"
+              :max-date="maxDate"
+              :max-date-time="maxDateTime"
+              :use12-hour-format="use12HourFormat"
+              :invalid-time-message="invalidTimeMessage"
+              @update:date-time="updateDateTime"
+              @close="closePicker"
+            />
+          </div></div
+      ></Transition>
     </Teleport>
   </div>
 </template>
 
 <script setup>
-import { pngIconUrl } from '@/constants/pngIcons'
+import { CalendarDaysIcon } from '@heroicons/vue/24/outline'
 import { toLocalDateTimeString } from '@/utils/eventDateTime'
-import { ref, computed } from 'vue'
+import { ref, computed, nextTick } from 'vue'
 import { v4 as uuidv4 } from 'uuid'
 import DateTimePicker from './DateTimePicker.vue'
 
@@ -75,7 +89,7 @@ const props = defineProps({
   },
   modalTitle: {
     type: String,
-    default: 'Select Date & Time',
+    default: 'Select date and time',
   },
   dateFormat: {
     type: String,
@@ -114,6 +128,8 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue'])
 
 const isPickerOpen = ref(false)
+const pickerPanel = ref(null)
+let pickerTrigger = null
 const id = ref(`datetime-picker-${uuidv4()}`)
 
 const formattedValue = computed(() => {
@@ -155,12 +171,40 @@ const formattedValue = computed(() => {
   }
 })
 
-function openPicker() {
+async function openPicker() {
+  pickerTrigger = document.activeElement
   isPickerOpen.value = true
+  await nextTick()
+  const initialFocus =
+    pickerPanel.value?.querySelector('.day-cell.selected:not(:disabled)') ||
+    pickerPanel.value?.querySelector('button:not(:disabled)')
+  initialFocus?.focus({ preventScroll: true })
 }
 
 function closePicker() {
   isPickerOpen.value = false
+  pickerTrigger?.focus({ preventScroll: true })
+}
+
+function handlePickerKeydown(event) {
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    event.stopPropagation()
+    closePicker()
+    return
+  }
+  if (event.key !== 'Tab') return
+  const buttons = pickerPanel.value?.querySelectorAll('button:not(:disabled)')
+  if (!buttons?.length) return
+  const first = buttons[0]
+  const last = buttons[buttons.length - 1]
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault()
+    last.focus()
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault()
+    first.focus()
+  }
 }
 
 function updateDateTime(dateTime) {
@@ -181,7 +225,7 @@ function updateDateTime(dateTime) {
   margin-bottom: 6px;
   font-size: 14px;
   font-weight: 500;
-  color:var(--color-text);
+  color: var(--color-text);
 }
 
 .input-wrapper {
@@ -255,18 +299,12 @@ function updateDateTime(dateTime) {
 }
 
 .datetime-picker-modal {
-  animation: modal-fade-in 0.2s ease-out;
-  max-width: calc(100vw - 24px);
+  max-width: calc(100vw - 32px);
 }
+</style>
 
-@keyframes modal-fade-in {
-  from {
-    opacity: 0;
-    transform: translateY(20px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+<style scoped>
+.calendar-icon-btn svg {
+  color: var(--ds-color-brand);
 }
 </style>

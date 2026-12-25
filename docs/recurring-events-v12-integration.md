@@ -1,43 +1,30 @@
-# Recurring events V12 integration
+# Recurring event schedule integration
 
-Status: the Vue editor and versioned save adapter are implemented. **The current Laravel API does not support this schedule contract. Database persistence and publication of V12 schedules are release blockers until the changes below are implemented and tested.** No backend files or database records were changed in this phase.
+The active create-event flow now supports adding dates, weekly and monthly repeats, grouped date lists, and inline date/repeat editors. It follows the supplied `rush-hour-recurring-weekly-monthly (2).html` interaction reference using the app's existing design tokens and custom calendar/time controls.
 
-## Verified starting point
+Laravel now validates and persists explicit schedule drafts in the existing `events.recurrence_data` JSON column. **Explicit recurring publication remains blocked until public occurrences, inventory and admission are implemented.** Legacy rule-based schedules retain their existing editor and API behavior. No migrations were added.
 
-- The reference is `rush-hour-recurring-v12.html` and its accompanying product specification, dated 25 November 2026. Its JavaScript is a behavior reference, not production persistence.
-- Frontend: `src/pages/CreateEvent.vue`, `src/services/createEventService.js`, `src/utils/eventEditor.js`, and `src/utils/eventEditorSections.js`.
-- Backend: `app/Services/EventEditorValidation.php` currently restricts recurrence to `frequency`, `weeklyDays`, monthly rules, and inclusive series-end rules. Its allowed-key validation rejects V12.
-- `app/Services/CreateEventService.php` already writes and reads `events.recurrence_data` as JSON and returns `{ id, version, status, form }`. The existing JSON column can hold a new draft representation after validation/service changes; adding a second draft database is unnecessary.
-- Current event/ticket records do not supply the concrete V12 event-day/session model. Do not infer occurrence-specific stock or admission rights from the editor.
+## Editor behavior
 
-Existing saved rule-based schedules remain in their existing editor. They are not silently converted. New recurring schedules use V12. One-time creation remains on its existing path.
+- Choose **Recurring** to see the inline **Add event date** form immediately. Choose a date and times, optionally customize the name or cover, and select **Add date**. Saved rows appear above the form; **Add another date** reopens it below the list.
+- The **Repeat** dropdown offers weekly/monthly choices. Its settings expand immediately beneath the selected row. Choose an inclusive **Repeat until** date, optionally set different times inline, and add the batch. Monthly repeats skip months without the source day number.
+- Every repeated date remains visible beneath its source, with edit and remove actions on each row. There is no separate **View dates** step or truncated list. Removing the source reanchors the group and preserves its remaining dates and shared cover.
+- Dates are bounded to a calendar year, with at most 24 sessions per date. New or edited sessions must end later on the same day. Additional sessions start at or after the previous session ends; equal start/end values, duplicate starts, overlaps and out-of-order additions are rejected. Existing saved overnight sessions remain readable and can be preserved unchanged when editing other details.
+- Existing date-only days and unfinished drafts remain editable. Publication validation requires completed times; publication itself remains unavailable. Past dates are read-only in the editor.
+- Both existing weekly/monthly configurations are retained. A saved-schedule selector appears when another configuration contains dates or drafts. New date groups can independently repeat weekly or monthly inside the active configuration.
+- Inline changes are temporary until **Add date**, **Save changes** or **Add dates** is selected; **Cancel** discards the open editor. Only the parent event save confirms database persistence. Next/step navigation and event save are guarded while the mounted inline editor has a pending date or repeat range. Failed API saves retain the form. No separate browser schedule database is used.
+- The calendar and time selectors are anchored dropdowns using the existing design tokens. Only one control opens at a time; outside clicks, focus changes, Escape and route changes close it. Existing custom time controls offer quarter-hour and every-minute choices with keyboard navigation. There are no schedule modal dialogs, nested modals or mobile full-screen schedule pages.
 
-## Frontend behavior
+## API contract
 
-The editor has independent weekly and monthly configurations. Weekly and monthly each allow a clamped calendar-year anniversary. The revised flow treats the full range as one schedule, with month navigation inside a single day-picker dialog; weekly ranges may span more than 31 days. Start is inclusive and end is exclusive. No dates are automatically added by choosing a range.
+Existing routes are reused:
 
-Each selected date may have no times or multiple same-day, nonoverlapping sessions. A blank single time pair is a valid date-only day. Adjacent sessions are valid; overnight sessions are rejected for V12, as specified by the reference. Existing legacy overnight schedules remain unchanged.
+- `POST /api/create-event` creates a draft.
+- `GET /api/create-event/{id}` returns the draft for its owner.
+- `PATCH /api/create-event/{id}` replaces a supplied recurrence object under the existing integer `version` check and transaction.
+- `POST /api/create-event/{id}/publish` returns 422 for explicit recurring schedules. Completing occurrence-specific publication is a separate phase.
 
-Ordinary complete edits are added to the form when leaving a day. Incomplete edits and pending bulk intentions remain in that date's draft. Checking shared times does not apply them until explicit Save. Repeating weekdays only fills eligible dates in the open month. Independent conflicting times/drafts require an in-product confirmation before replacement. Detached dates are excluded from routine shared-template propagation.
-
-The source-removal and no-time-exception gaps identified in the specification are handled: removing a source session detaches the template while retaining other dates' copied times; an inherited date can explicitly keep no times without deleting the date.
-
-The prototype's local “Saved” status is shown as **Time added / Added to event draft**. Only the parent event's existing save action can produce a server-confirmed event save. No localStorage/sessionStorage schedule database or fake network fallback is used.
-
-Time selectors show quarter-hour choices, with an every-minute option. Only the open selector is rendered. Production UI limits each date to 24 sessions; this bounded limit is a deliberate addition to the unbounded prototype and must match server validation.
-
-Desktop uses a split month dialog. At 650px and below the same month dialog fills the screen and the same day editor is teleported into its own dialog. Mobile navigation uses `scheduleMonth=YYYY-MM&scheduleMode=weekly|monthly` on the current Vue route. Back closes the workspace, direct links restore an existing configuration, and calendar navigation does not remount the form. Date grids start on Monday and use the event-local current date supplied by the existing timezone utility.
-
-## Exact save contract
-
-Extend the existing routes; the frontend does not invent a second schedule endpoint:
-
-- `POST /api/create-event`: create a draft, including incomplete schedule drafts.
-- `GET /api/create-event/{id}`: return the full draft, stable identifiers and current integer version.
-- `PATCH /api/create-event/{id}`: atomically merge changed event fields and replace the explicitly supplied recurrence draft using the existing optimistic `version`.
-- `POST /api/create-event/{id}/publish`: validate and publish the active configuration transactionally. Reject publication while supporting infrastructure is incomplete.
-
-The existing `eventType` is `recurring`; `timeZone` remains the event's IANA timezone. The `recurrence` field is now a tagged union: unchanged legacy rules, or this V12 representation:
+`recurrence` accepts unchanged legacy rules or the existing versioned shape:
 
 ```json
 {
@@ -45,21 +32,25 @@ The existing `eventType` is `recurring`; `timeZone` remains the event's IANA tim
   "activeMode": "weekly",
   "configurations": {
     "weekly": {
-      "startDate": "2026-11-25",
-      "endDateExclusive": "2026-12-10",
+      "startDate": "2027-01-01",
+      "endDateExclusive": "2027-01-09",
       "days": {
-        "2026-11-26": {
-          "id": 501,
-          "inheritance": "source",
-          "sessions": [{ "id": 901, "startTime": "09:30", "endTime": "10:30" }]
+        "2027-01-01": {
+          "inheritance": "independent",
+          "sessions": [{ "startTime": "22:00", "endTime": "02:00" }],
+          "name": "Friday music",
+          "coverImage": "https://example.com/friday.png",
+          "repeat": { "anchor": "2027-01-01", "frequency": "weekly" }
         },
-        "2026-11-28": { "inheritance": "exception", "sessions": [] }
+        "2027-01-08": {
+          "inheritance": "independent",
+          "sessions": [{ "startTime": "19:00", "endTime": "21:00" }],
+          "coverSource": "2027-01-01",
+          "repeat": { "anchor": "2027-01-01", "frequency": "weekly" }
+        }
       },
       "drafts": {},
-      "sharedTemplate": {
-        "sourceDate": "2026-11-26",
-        "sessions": [{ "startTime": "09:30", "endTime": "10:30" }]
-      }
+      "sharedTemplate": null
     },
     "monthly": {
       "startDate": null,
@@ -72,37 +63,47 @@ The existing `eventType` is `recurring`; `timeZone` remains the event's IANA tim
 }
 ```
 
-`days` and `drafts` are date-keyed objects, not arrays. Return empty maps as `{}`, including when PHP associative decoding would otherwise re-encode them as `[]`. The client rejects malformed or unknown schedule versions instead of opening them in the legacy editor. An absent key means no day; an existing key with `sessions: []` means a day with no known times. Session/day IDs are optional for new records and supplied by Laravel once persisted. Never copy a session ID from one date to another. Inheritance is `independent`, `source`, `linked`, or `exception`.
+The stored range is start-inclusive/end-exclusive. The UI extends it as dates are added. Each configuration is bounded to one calendar year and 366 day/draft entries. Laravel validates every stored key against its configuration range. Older out-of-range retained frontend drafts must be corrected before saving; they are not silently discarded.
 
-Empty range dates and unfinished time values use `null` on the wire, matching Laravel's empty-string normalization. The API adapter restores blank strings inside the Vue form; do not invent dates or times.
+Optional day fields are `name` (100 characters, plain text), `coverImage` (existing URL or supported image data upload), `coverSource` (another date with a cover in this configuration), and `repeat` (anchor date and frequency). Shared cover references are one hop and cannot cross events. Repeats send one uploaded cover rather than a base64 copy per date. Existing `EventMediaService` handles format, size, pixel bounds, storage and ownership checks, and cleanup recognizes occurrence covers.
 
-`drafts[date]` is an editor-only object: `{ slots: [{ id?, startTime, endTime }], repeat: boolean, share: null|boolean, detached: boolean }`. Partial/invalid slots can be persisted here for recovery but cannot be published. `share: null` means unchanged; true/false are pending enable/disable choices. Persisting this object must not perform a pending bulk action.
+Laravel derives root timestamps from actual sessions in the active configuration using the event's IANA timezone. Previously saved overnight ends retain the following local date; new or changed sessions cannot use overnight times. Nonexistent daylight-saving times and overlaps are rejected. Root timestamps supplied by the caller cannot override the explicit schedule. The schedule remains a draft representation; day/session IDs do not establish public occurrences or admission rights.
 
-Both configurations round-trip, including the inactive draft. Range changes retain out-of-range `days` and `drafts` for editing recovery; these are retained draft records, **not active public occurrences**. Only keys in `[startDate, endDateExclusive)` form the active schedule. A range change affecting booked occurrences must be rejected or use the existing controlled lifecycle workflow before changing the public snapshot.
+Empty range dates and unfinished slot values use `null` on the wire. The client restores empty strings and normalizes PHP's empty `[]` maps to `{}`. The server returns the existing `{ data: { id, version, status, form } }` envelope. The adapter confirms the complete returned schedule, including uploaded-cover storage hashes; dropped or altered schedule content cannot produce a success toast.
 
-For a new V12 event, root `startsAtLocal` / `endsAtLocal` may be null: a day without times must not acquire invented midnight sessions. Derive any parent summary timestamps on the server from actual publishable sessions and define date-only discovery behavior separately. Do not apply the legacy required-single-timestamp validation to this tagged schedule variant. The editor-section adapter now also forwards the existing `startsAtLocal` / `endsAtLocal` fields correctly when saving legacy event dates.
+## Integration and verification
 
-Responses retain the current envelope `{ data: { id, version, status, form: { ..., recurrence } } }`. The frontend compares the returned V12 content with the submitted draft, ignoring assigned IDs. Missing, downgraded, or partially dropped schedules produce an error instead of a success toast. The supplied contract must round-trip without silently clearing drafts, inactive configurations, exceptions or retained dates.
+The inline revision changes `src/components/recurring/RecurringEventSection.vue`, `ScheduleDatePicker.vue`, `ScheduleTimeDropdown.vue`, adds `ScheduleRepeatEditor.vue` in that directory, updates `src/styles/recurring-schedule.css`, and adds a pending-editor guard to `src/pages/CreateEvent.vue`. The existing utilities, save service, recurrence schema and receiving handlers are reused. The two schedule scripts were updated to verify the inline behavior and unchanged persistence contract.
 
-When recurring is switched off, its local draft is retained until the form is discarded; a one-time save continues to submit `recurrence: null` under the existing contract. Persisting a disabled schedule across reloads would require a separate agreed inactive-draft contract; it is not represented as an active recurring event.
+Backend changes are already applied in `C:/Users/HP/kakabackend`: `ExplicitEventSchedule.php`, `EventEditorValidation.php`, `CreateEventService.php`, `EventMediaService.php`, and `tests/Feature/ExplicitEventScheduleTest.php`. Deploy those changes before the frontend. No endpoint registration, migration, data reset or backfill is required. Use the existing backend on port 8000 and frontend on port 5174.
 
-## Backend implementation sequence
+Executed checks:
 
-1. Extend the existing tagged recurrence validator and resource, preserving legacy input/output. Validate mode, strict date keys, exclusive bounds, calendar-year clamping, inheritance values, template/source references, session format, maximum 24 sessions/date, duplicates and overlap. Bound the total draft payload, including retained dates and unfinished drafts. Use event-local dates, not browser-local UTC conversions.
-2. Persist both configurations and editor metadata in the existing JSON draft with event ownership, Sanctum/CSRF checks, and the existing integer version. Save atomically; return 409/428 on stale/missing versions, 422 for validation, and safe user-facing errors. Add idempotency to draft creation and protect retries so a timeout does not create a second event. The current client does not claim create-request idempotency.
-3. Introduce forward-compatible concrete event-day/session records for published schedules, with stable IDs, foreign keys and a unique date per schedule. Keep an unpublished draft separate from public materialization. Resolve local times into UTC using the parent IANA timezone and a documented DST policy. Never accept session/day IDs belonging to another event.
-4. Publish the active mode only, in a transaction with the event version check and appropriate locks. Reject unfinished active drafts; date-only days are allowed but need an explicit discovery/booking policy. Reconcile by stable ID/date, avoiding duplicate sessions on retries. Do not hard-delete or silently move booked occurrences.
-5. Connect public discovery, event details, purchasing and admission to the published snapshot. Existing event-wide ticket inventory and historical prices must not be multiplied or rewritten by adding sessions. Occurrence-specific stock, ticket choice and admission entitlements are unresolved product/domain decisions and are publication blockers until agreed and implemented.
-6. Enforce the exclusive end boundary in authenticated/public listing and new-purchase queries using event timezone, independently of background jobs. Keep organiser history, purchases, receipts and authorised ticket access intact. Send any reschedule/cancellation notifications after commit through the existing delivery infrastructure.
+- `node scripts/check-repeat-event-dates.mjs`: weekly/monthly previews, skipped months, leap years, custom times, grouping/removal, shared covers, overnight collisions, duplicate/atomic validation and Vue integration.
+- `node scripts/check-explicit-schedule.mjs`: schedule state, drafts, mode isolation, service failures, returned-schedule verification and correct/incorrect uploaded-cover confirmation. HTTP responses in this frontend suite are mocked.
+- `node scripts/check-recurrence-ui.mjs`: legacy rule-based controls and unchanged payloads.
+- Targeted ESLint, Prettier and `npm.cmd run build`.
+- Laravel Pint on the five changed PHP files, and isolated in-memory SQLite suites: `ExplicitEventScheduleTest`, `CreateEventTest`, `EventTimingContractTest`. These exercise real database save/read-back, malformed input, unauthorized access, stale versions/retries, failure rollback, covers, overnight times, DST and the publication gate.
+- The existing simultaneous-editor test was attempted and skipped because real row-lock tests require an isolated MySQL/MariaDB database. SQLite stale-version rejection was verified; simultaneous row locking was not.
 
-Do not run destructive migrations or reset records. Do not expose new public V12 purchases based only on JSON accepted by the draft endpoint. Partial infrastructure may support draft saves while publication remains explicitly unavailable.
+The inline revision also ran `node scripts/check-workspace-editor.mjs` to verify existing event-section saves, validation, denied access, conflicts, retries and duplicate-submit handling. `check-repeat-event-dates.mjs` now asserts that the first date form is inline, repeat settings appear immediately after the source row, all repeated dates remain visible, the calendar is a dropdown, and its value stays a canonical `YYYY-MM-DD` string. `check-explicit-schedule.mjs` verifies that pending inline edits block event saves without making an API request. All four frontend suites, targeted ESLint and the production build passed.
 
-## Verification and release gate
+General create-event security was reviewed across the authenticated routes, Sanctum/CSRF middleware, owner policy, whitelisted persistence service, input/media validation, existing transaction/version handling and public serializers. No production backend change was needed for this UI revision. A new `tests/Feature/CreateEventSecurityTest.php` tests forged ownership/status/price/capacity fields, actual CSRF middleware for create/edit/publish, create-attempt throttling, foreign-owned image rejection, disguised uploads and failed-write rollback.
 
-Frontend checks: `node scripts/check-explicit-schedule.mjs`, `node scripts/check-recurrence-ui.mjs` (legacy regression), `node scripts/check-workspace-editor.mjs`, targeted ESLint, and `npm.cmd run build`. Network checks in the new suite use mocked responses; they do not prove real database persistence or browser behavior.
+The security verification command was `php artisan test --compact --filter="CreateEventSecurityTest|ApiSecurityTest|EventLifecycleIntegrityTest|ExplicitEventScheduleTest|CreateEventTest"`: **39 tests passed, 513 assertions**, on isolated SQLite. Pint passed for the new security test. This verifies those controls; it is not a deployed-environment penetration test.
 
-Backend integration must test authorised success and reload, invalid/oversized payloads, foreign IDs, denied access, timezone midnight/DST cases, exclusive-end discovery/purchases, stale concurrent edits, duplicate creates/retries, failed transactions, protected booked-session edits, pending bulk intent, and inactive-mode isolation. Use isolated test databases and preserve historical records.
+The inline revision added only the backend security test. The following time-order refinement updates the existing receiving validation without changing the JSON shape or endpoints. Keep the backend foundation deployed. The draft flow is ready for manual end-to-end testing. Browser access was unavailable, so desktop/mobile appearance, dropdown positioning, keyboard focus and actual browser save/reload remain unverified. Test **Create event → Recurring → enter date/times → Add date → Repeat → choose frequency/range → Add dates → Save draft**, then reload and edit it.
 
-Then verify the actual app at desktop/mobile widths: keyboard/focus, Escape/Back, direct links after authenticated loading, native dialog nesting, minute dropdown positioning, resize while editing, shared-time checkbox timing, and real save/reload/publish. Browser access was denied in the current session, so these visual interactions remain unverified.
+## Same-day session and spacing refinement
 
-This phase adds no migrations and changes no backend files. **The new recurring experience is not ready for a production end-to-end release until the existing Laravel save contract and publication/domain blockers above are resolved.**
+The occurrence form places **Customize this occurrence** on the left and **Add another time for the same day** on the right in one grid row. The redundant original-details explanation is removed. The action row and Done footer use smaller existing spacing tokens. The date, times, optional details and Add date action remain in the same card.
+
+The end dropdown disables choices at or before the selected start. Later session starts disable choices before the previous end. Earlier session ends also respect the next selected start. Add another time is available only after the current sessions are complete and another same-day range can fit. Changing a start clears an end that has become invalid. Quarter-hour/every-minute modes, keyboard navigation and repeat-date custom times use the same bounds. Different dates remain independently editable.
+
+Frontend files changed in this refinement: `src/components/recurring/RecurringEventSection.vue`, `ScheduleTimeDropdown.vue`, `ScheduleRepeatEditor.vue`, `src/utils/explicitSchedule.js`, `src/utils/repeatEventDates.js`, `src/styles/recurring-schedule.css`, `scripts/check-repeat-event-dates.mjs`, and this note.
+
+Backend files changed: `app/Services/ExplicitEventSchedule.php`, `EventEditorValidation.php`, `CreateEventService.php`, and `tests/Feature/ExplicitEventScheduleTest.php`. New/changed session arrays are validated in submitted order before any sorting; callers cannot bypass the rule by posting directly. The locked event's existing sessions and timezone are passed internally to preserve unchanged older records. No client-supplied exemption is accepted. Switching timezone or changing an older overnight session requires valid same-day times.
+
+Deploy the receiving-validator changes with the frontend update; no migration, endpoint, field rename or data rewrite is needed. Existing ownership, CSRF, transaction/version, media and publication checks remain in place. The same five isolated backend suites passed again: **40 tests, 541 assertions**. Added cases verify equal/earlier ends, new overnight rejection, duplicate starts, reversed order, adjacent sessions, failed-write recovery, stale-version rejection and unchanged-record preservation. Frontend checks cover disabled choices, keyboard skipping, dependent-time clearing, same-day additions and the unchanged save contract. Manual browser verification remains outstanding.
+
+Recurring publication, occurrence-specific public pages, ticket stock and admission remain release blockers for a complete recurring-event product. Draft-create requests still use the existing non-idempotent create endpoint; a request whose response is lost must not be represented as a confirmed failure or blindly retried as a new event. Do not infer per-occurrence inventory or rewrite historical purchases from this JSON.

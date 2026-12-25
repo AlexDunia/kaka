@@ -5,9 +5,10 @@ import { computed, reactive, ref } from 'vue'
 
 import { formatMoneyMinor } from '@/utils/dashboardFormat'
 import { overviewEventDate } from './overviewModel'
+import WorkspaceEventCountdown from './WorkspaceEventCountdown.vue'
 import { useWorkspacePrivacy } from '@/composables/useWorkspacePrivacy'
 const props = defineProps({ overview: { type: Object, required: true } })
-defineEmits(['navigate', 'public'])
+defineEmits(['navigate', 'public', 'tick'])
 const event = computed(() => props.overview.event || {})
 const quantities = reactive({}),
   review = ref(false)
@@ -53,15 +54,13 @@ function change(t, delta) {
       "
     >
       <div class="rh-public-cover-inner">
-        <span class="rh-status-badge rh-light-badge">{{
-          event.phase === 'draft'
-            ? 'Draft'
-            : event.phase === 'ended'
-              ? 'Event ended'
-              : event.phase === 'live'
-                ? 'Live now'
-                : 'Upcoming'
-        }}</span>
+        <WorkspaceEventCountdown
+          :event="event"
+          compact
+          badge
+          class="rh-status-badge rh-light-badge"
+          @tick="$emit('tick', $event)"
+        />
         <h2 id="rh-public-title"><AuthenticatedEmoji name="eye" />{{ event.title }}</h2>
         <p>{{ overviewEventDate(event) }}</p>
         <p>{{ event.venue || 'Venue to be confirmed' }}</p>

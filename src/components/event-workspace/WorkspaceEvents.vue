@@ -4,7 +4,7 @@ import { pngIconUrl } from '@/constants/pngIcons'
 import { computed } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useDashboardStore } from '@/stores/dashboard'
-import { overviewEventDate } from './overviewModel'
+import { overviewEventDate, eventTiming } from './overviewModel'
 
 import { formatNumber as number } from '@/utils/dashboardFormat'
 
@@ -33,9 +33,7 @@ const cover = (event) =>
   event?.cover_image
     ? { backgroundImage: `url(${JSON.stringify(event.cover_image)})` }
     : { backgroundImage: 'none' }
-const phase = (event) =>
-  ({ upcoming: 'Upcoming', live: 'Live now', ended: 'Event ended', draft: 'Draft' })[event.phase] ||
-  'Your event'
+const phase = (event) => eventTiming(event).label
 const href = (event, query = {}) =>
   `${import.meta.env.BASE_URL}dashboard/events/${encodeURIComponent(event.id)}${Object.keys(query).length ? `?${new URLSearchParams(query)}` : ''}`
 const open = (event, query = {}) => emit('open', { id: event.id, query })

@@ -141,7 +141,37 @@ const scheduleFingerprint = (value) => {
         : data
   return JSON.stringify(clean(value))
 }
-const mutationResult = (response, expectedSchedule) => {
+const confirmUploadedCovers = async (expected, actual, eventId) => {
+  const uploads = new Map()
+  for (const mode of ['weekly', 'monthly']) {
+    for (const [date, day] of Object.entries(expected.configurations[mode].days)) {
+      if (!day.coverImage?.startsWith('data:')) continue
+      const match = /^data:image\/(jpeg|png|gif|webp);base64,([A-Za-z0-9+/=\r\n]+)$/.exec(
+        day.coverImage,
+      )
+      if (!match) throw new Error('Invalid occurrence cover.')
+      if (!uploads.has(day.coverImage)) {
+        const bytes = Uint8Array.from(atob(match[2]), (character) => character.charCodeAt(0))
+        const hash = await crypto.subtle.digest('SHA-256', bytes)
+        uploads.set(
+          day.coverImage,
+          [...new Uint8Array(hash)].map((byte) => byte.toString(16).padStart(2, '0')).join(''),
+        )
+      }
+      const extension = match[1] === 'jpeg' ? 'jpg' : match[1]
+      const saved = actual.configurations[mode].days[date]?.coverImage
+      const pathname = new URL(saved || '', 'https://rush-hour.invalid').pathname
+      if (
+        !pathname.endsWith(`/events/images/${eventId}/${uploads.get(day.coverImage)}.${extension}`)
+      )
+        throw new Error('Occurrence cover was not confirmed.')
+      day.coverImage = saved
+    }
+  }
+  return expected
+}
+
+const mutationResult = async (response, expectedSchedule) => {
   const record = response.data?.data
   if (!record?.id || !Number.isInteger(record.version) || !record.form) {
     throw new Error('Your event response was incomplete. Reload the editor before saving again.')
@@ -150,9 +180,14 @@ const mutationResult = (response, expectedSchedule) => {
     let confirmed = false
     try {
       record.form.recurrence = readExplicitSchedule(record.form.recurrence)
+      const expected = await confirmUploadedCovers(
+        readExplicitSchedule(expectedSchedule),
+        record.form.recurrence,
+        record.id,
+      )
       confirmed =
         scheduleFingerprint(scheduleWireValue(record.form.recurrence)) ===
-        scheduleFingerprint(scheduleWireValue(readExplicitSchedule(expectedSchedule)))
+        scheduleFingerprint(scheduleWireValue(expected))
     } catch {
       /* A missing or malformed schedule must not become a success. */
     }

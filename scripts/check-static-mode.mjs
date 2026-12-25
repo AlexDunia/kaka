@@ -29,7 +29,26 @@ axios.defaults.adapter = () => {
 }
 const { default: api, ensureCsrfCookie } = await import('../src/api/axios.js')
 api.defaults.adapter = axios.defaults.adapter
-const { DATA_KEY } = await import('../src/demo/data.js')
+const { DATA_KEY, STATIC_EVENT_IMAGES, seedData, applyStaticEventArtwork } = await import(
+  '../src/demo/data.js'
+)
+assert.deepEqual(
+  seedData().events.map((event) => event.form.coverImage),
+  STATIC_EVENT_IMAGES,
+)
+const savedArtwork = seedData()
+savedArtwork.events[0].form.coverImage = '/images/static-event-cover.svg'
+savedArtwork.events[1].form.coverImage = 'https://example.test/custom-cover.jpg'
+savedArtwork.events[2].form.coverImage = ''
+const savedOrders = JSON.stringify(savedArtwork.orders)
+applyStaticEventArtwork(savedArtwork)
+assert.equal(savedArtwork.events[0].form.coverImage, STATIC_EVENT_IMAGES[0])
+assert.equal(savedArtwork.events[1].form.coverImage, 'https://example.test/custom-cover.jpg')
+assert.equal(savedArtwork.events[2].form.coverImage, STATIC_EVENT_IMAGES[2])
+assert.equal(JSON.stringify(savedArtwork.orders), savedOrders)
+savedArtwork.events[0].form.coverImage = ''
+applyStaticEventArtwork(savedArtwork)
+assert.equal(savedArtwork.events[0].form.coverImage, '', 'The one-time update respects later edits')
 const get = async (path, params) => (await api.get(path, { params })).data
 const post = async (path, data) => (await api.post(path, data)).data
 const patch = async (path, data) => (await api.patch(path, data)).data

@@ -1,7 +1,7 @@
 <script setup>
 import AuthenticatedEmoji from '@/components/AuthenticatedEmoji.vue'
 import { usePageLoading } from '@/composables/usePageLoading'
-import { fieldIconStyle } from '@/constants/pngIcons'
+import CreateEventIconField from '@/components/CreateEventIconField.vue'
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useSlug } from '@/composables/useSlug'
@@ -11,6 +11,7 @@ import {
   BanknotesIcon,
   CalendarDaysIcon,
   CheckIcon,
+  ChevronDownIcon,
   ClockIcon,
   ComputerDesktopIcon,
   DocumentTextIcon,
@@ -31,9 +32,10 @@ import {
   TrophyIcon,
   UserIcon,
   XMarkIcon,
-} from '@/components/icons/pngIcons'
+} from '@heroicons/vue/24/outline'
 import { usePublishGuidanceStore } from '@/stores/publishGuidance'
 import RecurringEventSection from '@/components/recurring/RecurringEventSection.vue'
+import OneTimeEventTiming from '@/components/OneTimeEventTiming.vue'
 import {
   createExplicitSchedule,
   explicitScheduleError,
@@ -263,8 +265,8 @@ const coverTemplates = [
 
 const form = reactive({
   title: '',
-  startsAt: tomorrowAt(18),
-  endsAt: tomorrowAt(22),
+  startsAt: null,
+  endsAt: null,
   eventType: 'one_time',
   recurrence: {
     frequency: null,
@@ -429,6 +431,12 @@ function validateAllEditableSteps() {
     }
   return true
 }
+function validatePendingRecurrence() {
+  const message = explicitSchedule.value && recurringEditor.value?.pendingError()
+  if (!message) return true
+  setError('repeatSchedule', message)
+  return false
+}
 async function saveEventChanges() {
   if (
     !isEditMode.value ||
@@ -440,6 +448,7 @@ async function saveEventChanges() {
     conflict.value
   )
     return
+  if (!validatePendingRecurrence()) return
   if (props.embedded) {
     const section = editorSections[props.editorSection]
     if (!section || !section.steps.every(validateStep)) return
@@ -500,6 +509,7 @@ const theme = computed(() => themeController?.theme?.value || fallbackTheme.valu
 const brandLogoUrl = computed(() => getRushHourLogo(theme.value))
 let themeInstantToken = 0
 const currentStep = ref(1)
+const recurringEditor = ref(null)
 const maxStepReached = ref(1)
 const previewOn = ref(
   typeof window !== 'undefined' && window.localStorage?.getItem('kaka-create-preview') !== 'false',
@@ -598,19 +608,11 @@ const previewEvent = computed(() => ({
 }))
 
 const emailDate = computed(() => formatDateTime(form.startsAt))
-const isMultiDayEvent = computed(() => {
-  if (form.eventType !== 'one_time' || !form.startsAt || !form.endsAt) return false
+const eventDurationLabel = computed(() => {
+  if (form.eventType !== 'one_time' || !form.startsAt || !form.endsAt) return ''
   const start = new Date(form.startsAt)
   const end = new Date(form.endsAt)
-  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) return false
-  return (
-    start.getFullYear() !== end.getFullYear() ||
-    start.getMonth() !== end.getMonth() ||
-    start.getDate() !== end.getDate()
-  )
-})
-const multiDayDurationLabel = computed(() => {
-  if (!isMultiDayEvent.value) return ''
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) return ''
   const totalMinutes = Math.floor(
     (new Date(form.endsAt).getTime() - new Date(form.startsAt).getTime()) / 60_000,
   )
@@ -769,13 +771,6 @@ const seriesEndText = computed(() => {
     : 'End date not set'
 })
 const canContinue = computed(() => isStepComplete(currentStep.value))
-function tomorrowAt(hour) {
-  const date = new Date()
-  date.setDate(date.getDate() + 1)
-  date.setHours(hour, 0, 0, 0)
-  return date
-}
-
 function formatDateTime(value) {
   if (!value) return 'Date and time'
   return new Date(`${toLocalDateTimeString(value)}Z`).toLocaleString('en-NG', {
@@ -983,6 +978,7 @@ async function saveDraft() {
   )
     return
 
+  if (!validatePendingRecurrence()) return
   isSaving.value = true
   saveError.value = []
   publishErrors.value = []
@@ -1048,6 +1044,7 @@ function toggleTheme() {
 function setStep(step) {
   if (step > maxStepReached.value) return
   if (step === currentStep.value || isStepLoading.value) return
+  if (currentStep.value === 1 && !validatePendingRecurrence()) return
   currentStep.value = step
   window.scrollTo({
     top: 0,
@@ -1121,6 +1118,7 @@ function clearError(key) {
 
 function validateStep(step) {
   Object.keys(errors).forEach(clearError)
+  if (step === 1 && !validatePendingRecurrence()) return false
 
   if (step === 1) {
     if (!isValidTimeZone(form.venueTimezone))
@@ -1642,7 +1640,7 @@ const isStepLoading = usePageLoading({
 <template>
   <div
     class="create-event-page"
-    :class="[{ 'ce-embedded': embedded }, theme === 'dark' ? 'is-dark' : 'is-light']"
+    :class="[{ 'ce-embedded': embedded, 'basics-active': !embedded && currentStep === 1 }, theme === 'dark' ? 'is-dark' : 'is-light']"
   >
     <div v-if="toast" class="ce-toast">{{ toast }}</div>
 
@@ -1738,11 +1736,25 @@ const isStepLoading = usePageLoading({
         </ul>
       </div>
 
-      <div v-if="!embedded" class="preview-toggle">
-        <span>See your event as attendees will</span>
-        <button type="button" class="preview-btn" :class="{ on: previewOn }" @click="togglePreview">
-          Preview: {{ previewOn ? 'On' : 'Off' }}
-        </button>
+      <div v-if="!embedded" class="create-event-intro">
+        <div v-if="currentStep === 1" class="basics-page-heading">
+          <h1>
+            Let's build your<br /><em>event.</em>
+            <AuthenticatedEmoji name="sparkles" />
+          </h1>
+          <p>Start with the basics. You can update these details later.</p>
+        </div>
+        <div class="preview-toggle">
+          <span>See your event as attendees will</span>
+          <button
+            type="button"
+            class="preview-btn"
+            :class="{ on: previewOn }"
+            @click="togglePreview"
+          >
+            Preview: {{ previewOn ? 'On' : 'Off' }}
+          </button>
+        </div>
       </div>
 
       <div
@@ -1758,512 +1770,550 @@ const isStepLoading = usePageLoading({
           :embedded="embedded"
         />
         <section v-show="!isStepLoading" class="ce-form">
-          <div v-if="embedded ? editorSection === 'details' : currentStep === 1" class="screen">
-            <div v-if="!embedded" class="screen-head">
-              <h1>
-                Let's build your<br /><em>event.</em>
-                <AuthenticatedEmoji name="sparkles" />
-              </h1>
-              <p>Start with the basics. You can update these details later.</p>
-            </div>
-
+          <div
+            v-if="embedded ? editorSection === 'details' : currentStep === 1"
+            class="screen basics-screen"
+          >
             <div class="ce-card">
               <div class="field" data-error-key="title">
                 <label for="event-name">Event name</label>
-                <input
-                  :style="fieldIconStyle('ticket')"
-                  id="event-name"
-                  v-model="form.title"
-                  class="field-input field-input-xl rh-field-icon"
-                  :class="{ error: errors.title }"
-                  maxlength="100"
-                  placeholder="e.g. Lagos Tech Summit 2026"
-                  @input="clearError('title')"
-                />
+                <CreateEventIconField name="ticket">
+                  <input
+                    id="event-name"
+                    v-model="form.title"
+                    class="field-input field-input-xl"
+                    :class="{ error: errors.title }"
+                    maxlength="100"
+                    placeholder="e.g. Lagos Tech Summit 2026"
+                    @input="clearError('title')"
+                  />
+                </CreateEventIconField>
                 <p v-if="errors.title" class="error-text">{{ errors.title }}</p>
               </div>
 
-              <div class="divider"><span>Event type</span></div>
-              <div class="pill-row event-type-options" role="group" aria-label="Event type">
-                <button
-                  type="button"
-                  class="pill"
-                  :class="{ selected: form.eventType === 'one_time' }"
-                  :aria-pressed="form.eventType === 'one_time'"
-                  @click="selectEventType('one_time')"
-                >
-                  One-time
-                </button>
-                <button
-                  type="button"
-                  class="pill"
-                  :class="{ selected: form.eventType === 'recurring' }"
-                  :aria-pressed="form.eventType === 'recurring'"
-                  @click="selectEventType('recurring')"
-                >
-                  Recurring
-                </button>
-              </div>
-              <RecurringEventSection
-                v-if="explicitSchedule"
-                v-model="form.recurrence"
-                :today="toDateInputValue(venueToday)"
-                :error="errors.repeatSchedule"
-                @update:model-value="clearError('repeatSchedule')"
-              />
-              <template v-else>
-                <div class="divider"><span>When</span></div>
-                <section
-                  v-if="form.eventType === 'recurring'"
-                  class="recurrence-step recurrence-frequency"
-                  :class="{ 'recurring-range': usesDateRange }"
-                  data-error-key="repeatSchedule"
-                >
-                  <span class="recurrence-label">How often?</span>
-                  <div class="repeat-frequency-row" role="group" aria-label="Repeat frequency">
-                    <button
-                      v-for="option in repeatRhythmOptions"
-                      :key="option.value"
-                      type="button"
-                      class="repeat-frequency-pill"
-                      :class="{ selected: form.recurrence.frequency === option.value }"
-                      :aria-pressed="form.recurrence.frequency === option.value"
-                      @click="selectRepeatRhythm(option.value)"
-                    >
-                      {{ option.label }}
-                    </button>
-                  </div>
-                  <p v-if="!form.recurrence.frequency && errors.repeatSchedule" class="error-text">
-                    {{ errors.repeatSchedule }}
-                  </p>
-                </section>
-                <section
-                  v-if="usesDateRange"
-                  class="recurring-range recurring-range-fields"
-                  :aria-label="
-                    isWeeklySchedule
-                      ? 'Weekly event dates and times'
-                      : 'Daily event dates and times'
-                  "
-                >
-                  <div class="two-col">
-                    <div class="field" data-error-key="startsAt">
-                      <label for="recurring-start-date">{{
-                        isWeeklySchedule ? 'Overall start date' : 'Start date'
-                      }}</label>
-                      <input
-                        :style="fieldIconStyle('calendar')"
-                        id="recurring-start-date"
-                        v-model="scheduleStartDate"
-                        type="date"
-                        class="field-input rh-field-icon"
-                        :min="isEditMode ? undefined : toDateInputValue(venueToday)"
-                        :aria-invalid="Boolean(errors.startsAt)"
-                      />
-                      <p v-if="errors.startsAt" class="error-text">{{ errors.startsAt }}</p>
-                    </div>
-                    <div class="field">
-                      <label for="recurring-end-date">{{
-                        isWeeklySchedule ? 'Overall end date' : 'End date'
-                      }}</label>
-                      <input
-                        :style="fieldIconStyle('calendar')"
-                        id="recurring-end-date"
-                        v-model="scheduleEndDate"
-                        type="date"
-                        class="field-input rh-field-icon"
-                        :min="scheduleStartDate"
-                        :aria-invalid="Boolean(errors.repeatSchedule || recurrenceInlineError)"
-                      />
-                    </div>
-                  </div>
-                  <div class="two-col">
-                    <div class="field">
-                      <label for="recurring-start-time">Start time</label>
-                      <input
-                        :style="fieldIconStyle('clock')"
-                        id="recurring-start-time"
-                        v-model="scheduleStartTime"
-                        type="time"
-                        class="field-input rh-field-icon"
-                        :aria-invalid="Boolean(errors.startsAt)"
-                      />
-                    </div>
-                    <div class="field" data-error-key="endsAt">
-                      <label for="recurring-end-time">End time</label>
-                      <input
-                        :style="fieldIconStyle('clock')"
-                        id="recurring-end-time"
-                        v-model="scheduleEndTime"
-                        type="time"
-                        class="field-input rh-field-icon"
-                        :aria-invalid="Boolean(errors.endsAt)"
-                      />
-                      <p v-if="errors.endsAt" class="error-text">{{ errors.endsAt }}</p>
-                    </div>
-                  </div>
-                  <p v-if="isDailySchedule" class="help">
-                    Your event runs every day between these dates, at the same times.
-                  </p>
-                  <p v-else class="help">Choose the date range, event times, and weekdays.</p>
-                  <p
-                    v-if="
-                      form.startsAt &&
-                      form.endsAt &&
-                      toDateInputValue(form.endsAt) > scheduleStartDate
-                    "
-                    class="help"
+              <section
+                class="basics-section basics-section--schedule"
+                aria-labelledby="event-type-heading"
+              >
+                <h2 id="event-type-heading" class="basics-section-heading">Event type</h2>
+                <div class="pill-row event-type-options" role="group" aria-label="Event type">
+                  <button
+                    type="button"
+                    class="pill"
+                    :class="{ selected: form.eventType === 'one_time' }"
+                    :aria-pressed="form.eventType === 'one_time'"
+                    @click="selectEventType('one_time')"
                   >
-                    Each event ends the following day.
-                  </p>
-                </section>
-                <template
-                  v-if="
-                    !usesDateRange && (form.eventType !== 'recurring' || form.recurrence.frequency)
-                  "
-                >
-                  <p v-if="form.eventType === 'recurring'" class="help recurrence-timing-help">
-                    Choose when your event starts and ends. These times repeat on your chosen days.
-                  </p>
-                  <div class="two-col">
-                    <div data-error-key="startsAt">
-                      <DateTimePickerInput
-                        v-model="form.startsAt"
-                        label="Starts"
-                        placeholder="Select start date and time"
-                        modal-title="Select start date and time"
-                        :min-date="isEditMode ? null : venueToday"
-                        :min-date-time="minimumStartDateTime"
-                        invalid-time-message="Choose a start time at least 30 minutes from now."
-                        :error="errors.startsAt"
-                        date-format="YYYY-MM-DD"
-                        time-format="hh:mm A"
-                      />
-                    </div>
-                    <div data-error-key="endsAt">
-                      <DateTimePickerInput
-                        v-model="form.endsAt"
-                        label="Ends"
-                        placeholder="Select end date and time"
-                        modal-title="Select end date and time"
-                        :min-date="form.startsAt || (isEditMode ? null : venueToday)"
-                        :min-date-time="minimumEndDateTime"
-                        invalid-time-message="End time must be after the start time."
-                        :error="errors.endsAt"
-                        date-format="YYYY-MM-DD"
-                        time-format="hh:mm A"
-                      />
-                    </div>
+                    One-time
+                  </button>
+                  <button
+                    type="button"
+                    class="pill"
+                    :class="{ selected: form.eventType === 'recurring' }"
+                    :aria-pressed="form.eventType === 'recurring'"
+                    @click="selectEventType('recurring')"
+                  >
+                    Recurring
+                  </button>
+                </div>
+                <template v-if="form.eventType === 'one_time'">
+                  <OneTimeEventTiming
+                    v-model:starts-at="form.startsAt"
+                    v-model:ends-at="form.endsAt"
+                    :minimum-start="minimumStartDateTime"
+                    :minimum-end="minimumEndDateTime"
+                    :start-error="errors.startsAt"
+                    :end-error="errors.endsAt"
+                    @update:starts-at="clearError('startsAt')"
+                    @update:ends-at="clearError('endsAt')"
+                  />
+                  <div v-if="eventDurationLabel" class="event-duration" aria-live="polite">
+                    <ClockIcon aria-hidden="true" />
+                    <span>Duration: {{ eventDurationLabel }}</span>
                   </div>
-                  <div v-if="isMultiDayEvent" class="multi-day-hint" aria-live="polite">
-                    <CalendarDaysIcon aria-hidden="true" />
-                    <div>
-                      <strong>This is a multi-day event</strong>
-                      <span>Duration: {{ multiDayDurationLabel }}</span>
+                </template>
+                <RecurringEventSection
+                  ref="recurringEditor"
+                  v-else-if="explicitSchedule"
+                  v-model="form.recurrence"
+                  :today="toDateInputValue(venueToday)"
+                  :error="errors.repeatSchedule"
+                  @update:model-value="clearError('repeatSchedule')"
+                />
+                <template v-else>
+                  <div class="divider"><span>When</span></div>
+                  <section
+                    v-if="form.eventType === 'recurring'"
+                    class="recurrence-step recurrence-frequency"
+                    :class="{ 'recurring-range': usesDateRange }"
+                    data-error-key="repeatSchedule"
+                  >
+                    <span class="recurrence-label">How often?</span>
+                    <div class="repeat-frequency-row" role="group" aria-label="Repeat frequency">
+                      <button
+                        v-for="option in repeatRhythmOptions"
+                        :key="option.value"
+                        type="button"
+                        class="repeat-frequency-pill"
+                        :class="{ selected: form.recurrence.frequency === option.value }"
+                        :aria-pressed="form.recurrence.frequency === option.value"
+                        @click="selectRepeatRhythm(option.value)"
+                      >
+                        {{ option.label }}
+                      </button>
+                    </div>
+                    <p
+                      v-if="!form.recurrence.frequency && errors.repeatSchedule"
+                      class="error-text"
+                    >
+                      {{ errors.repeatSchedule }}
+                    </p>
+                  </section>
+                  <section
+                    v-if="usesDateRange"
+                    class="recurring-range recurring-range-fields"
+                    :aria-label="
+                      isWeeklySchedule
+                        ? 'Weekly event dates and times'
+                        : 'Daily event dates and times'
+                    "
+                  >
+                    <div class="two-col">
+                      <div class="field" data-error-key="startsAt">
+                        <label for="recurring-start-date">{{
+                          isWeeklySchedule ? 'Overall start date' : 'Start date'
+                        }}</label>
+                        <CreateEventIconField name="calendar">
+                          <input
+                            id="recurring-start-date"
+                            v-model="scheduleStartDate"
+                            type="date"
+                            class="field-input"
+                            :min="isEditMode ? undefined : toDateInputValue(venueToday)"
+                            :aria-invalid="Boolean(errors.startsAt)"
+                          />
+                        </CreateEventIconField>
+                        <p v-if="errors.startsAt" class="error-text">{{ errors.startsAt }}</p>
+                      </div>
+                      <div class="field">
+                        <label for="recurring-end-date">{{
+                          isWeeklySchedule ? 'Overall end date' : 'End date'
+                        }}</label>
+                        <CreateEventIconField name="calendar">
+                          <input
+                            id="recurring-end-date"
+                            v-model="scheduleEndDate"
+                            type="date"
+                            class="field-input"
+                            :min="scheduleStartDate"
+                            :aria-invalid="Boolean(errors.repeatSchedule || recurrenceInlineError)"
+                          />
+                        </CreateEventIconField>
+                      </div>
+                    </div>
+                    <div class="two-col">
+                      <div class="field">
+                        <label for="recurring-start-time">Start time</label>
+                        <CreateEventIconField name="clock">
+                          <input
+                            id="recurring-start-time"
+                            v-model="scheduleStartTime"
+                            type="time"
+                            class="field-input"
+                            :aria-invalid="Boolean(errors.startsAt)"
+                          />
+                        </CreateEventIconField>
+                      </div>
+                      <div class="field" data-error-key="endsAt">
+                        <label for="recurring-end-time">End time</label>
+                        <CreateEventIconField name="clock">
+                          <input
+                            id="recurring-end-time"
+                            v-model="scheduleEndTime"
+                            type="time"
+                            class="field-input"
+                            :aria-invalid="Boolean(errors.endsAt)"
+                          />
+                        </CreateEventIconField>
+                        <p v-if="errors.endsAt" class="error-text">{{ errors.endsAt }}</p>
+                      </div>
+                    </div>
+                    <p v-if="isDailySchedule" class="help">
+                      Your event runs every day between these dates, at the same times.
+                    </p>
+                    <p v-else class="help">Choose the date range, event times, and weekdays.</p>
+                    <p
+                      v-if="
+                        form.startsAt &&
+                        form.endsAt &&
+                        toDateInputValue(form.endsAt) > scheduleStartDate
+                      "
+                      class="help"
+                    >
+                      Each event ends the following day.
+                    </p>
+                  </section>
+                  <template v-if="!usesDateRange && form.recurrence.frequency">
+                    <p v-if="form.eventType === 'recurring'" class="help recurrence-timing-help">
+                      Choose when your event starts and ends. These times repeat on your chosen
+                      days.
+                    </p>
+                    <div class="two-col">
+                      <div data-error-key="startsAt">
+                        <DateTimePickerInput
+                          v-model="form.startsAt"
+                          label="Starts"
+                          placeholder="Select start date and time"
+                          modal-title="Select start date and time"
+                          :min-date="isEditMode ? null : venueToday"
+                          :min-date-time="minimumStartDateTime"
+                          invalid-time-message="Choose a start time at least 30 minutes from now."
+                          :error="errors.startsAt"
+                          date-format="YYYY-MM-DD"
+                          time-format="hh:mm A"
+                        />
+                      </div>
+                      <div data-error-key="endsAt">
+                        <DateTimePickerInput
+                          v-model="form.endsAt"
+                          label="Ends"
+                          placeholder="Select end date and time"
+                          modal-title="Select end date and time"
+                          :min-date="form.startsAt || (isEditMode ? null : venueToday)"
+                          :min-date-time="minimumEndDateTime"
+                          invalid-time-message="End time must be after the start time."
+                          :error="errors.endsAt"
+                          date-format="YYYY-MM-DD"
+                          time-format="hh:mm A"
+                        />
+                      </div>
+                    </div>
+                  </template>
+
+                  <div
+                    v-if="form.eventType === 'recurring' && form.recurrence.frequency"
+                    class="sub-panel recurrence-options"
+                    :class="{ 'recurring-range': usesDateRange }"
+                  >
+                    <div class="recurrence-steps">
+                      <section
+                        v-if="form.recurrence.frequency === 'weekly'"
+                        class="recurrence-step reveal-step"
+                      >
+                        <span class="recurrence-label">Which days?</span>
+                        <div class="day-row" role="group" aria-label="Repeat on weekdays">
+                          <button
+                            v-for="day in WEEKDAYS"
+                            :key="day.value"
+                            type="button"
+                            class="day-chip"
+                            :class="{ selected: form.recurrence.weeklyDays.includes(day.value) }"
+                            :aria-pressed="form.recurrence.weeklyDays.includes(day.value)"
+                            :title="day.label"
+                            :aria-label="day.label"
+                            :disabled="day.value === firstOccurrenceWeekday"
+                            @click="toggleWeeklyDay(day.value)"
+                          >
+                            {{ day.short }}
+                          </button>
+                        </div>
+                        <p v-if="firstOccurrenceWeekday !== null" class="help">
+                          {{
+                            WEEKDAYS.find((day) => day.value === firstOccurrenceWeekday)?.label
+                          }}
+                          is included because your event starts that day. Choose any other days you
+                          need.
+                        </p>
+                        <WeeklyScheduleCalendar
+                          :start-date="scheduleStartDate"
+                          :end-date="scheduleEndDate"
+                          :weekdays="form.recurrence.weeklyDays"
+                          :time-label="formatTimeRange()"
+                        />
+                      </section>
+
+                      <section
+                        v-if="form.recurrence.frequency === 'monthly'"
+                        class="recurrence-step reveal-step"
+                      >
+                        <span class="recurrence-label">When each month?</span>
+                        <div class="recurrence-choice-list">
+                          <label
+                            class="recurrence-choice"
+                            :class="{ selected: form.recurrence.monthlyMode === 'day_of_month' }"
+                          >
+                            <input
+                              type="radio"
+                              name="monthly-mode"
+                              value="day_of_month"
+                              :checked="form.recurrence.monthlyMode === 'day_of_month'"
+                              @change="setMonthlyMode('day_of_month')"
+                            />
+                            <span>
+                              <strong>Same date</strong>
+                              <small
+                                >{{ ordinalNumber(form.recurrence.dayOfMonth) }} of every
+                                month</small
+                              >
+                            </span>
+                          </label>
+                          <label
+                            class="recurrence-choice"
+                            :class="{ selected: form.recurrence.monthlyMode === 'nth_weekday' }"
+                          >
+                            <input
+                              type="radio"
+                              name="monthly-mode"
+                              value="nth_weekday"
+                              :checked="form.recurrence.monthlyMode === 'nth_weekday'"
+                              @change="setMonthlyMode('nth_weekday')"
+                            />
+                            <span>
+                              <strong>Same weekday</strong>
+                              <small>
+                                {{ ordinalWord(form.recurrence.nthWeekday.ordinal) }}
+                                {{
+                                  WEEKDAYS.find(
+                                    (day) => day.value === form.recurrence.nthWeekday.weekday,
+                                  )?.label
+                                }}
+                                of every month
+                              </small>
+                            </span>
+                          </label>
+                        </div>
+                        <p class="help">
+                          Change your start date to choose a different date or weekday.
+                        </p>
+                      </section>
+
+                      <section v-if="!usesDateRange" class="recurrence-step reveal-step">
+                        <div class="two-col recurrence-end-fields">
+                          <div class="field">
+                            <label for="repeat-end-rule">Stop repeating</label>
+                            <CreateEventIconField name="calendar">
+                              <select
+                                id="repeat-end-rule"
+                                class="field-input"
+                                :value="form.recurrence.seriesEndType"
+                                @change="setSeriesEndType($event.target.value)"
+                              >
+                                <option value="on_date">On a date</option>
+                                <option value="after_occurrences">After a number of events</option>
+                              </select>
+                            </CreateEventIconField>
+                          </div>
+                          <div v-if="form.recurrence.seriesEndType === 'on_date'" class="field">
+                            <label for="repeat-end-date">Repeat until</label>
+                            <CreateEventIconField name="calendar">
+                              <input
+                                id="repeat-end-date"
+                                v-model="form.recurrence.seriesEndDate"
+                                type="date"
+                                class="field-input"
+                                :min="seriesEndMinDate"
+                                @input="clearError('repeatSchedule')"
+                              />
+                            </CreateEventIconField>
+                          </div>
+                          <div v-else class="field">
+                            <label for="repeat-event-count">Number of events</label>
+                            <CreateEventIconField name="people">
+                              <input
+                                id="repeat-event-count"
+                                v-model.number="form.recurrence.occurrenceCount"
+                                type="number"
+                                class="field-input"
+                                min="1"
+                                step="1"
+                                inputmode="numeric"
+                                @input="clearError('repeatSchedule')"
+                              />
+                            </CreateEventIconField>
+                            <p class="help">Includes the event on your start date.</p>
+                          </div>
+                        </div>
+                      </section>
+
+                      <p v-if="errors.repeatSchedule || recurrenceInlineError" class="error-text">
+                        {{ errors.repeatSchedule || recurrenceInlineError }}
+                      </p>
+
+                      <section
+                        v-if="form.recurrence.frequency"
+                        class="recurrence-step recurrence-schedule-preview reveal-step"
+                        aria-live="polite"
+                      >
+                        <span class="recurrence-label">Your schedule</span>
+                        <strong>{{ recurrencePatternText }}</strong>
+                        <p>{{ formatTimeRange() }}</p>
+                        <p v-if="usesDateRange && scheduleEndDate">
+                          {{ formatReviewDate(form.startsAt) }} to
+                          {{ formatReviewDate(scheduleEndDate) }}
+                        </p>
+                        <p v-else-if="!usesDateRange">
+                          Starts {{ formatReviewDate(form.startsAt) }}
+                          <span aria-hidden="true">&middot;</span>
+                          {{ seriesEndText }}
+                        </p>
+                        <div v-if="nextOccurrences.length" class="next-occurrences">
+                          <span>Next dates</span>
+                          <ul>
+                            <li
+                              v-for="occurrence in nextOccurrences"
+                              :key="occurrence.toISOString()"
+                            >
+                              {{ formatOccurrenceDate(occurrence) }}
+                            </li>
+                          </ul>
+                        </div>
+                      </section>
                     </div>
                   </div>
                 </template>
-
-                <div
-                  v-if="form.eventType === 'recurring' && form.recurrence.frequency"
-                  class="sub-panel recurrence-options"
-                  :class="{ 'recurring-range': usesDateRange }"
-                >
-                  <div class="recurrence-steps">
-                    <section
-                      v-if="form.recurrence.frequency === 'weekly'"
-                      class="recurrence-step reveal-step"
+              </section>
+              <section
+                class="basics-section basics-section--location"
+                aria-labelledby="event-format-heading"
+              >
+                <h2 id="event-format-heading" class="basics-section-heading">Format</h2>
+                <div class="field">
+                  <label>Where is it happening?</label>
+                  <div class="pill-row">
+                    <button
+                      v-for="format in [
+                        ['in-person', 'In-person', MapPinIcon],
+                        ['online', 'Online', GlobeAltIcon],
+                        ['hybrid', 'Hybrid', LinkIcon],
+                      ]"
+                      :key="format[0]"
+                      type="button"
+                      class="pill"
+                      :class="{ selected: form.format === format[0] }"
+                      :aria-pressed="form.format === format[0]"
+                      @click="form.format = format[0]"
                     >
-                      <span class="recurrence-label">Which days?</span>
-                      <div class="day-row" role="group" aria-label="Repeat on weekdays">
-                        <button
-                          v-for="day in WEEKDAYS"
-                          :key="day.value"
-                          type="button"
-                          class="day-chip"
-                          :class="{ selected: form.recurrence.weeklyDays.includes(day.value) }"
-                          :aria-pressed="form.recurrence.weeklyDays.includes(day.value)"
-                          :title="day.label"
-                          :aria-label="day.label"
-                          :disabled="day.value === firstOccurrenceWeekday"
-                          @click="toggleWeeklyDay(day.value)"
-                        >
-                          {{ day.short }}
-                        </button>
-                      </div>
-                      <p v-if="firstOccurrenceWeekday !== null" class="help">
-                        {{ WEEKDAYS.find((day) => day.value === firstOccurrenceWeekday)?.label }} is
-                        included because your event starts that day. Choose any other days you need.
-                      </p>
-                      <WeeklyScheduleCalendar
-                        :start-date="scheduleStartDate"
-                        :end-date="scheduleEndDate"
-                        :weekdays="form.recurrence.weeklyDays"
-                        :time-label="formatTimeRange()"
-                      />
-                    </section>
-
-                    <section
-                      v-if="form.recurrence.frequency === 'monthly'"
-                      class="recurrence-step reveal-step"
-                    >
-                      <span class="recurrence-label">When each month?</span>
-                      <div class="recurrence-choice-list">
-                        <label
-                          class="recurrence-choice"
-                          :class="{ selected: form.recurrence.monthlyMode === 'day_of_month' }"
-                        >
-                          <input
-                            type="radio"
-                            name="monthly-mode"
-                            value="day_of_month"
-                            :checked="form.recurrence.monthlyMode === 'day_of_month'"
-                            @change="setMonthlyMode('day_of_month')"
-                          />
-                          <span>
-                            <strong>Same date</strong>
-                            <small
-                              >{{ ordinalNumber(form.recurrence.dayOfMonth) }} of every month</small
-                            >
-                          </span>
-                        </label>
-                        <label
-                          class="recurrence-choice"
-                          :class="{ selected: form.recurrence.monthlyMode === 'nth_weekday' }"
-                        >
-                          <input
-                            type="radio"
-                            name="monthly-mode"
-                            value="nth_weekday"
-                            :checked="form.recurrence.monthlyMode === 'nth_weekday'"
-                            @change="setMonthlyMode('nth_weekday')"
-                          />
-                          <span>
-                            <strong>Same weekday</strong>
-                            <small>
-                              {{ ordinalWord(form.recurrence.nthWeekday.ordinal) }}
-                              {{
-                                WEEKDAYS.find(
-                                  (day) => day.value === form.recurrence.nthWeekday.weekday,
-                                )?.label
-                              }}
-                              of every month
-                            </small>
-                          </span>
-                        </label>
-                      </div>
-                      <p class="help">
-                        Change your start date to choose a different date or weekday.
-                      </p>
-                    </section>
-
-                    <section v-if="!usesDateRange" class="recurrence-step reveal-step">
-                      <div class="two-col recurrence-end-fields">
-                        <div class="field">
-                          <label for="repeat-end-rule">Stop repeating</label>
-                          <select
-                            :style="fieldIconStyle('calendar')"
-                            id="repeat-end-rule"
-                            class="field-input rh-field-icon"
-                            :value="form.recurrence.seriesEndType"
-                            @change="setSeriesEndType($event.target.value)"
-                          >
-                            <option value="on_date">On a date</option>
-                            <option value="after_occurrences">After a number of events</option>
-                          </select>
-                        </div>
-                        <div v-if="form.recurrence.seriesEndType === 'on_date'" class="field">
-                          <label for="repeat-end-date">Repeat until</label>
-                          <input
-                            :style="fieldIconStyle('calendar')"
-                            id="repeat-end-date"
-                            v-model="form.recurrence.seriesEndDate"
-                            type="date"
-                            class="field-input rh-field-icon"
-                            :min="seriesEndMinDate"
-                            @input="clearError('repeatSchedule')"
-                          />
-                        </div>
-                        <div v-else class="field">
-                          <label for="repeat-event-count">Number of events</label>
-                          <input
-                            :style="fieldIconStyle('people')"
-                            id="repeat-event-count"
-                            v-model.number="form.recurrence.occurrenceCount"
-                            type="number"
-                            class="field-input rh-field-icon"
-                            min="1"
-                            step="1"
-                            inputmode="numeric"
-                            @input="clearError('repeatSchedule')"
-                          />
-                          <p class="help">Includes the event on your start date.</p>
-                        </div>
-                      </div>
-                    </section>
-
-                    <p v-if="errors.repeatSchedule || recurrenceInlineError" class="error-text">
-                      {{ errors.repeatSchedule || recurrenceInlineError }}
-                    </p>
-
-                    <section
-                      v-if="form.recurrence.frequency"
-                      class="recurrence-step recurrence-schedule-preview reveal-step"
-                      aria-live="polite"
-                    >
-                      <span class="recurrence-label">Your schedule</span>
-                      <strong>{{ recurrencePatternText }}</strong>
-                      <p>{{ formatTimeRange() }}</p>
-                      <p v-if="usesDateRange && scheduleEndDate">
-                        {{ formatReviewDate(form.startsAt) }} to
-                        {{ formatReviewDate(scheduleEndDate) }}
-                      </p>
-                      <p v-else-if="!usesDateRange">
-                        Starts {{ formatReviewDate(form.startsAt) }}
-                        <span aria-hidden="true">&middot;</span>
-                        {{ seriesEndText }}
-                      </p>
-                      <div v-if="nextOccurrences.length" class="next-occurrences">
-                        <span>Next dates</span>
-                        <ul>
-                          <li v-for="occurrence in nextOccurrences" :key="occurrence.toISOString()">
-                            {{ formatOccurrenceDate(occurrence) }}
-                          </li>
-                        </ul>
-                      </div>
-                    </section>
+                      <component :is="format[2]" aria-hidden="true" /> {{ format[1] }}
+                    </button>
                   </div>
                 </div>
-              </template>
-              <div class="divider"><span>Format</span></div>
-              <div class="field">
-                <label>Where is it happening?</label>
-                <div class="pill-row">
-                  <button
-                    v-for="format in [
-                      ['in-person', 'In-person', MapPinIcon],
-                      ['online', 'Online', GlobeAltIcon],
-                      ['hybrid', 'Hybrid', LinkIcon],
-                    ]"
-                    :key="format[0]"
-                    type="button"
-                    class="pill"
-                    :class="{ selected: form.format === format[0] }"
-                    @click="form.format = format[0]"
-                  >
-                    <component :is="format[2]" aria-hidden="true" /> {{ format[1] }}
-                  </button>
-                </div>
-              </div>
 
-              <div v-if="form.format !== 'online'" class="field" data-error-key="venue">
-                <label for="venue">Venue or address</label>
-                <div class="input-with-icon">
-                  <MapPinIcon aria-hidden="true" />
-                  <input
-                    id="venue"
-                    v-model="form.venue"
-                    maxlength="255"
-                    class="field-input"
-                    :class="{ error: errors.venue }"
-                    placeholder="Type a venue name or address"
-                    @focus="showVenueResults = true"
-                    @input="clearError('venue')"
-                  />
+                <div v-if="form.format !== 'online'" class="field" data-error-key="venue">
+                  <label for="venue">Venue or address</label>
+                  <div class="input-with-icon">
+                    <MapPinIcon aria-hidden="true" />
+                    <input
+                      id="venue"
+                      v-model="form.venue"
+                      maxlength="255"
+                      class="field-input"
+                      :class="{ error: errors.venue }"
+                      placeholder="Type a venue name or address"
+                      @focus="showVenueResults = true"
+                      @input="clearError('venue')"
+                    />
+                  </div>
+                  <div v-if="showVenueResults && venueResults.length" class="venue-results">
+                    <button
+                      v-for="[name, address, timeZone] in venueResults"
+                      :key="name"
+                      type="button"
+                      @click="pickVenue(name, timeZone)"
+                    >
+                      <strong>{{ name }}</strong>
+                      <span>{{ address }}</span>
+                    </button>
+                  </div>
+                  <p v-if="errors.venue" class="error-text">{{ errors.venue }}</p>
                 </div>
-                <div v-if="showVenueResults && venueResults.length" class="venue-results">
-                  <button
-                    v-for="[name, address, timeZone] in venueResults"
-                    :key="name"
-                    type="button"
-                    @click="pickVenue(name, timeZone)"
-                  >
-                    <strong>{{ name }}</strong>
-                    <span>{{ address }}</span>
-                  </button>
-                </div>
-                <p v-if="errors.venue" class="error-text">{{ errors.venue }}</p>
-              </div>
 
-              <div class="two-col">
-                <div class="field" data-error-key="city">
-                  <label for="event-city">City <span>Optional</span></label
-                  ><input
-                    :style="fieldIconStyle('location')"
-                    id="event-city"
-                    v-model="form.city"
-                    maxlength="255"
-                    class="field-input rh-field-icon"
-                  />
-                  <p v-if="errors.city" class="error-text">{{ errors.city }}</p>
+                <div class="two-col">
+                  <div class="field" data-error-key="city">
+                    <label for="event-city">City <span>Optional</span></label
+                    ><CreateEventIconField name="location">
+                      <input
+                        id="event-city"
+                        v-model="form.city"
+                        maxlength="255"
+                        class="field-input"
+                      />
+                    </CreateEventIconField>
+                    <p v-if="errors.city" class="error-text">{{ errors.city }}</p>
+                  </div>
+                  <div class="field" data-error-key="timeZone">
+                    <label for="event-timezone">Event time zone</label
+                    ><CreateEventIconField name="globe">
+                      <input
+                        id="event-timezone"
+                        v-model.lazy="form.venueTimezone"
+                        maxlength="60"
+                        class="field-input"
+                        placeholder="Africa/Lagos"
+                      />
+                    </CreateEventIconField>
+                    <p v-if="errors.timeZone" class="error-text">{{ errors.timeZone }}</p>
+                  </div>
                 </div>
-                <div class="field" data-error-key="timeZone">
-                  <label for="event-timezone">Event time zone</label
-                  ><input
-                    :style="fieldIconStyle('globe')"
-                    id="event-timezone"
-                    v-model.lazy="form.venueTimezone"
-                    maxlength="60"
-                    class="field-input rh-field-icon"
-                    placeholder="Africa/Lagos"
-                  />
-                  <p v-if="errors.timeZone" class="error-text">{{ errors.timeZone }}</p>
+                <div v-if="form.format !== 'in-person'" class="field" data-error-key="meetingLink">
+                  <label for="meeting-link">Meeting link</label>
+                  <CreateEventIconField name="link">
+                    <input
+                      id="meeting-link"
+                      v-model="form.meetingLink"
+                      maxlength="1000"
+                      type="url"
+                      class="field-input"
+                      :class="{ error: errors.meetingLink }"
+                      placeholder="https://meet.google.com/... or Zoom link"
+                      @input="clearError('meetingLink')"
+                    />
+                  </CreateEventIconField>
+                  <p v-if="errors.meetingLink" class="error-text">{{ errors.meetingLink }}</p>
+                  <p v-else class="help">Joining details are shared by the organiser.</p>
                 </div>
-              </div>
-              <div v-if="form.format !== 'in-person'" class="field" data-error-key="meetingLink">
-                <label for="meeting-link">Meeting link</label>
-                <input
-                  :style="fieldIconStyle('link')"
-                  id="meeting-link"
-                  v-model="form.meetingLink"
-                  maxlength="1000"
-                  type="url"
-                  class="field-input rh-field-icon"
-                  :class="{ error: errors.meetingLink }"
-                  placeholder="https://meet.google.com/... or Zoom link"
-                  @input="clearError('meetingLink')"
-                />
-                <p v-if="errors.meetingLink" class="error-text">{{ errors.meetingLink }}</p>
-                <p v-else class="help">Joining details are shared by the organiser.</p>
-              </div>
-
-              <div class="divider"><span>Category</span></div>
-              <p v-if="categoryLoadError" role="alert">
-                {{ categoryLoadError }}
-                <button type="button" @click="loadCategories">Try again</button>
-              </p>
-              <div class="field" data-error-key="category">
-                <label id="category-label">What type of event?</label>
-                <button
-                  type="button"
-                  class="category-trigger"
-                  :class="{ error: errors.category, open: showCategoryMenu }"
-                  aria-haspopup="listbox"
-                  :aria-expanded="showCategoryMenu"
-                  aria-labelledby="category-label"
-                  @click="showCategoryMenu = !showCategoryMenu"
-                >
-                  <span class="category-trigger-copy">
-                    {{ form.category || 'Choose a category...' }}
-                  </span>
-                </button>
-                <div v-if="showCategoryMenu" class="category-menu" role="listbox">
+              </section>
+              <section
+                class="basics-section basics-section--category"
+                aria-labelledby="category-label"
+              >
+                <h2 id="category-label" class="basics-section-heading">Category</h2>
+                <p v-if="categoryLoadError" role="alert">
+                  {{ categoryLoadError }}
+                  <button type="button" @click="loadCategories">Try again</button>
+                </p>
+                <div class="field" data-error-key="category">
                   <button
-                    v-for="category in categoryOptions"
-                    :key="category.name"
                     type="button"
-                    class="category-option"
-                    :class="{ selected: form.category === category.name }"
-                    role="option"
-                    :aria-selected="form.category === category.name"
-                    @click="selectCategory(category)"
+                    class="category-trigger"
+                    :class="{ error: errors.category, open: showCategoryMenu }"
+                    aria-haspopup="listbox"
+                    :aria-expanded="showCategoryMenu"
+                    aria-labelledby="category-label"
+                    @click="showCategoryMenu = !showCategoryMenu"
                   >
-                    <component :is="category.icon" aria-hidden="true" />
-                    <span>{{ category.name }}</span>
+                    <span class="category-trigger-copy">
+                      {{ form.category || 'Choose a category...' }}
+                    </span>
+                    <ChevronDownIcon aria-hidden="true" />
                   </button>
+                  <div v-if="showCategoryMenu" class="category-menu" role="listbox">
+                    <button
+                      v-for="category in categoryOptions"
+                      :key="category.name"
+                      type="button"
+                      class="category-option"
+                      :class="{ selected: form.category === category.name }"
+                      role="option"
+                      :aria-selected="form.category === category.name"
+                      @click="selectCategory(category)"
+                    >
+                      <component :is="category.icon" aria-hidden="true" />
+                      <span>{{ category.name }}</span>
+                    </button>
+                  </div>
+                  <p v-if="errors.category" class="error-text">{{ errors.category }}</p>
                 </div>
-                <p v-if="errors.category" class="error-text">{{ errors.category }}</p>
-              </div>
+              </section>
             </div>
           </div>
 
@@ -2286,16 +2336,17 @@ const isStepLoading = usePageLoading({
                 </div>
 
                 <label for="flyer-format">Image format</label>
-                <select
-                  :style="fieldIconStyle('document')"
-                  id="flyer-format"
-                  v-model="flyerFormat"
-                  class="field-input rh-field-icon"
-                >
-                  <option v-for="format in flyerFormats" :key="format.value" :value="format.value">
-                    {{ format.label }}
-                  </option>
-                </select>
+                <CreateEventIconField name="document">
+                  <select id="flyer-format" v-model="flyerFormat" class="field-input">
+                    <option
+                      v-for="format in flyerFormats"
+                      :key="format.value"
+                      :value="format.value"
+                    >
+                      {{ format.label }}
+                    </option>
+                  </select>
+                </CreateEventIconField>
                 <p class="help">
                   Choose a shape before uploading. Images are cropped to fit. Linked images keep
                   their shape.
@@ -2344,14 +2395,15 @@ const isStepLoading = usePageLoading({
                 </div>
 
                 <div v-else class="url-panel">
-                  <input
-                    :style="fieldIconStyle('wallet')"
-                    v-model="urlImageValue"
-                    type="url"
-                    class="field-input rh-field-icon"
-                    placeholder="https://example.com/photo.jpg"
-                    @keyup.enter="addUrlImage"
-                  />
+                  <CreateEventIconField name="link">
+                    <input
+                      v-model="urlImageValue"
+                      type="url"
+                      class="field-input"
+                      placeholder="https://example.com/photo.jpg"
+                      @keyup.enter="addUrlImage"
+                    />
+                  </CreateEventIconField>
                   <button type="button" class="inline-btn" @click="addUrlImage">Add image</button>
                 </div>
 
@@ -2413,15 +2465,16 @@ const isStepLoading = usePageLoading({
               <div class="field" data-error-key="description">
                 <p v-if="errors.description" class="error-text">{{ errors.description }}</p>
                 <label for="description">Tell people what to expect <span>Optional</span></label>
-                <textarea
-                  :style="fieldIconStyle('document')"
-                  id="description"
-                  v-model="form.description"
-                  maxlength="20000"
-                  class="field-input rh-field-icon"
-                  rows="4"
-                  placeholder="What will people experience? What's the agenda? Who should come?"
-                />
+                <CreateEventIconField name="document">
+                  <textarea
+                    id="description"
+                    v-model="form.description"
+                    maxlength="20000"
+                    class="field-input"
+                    rows="4"
+                    placeholder="What will people experience? What's the agenda? Who should come?"
+                  />
+                </CreateEventIconField>
               </div>
 
               <div class="divider"><span>Organiser</span></div>
@@ -2429,29 +2482,31 @@ const isStepLoading = usePageLoading({
                 <div class="field" data-error-key="organiser">
                   <p v-if="errors.organiser" class="error-text">{{ errors.organiser }}</p>
                   <label for="organiser">Name or organisation <span>Optional</span></label>
-                  <input
-                    :style="fieldIconStyle('user')"
-                    id="organiser"
-                    v-model="form.organiser"
-                    maxlength="100"
-                    class="field-input rh-field-icon"
-                    placeholder="e.g. TechHub Lagos"
-                  />
+                  <CreateEventIconField name="user">
+                    <input
+                      id="organiser"
+                      v-model="form.organiser"
+                      maxlength="100"
+                      class="field-input"
+                      placeholder="e.g. TechHub Lagos"
+                    />
+                  </CreateEventIconField>
                 </div>
                 <div class="field" data-error-key="organiserWebsite">
                   <p v-if="errors.organiserWebsite" class="error-text">
                     {{ errors.organiserWebsite }}
                   </p>
                   <label for="website">Website <span>Optional</span></label>
-                  <input
-                    :style="fieldIconStyle('user')"
-                    id="website"
-                    v-model="form.organiserWebsite"
-                    maxlength="500"
-                    type="url"
-                    class="field-input rh-field-icon"
-                    placeholder="https://..."
-                  />
+                  <CreateEventIconField name="link">
+                    <input
+                      id="website"
+                      v-model="form.organiserWebsite"
+                      maxlength="500"
+                      type="url"
+                      class="field-input"
+                      placeholder="https://..."
+                    />
+                  </CreateEventIconField>
                 </div>
               </div>
 
@@ -2482,28 +2537,30 @@ const isStepLoading = usePageLoading({
                     <XMarkIcon aria-hidden="true" />
                   </button>
                   <label>{{ detail.label }}</label>
-                  <textarea
-                    :style="fieldIconStyle('wallet')"
-                    v-model="detail.value"
-                    class="field-input rh-field-icon"
-                    rows="2"
-                    :placeholder="
-                      detailOptions.find((item) => item.type === detail.type)?.placeholder
-                    "
-                  />
+                  <CreateEventIconField name="document">
+                    <textarea
+                      v-model="detail.value"
+                      class="field-input"
+                      rows="2"
+                      :placeholder="
+                        detailOptions.find((item) => item.type === detail.type)?.placeholder
+                      "
+                    />
+                  </CreateEventIconField>
                 </div>
               </div>
 
               <div class="divider"><span>Tags</span></div>
               <div class="field">
                 <label for="tags">Tags <span>Optional</span></label>
-                <input
-                  :style="fieldIconStyle('discount')"
-                  id="tags"
-                  v-model="form.tags"
-                  class="field-input rh-field-icon"
-                  placeholder="networking, AI, Lagos"
-                />
+                <CreateEventIconField name="discount">
+                  <input
+                    id="tags"
+                    v-model="form.tags"
+                    class="field-input"
+                    placeholder="networking, AI, Lagos"
+                  />
+                </CreateEventIconField>
               </div>
             </div>
           </div>
@@ -2561,18 +2618,19 @@ const isStepLoading = usePageLoading({
                 <div class="field">
                   <label for="free-capacity">Guest limit <span>Optional</span></label>
                   <p v-if="errors.freeCapacity" class="error-text">{{ errors.freeCapacity }}</p>
-                  <input
-                    :style="fieldIconStyle('location')"
-                    data-error-key="freeCapacity"
-                    id="free-capacity"
-                    v-model="form.freeCapacity"
-                    type="number"
-                    min="0"
-                    max="1000000"
-                    step="1"
-                    class="field-input rh-field-icon"
-                    placeholder="e.g. 200"
-                  />
+                  <CreateEventIconField name="location">
+                    <input
+                      data-error-key="freeCapacity"
+                      id="free-capacity"
+                      v-model="form.freeCapacity"
+                      type="number"
+                      min="0"
+                      max="1000000"
+                      step="1"
+                      class="field-input"
+                      placeholder="e.g. 200"
+                    />
+                  </CreateEventIconField>
                 </div>
               </div>
 
@@ -2643,31 +2701,33 @@ const isStepLoading = usePageLoading({
                     <div class="two-col">
                       <div class="field" :data-error-key="`ticket-${ticket.id}-name`">
                         <label>Ticket name</label>
-                        <input
-                          :style="fieldIconStyle('ticket')"
-                          v-model="ticket.name"
-                          maxlength="50"
-                          class="field-input rh-field-icon"
-                          :class="{ error: errors[`ticket-${ticket.id}-name`] }"
-                          placeholder="e.g. General Admission"
-                          @input="clearError(`ticket-${ticket.id}-name`)"
-                        />
+                        <CreateEventIconField name="ticket">
+                          <input
+                            v-model="ticket.name"
+                            maxlength="50"
+                            class="field-input"
+                            :class="{ error: errors[`ticket-${ticket.id}-name`] }"
+                            placeholder="e.g. General Admission"
+                            @input="clearError(`ticket-${ticket.id}-name`)"
+                          />
+                        </CreateEventIconField>
                         <p v-if="errors[`ticket-${ticket.id}-name`]" class="error-text">
                           {{ errors[`ticket-${ticket.id}-name`] }}
                         </p>
                       </div>
                       <div class="field">
                         <label>Seat type</label>
-                        <select
-                          :style="fieldIconStyle('ticket')"
-                          v-model="ticket.unitType"
-                          class="field-input rh-field-icon"
-                          :disabled="hasCommitments(ticket)"
-                          @change="ticket.unitType === 'individual' && (ticket.peoplePerUnit = 1)"
-                        >
-                          <option value="individual">Individual seat</option>
-                          <option value="table">Group / Table</option>
-                        </select>
+                        <CreateEventIconField name="ticket">
+                          <select
+                            v-model="ticket.unitType"
+                            class="field-input"
+                            :disabled="hasCommitments(ticket)"
+                            @change="ticket.unitType === 'individual' && (ticket.peoplePerUnit = 1)"
+                          >
+                            <option value="individual">Individual seat</option>
+                            <option value="table">Group / Table</option>
+                          </select>
+                        </CreateEventIconField>
                       </div>
                     </div>
                     <div class="two-col">
@@ -2675,60 +2735,64 @@ const isStepLoading = usePageLoading({
                         <label>{{
                           ticket.unitType === 'table' ? 'Number of tables' : 'How many spots?'
                         }}</label>
-                        <input
-                          :style="fieldIconStyle('people')"
-                          v-model.number="ticket.units"
-                          type="number"
-                          min="0"
-                          class="field-input rh-field-icon"
-                          max="1000000"
-                          step="1"
-                          placeholder="0 means none available"
-                        />
+                        <CreateEventIconField name="people">
+                          <input
+                            v-model.number="ticket.units"
+                            type="number"
+                            min="0"
+                            class="field-input"
+                            max="1000000"
+                            step="1"
+                            placeholder="0 means none available"
+                          />
+                        </CreateEventIconField>
                       </div>
                       <div v-if="ticket.unitType === 'table'" class="field">
                         <label>People per table</label>
-                        <input
-                          :style="fieldIconStyle('people')"
-                          v-model.number="ticket.peoplePerUnit"
-                          type="number"
-                          min="1"
-                          max="10000"
-                          step="1"
-                          :disabled="hasCommitments(ticket)"
-                          class="field-input rh-field-icon"
-                        />
+                        <CreateEventIconField name="people">
+                          <input
+                            v-model.number="ticket.peoplePerUnit"
+                            type="number"
+                            min="1"
+                            max="10000"
+                            step="1"
+                            :disabled="hasCommitments(ticket)"
+                            class="field-input"
+                          />
+                        </CreateEventIconField>
                       </div>
                     </div>
                     <div class="two-col">
                       <div class="field">
                         <label>Price (NGN)</label>
-                        <input
-                          :style="fieldIconStyle('wallet')"
-                          v-model="ticket.price"
-                          type="number"
-                          min="0"
-                          max="999999.99"
-                          step="0.01"
-                          class="field-input rh-field-icon"
-                          placeholder="Enter a paid ticket price"
-                        />
+                        <CreateEventIconField name="wallet">
+                          <input
+                            v-model="ticket.price"
+                            type="number"
+                            min="0"
+                            max="999999.99"
+                            step="0.01"
+                            class="field-input"
+                            placeholder="Enter a paid ticket price"
+                          />
+                        </CreateEventIconField>
                         <p v-if="Number(ticket.price) <= 0" class="help">
                           Set a price above zero to publish. Draft tickets can have a zero price.
                         </p>
                       </div>
                       <div class="field">
                         <label>Each person can buy <span>Optional</span></label>
-                        <input
-                          :style="fieldIconStyle('people')"
-                          v-model.number="ticket.maxPerPerson"
-                          type="number"
-                          min="1"
-                          max="1000000"
-                          step="1"
-                          class="field-input rh-field-icon"
-                          placeholder="e.g. 2 tickets per person"
-                        />
+                        <CreateEventIconField name="people">
+                          <input
+                            v-model.number="ticket.maxPerPerson"
+                            type="number"
+                            min="1"
+                            max="1000000"
+                            step="1"
+                            class="field-input"
+                            placeholder="e.g. 2 tickets per person"
+                          />
+                        </CreateEventIconField>
                       </div>
                     </div>
                     <div v-if="ticket.unitType === 'table' && ticket.units" class="calc-card">
@@ -3460,41 +3524,24 @@ label span {
   color: var(--ce-ink);
 }
 
-.multi-day-hint {
+.event-duration {
   display: flex;
-  align-items: flex-start;
-  gap: 9px;
-  margin: -2px 0 1rem;
-  padding: 9px 11px;
-  border: 1px solid color-mix(in srgb, var(--ce-green) 24%, var(--ce-p4));
+  align-items: center;
+  gap: var(--ds-space-8);
+  margin: var(--ds-space-12) 0 var(--ds-space-16);
+  padding: var(--ds-space-12);
   border-radius: var(--ds-radius-control);
-  background: color-mix(in srgb, var(--ce-green) 7%, var(--ce-paper));
-}
-
-.multi-day-hint svg {
-  width: 16px;
-  height: 16px;
-  margin-top: 1px;
-  color: var(--ce-green);
-  flex-shrink: 0;
-}
-
-.multi-day-hint div {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.multi-day-hint strong {
-  color: var(--ce-ink);
-  font-size: var(--ds-size-body);
-  font-weight: var(--ds-weight-semibold);
-}
-
-.multi-day-hint span {
+  background: var(--ce-p2);
   color: var(--ce-ink3);
   font-size: var(--ds-size-small);
 }
+
+.event-duration svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
 .sub-panel {
   background: var(--ce-p2);
   border: 1px solid var(--ce-p3);
@@ -4093,9 +4140,12 @@ label span {
 .category-trigger > svg {
   width: 15px;
   height: 15px;
-  transform: rotate(90deg);
-  color: var(--ce-ink4);
+  color: var(--ds-color-brand);
   flex-shrink: 0;
+}
+
+.category-trigger.open > svg {
+  transform: rotate(180deg);
 }
 
 .category-trigger-copy {
@@ -5254,6 +5304,17 @@ label,
 
 <style scoped>
 .event-type-options {
-  margin-bottom: var(--ds-space-32);
+  margin-bottom: var(--ds-space-16);
 }
 </style>
+
+<style scoped>
+.create-event-page :is(button, .input-with-icon) > svg {
+  color: var(--ds-color-brand);
+}
+.create-event-page :is(.primary-btn, .ticket-mode-card.selected) > svg {
+  color: inherit;
+}
+</style>
+
+<style src="@/styles/create-event-basics.css"></style>

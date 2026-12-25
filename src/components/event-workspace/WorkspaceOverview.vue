@@ -2,10 +2,10 @@
 import { ArrowRightIcon } from '@heroicons/vue/24/outline'
 import MoneyAmount from '@/components/MoneyAmount.vue'
 import AuthenticatedEmoji from '@/components/AuthenticatedEmoji.vue'
-import { pngIconUrl } from '@/constants/pngIcons'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { getDashboardSalesWeek } from '@/services/dashboardService'
 import WorkspaceWeeklySnapshot from './WorkspaceWeeklySnapshot.vue'
+import { overviewScenarioWeek } from '@/demo/overviewScenarios'
 import WorkspaceEventCountdown from './WorkspaceEventCountdown.vue'
 import {
   formatMoneyMinor as money,
@@ -13,13 +13,23 @@ import {
   formatPercent as formatPercent,
 } from '@/utils/dashboardFormat'
 
-import { clampPercent, leadingBuyerSources, overviewEventDate, weeklySales } from './overviewModel'
+import {
+  clampPercent,
+  leadingBuyerSources,
+  overviewEventDate,
+  overviewStage,
+  weeklySales,
+} from './overviewModel'
 const number = (value) => (value == null ? 'Not available' : formatNumber(value))
 const percent = (value) => (value == null ? 'Not available' : formatPercent(value))
-const props = defineProps({ overview: { type: Object, required: true } })
-const emit = defineEmits(['navigate', 'public', 'edit'])
+const props = defineProps({
+  overview: { type: Object, required: true },
+  context: Object,
+  preview: Object,
+})
+const emit = defineEmits(['navigate', 'public', 'edit', 'context', 'tick'])
 let mounted = false
-const salesPeriod = ref('all')
+const salesPeriod = ref(props.context?.period || 'all')
 const periodDetails = ref(null)
 const periodLoading = ref(true)
 const periodError = ref('')
@@ -28,19 +38,19 @@ async function openSalesPeriod(period) {
   if (periodRequest && salesPeriod.value === period && (periodLoading.value || periodDetails.value))
     return
   salesPeriod.value = period
+  emit('context', { eventId: props.overview.event?.id, period })
   periodRequest?.abort()
   const request = new AbortController()
   periodRequest = request
   periodDetails.value = null
   periodLoading.value = true
   periodError.value = ''
-  const skeletonReady = new Promise((resolve) => setTimeout(resolve, 1000))
   try {
-    const data = await getDashboardSalesWeek(event.value.id, period, { signal: request.signal })
-    await skeletonReady
+    const data = props.preview
+      ? overviewScenarioWeek(props.preview, period)
+      : await getDashboardSalesWeek(event.value.id, period, { signal: request.signal })
     if (periodRequest === request && !request.signal.aborted) periodDetails.value = data
   } catch {
-    await skeletonReady
     if (periodRequest === request && !request.signal.aborted)
       periodError.value = "We couldn't load your sales stats. Please try again."
   } finally {
@@ -54,8 +64,17 @@ watch(
     periodRequest = null
     periodDetails.value = null
     periodError.value = ''
-    salesPeriod.value = currentWeek.value || 'all'
-    if (mounted) void openSalesPeriod(currentWeek.value || 'all')
+    salesPeriod.value = isCompleted.value ? 'all' : currentWeek.value || 'all'
+    if (mounted && !isDraft.value) void openSalesPeriod(salesPeriod.value)
+  },
+)
+watch(
+  () => props.overview.generated_at,
+  () => {
+    if (!mounted || isDraft.value) return
+    periodRequest?.abort()
+    periodRequest = null
+    void openSalesPeriod(salesPeriod.value)
   },
 )
 onBeforeUnmount(() => {
@@ -108,6 +127,87 @@ const leadingTicket = computed(() => {
   return leader?.sold_units > 0 ? { ...leader, tied: ties > 1 } : null
 })
 const bestDayThisWeek = computed(() => props.overview.best_sales_day?.this_week)
+const clock = ref(Date.now())
+function updateClock(value) {
+  clock.value = value
+  emit('tick', value)
+}
+const stage = computed(() => overviewStage(event.value, new Date(clock.value)))
+const todaySales = computed(() => {
+  const date = props.overview.generated_at
+  if (!date) return null
+  try {
+    const today = new Intl.DateTimeFormat('en-CA', {
+      timeZone: event.value.timezone || 'Africa/Lagos',
+    }).format(new Date(date))
+    return (
+      props.overview.sales_trend?.['7d']?.find((point) => point.date === today)?.units_sold ?? null
+    )
+  } catch {
+    return null
+  }
+})
+const isDraft = computed(() => stage.value === 'draft')
+const isCompleted = computed(() => stage.value === 'completed')
+const isOperational = computed(() => ['event-day', 'approaching'].includes(stage.value))
+const isEventDay = computed(() => stage.value === 'event-day')
+const liveSummary = computed(() => [
+  { label: 'Guests expected', value: expectedGuests.value },
+  { label: 'Guests checked in', value: arrivedGuests.value },
+  { label: 'Currently inside', value: props.overview.metrics?.currently_inside ?? null },
+  {
+    label: isFree.value ? 'Places available' : 'Tickets available',
+    value: sales.value.available_units ?? null,
+  },
+])
+const nextActions = computed(() => {
+  if (isDraft.value)
+    return [
+      {
+        view: 'edit',
+        tab: 'details',
+        icon: 'ticket',
+        label: 'Continue setup',
+        note: 'Review your event details and ticket types.',
+      },
+    ]
+  const actions = [
+    {
+      view: 'attendees',
+      icon: 'people',
+      label: isCompleted.value ? 'Review your attendees' : 'View your guest list',
+      note: 'Review your guests and their purchases.',
+    },
+    {
+      view: 'payout',
+      icon: 'ticket',
+      label: 'View earnings and payouts',
+      note: 'Review your earnings and payout status.',
+    },
+  ]
+  if (isCompleted.value || ['cancelled', 'postponed'].includes(stage.value)) return actions
+  if (isOperational.value)
+    return [
+      {
+        view: 'checkin',
+        icon: 'door',
+        label: 'Open door check-in',
+        note: 'Review entrances and welcome your guests.',
+      },
+      ...actions,
+    ]
+  if (
+    sales.value.available_units !== 0 &&
+    !['paused', 'scheduled', 'closed'].includes(event.value.sales_state)
+  )
+    actions.unshift({
+      view: 'share',
+      icon: 'share',
+      label: 'Share your event',
+      note: 'Reach guests with your sharing links.',
+    })
+  return actions
+})
 const isFree = computed(() => event.value.ticket_mode === 'free')
 const bookingNoun = (count) =>
   isFree.value ? (count === 1 ? 'place' : 'places') : count === 1 ? 'ticket' : 'tickets'
@@ -137,11 +237,14 @@ const averageNote = computed(() => {
 })
 const sources = computed(() => leadingBuyerSources(props.overview.sources))
 const sourceLabel = (source) => (source.source_code === 'direct' ? 'Your event link' : source.label)
-const phase = computed(
+const salesCondition = computed(
   () =>
-    ({ upcoming: 'Upcoming', live: 'Live now', ended: 'Event ended', draft: 'Draft' })[
-      event.value.phase
-    ] || 'Your event',
+    ({
+      paused: 'Sales paused',
+      scheduled: 'Sales scheduled',
+      closed: 'Sales closed',
+      'sold-out': 'Sold out',
+    })[event.value.sales_state] || '',
 )
 const eventDate = computed(() => overviewEventDate(event.value))
 const amount = (value) =>
@@ -151,7 +254,10 @@ const amount = (value) =>
 const points = computed(() => weeklySales(props.overview.sales_trend?.all || []))
 onMounted(() => {
   mounted = true
-  void openSalesPeriod(currentWeek.value || 'all')
+  if (!isDraft.value)
+    void openSalesPeriod(
+      props.context?.period || (isCompleted.value ? 'all' : currentWeek.value || 'all'),
+    )
 })
 const currentWeek = computed(() => {
   try {
@@ -163,10 +269,26 @@ const currentWeek = computed(() => {
     return null
   }
 })
+const updatedLabel = computed(() => {
+  try {
+    if (!props.overview.generated_at) return ''
+    return new Intl.DateTimeFormat('en-GB', {
+      timeZone: event.value.timezone || 'Africa/Lagos',
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    }).format(new Date(props.overview.generated_at))
+  } catch {
+    return ''
+  }
+})
 const baseUrl = import.meta.env.BASE_URL
 const progress = (value) => `${clampPercent(value)}%`
 const availabilityNote = computed(() => {
-  if (event.value.phase === 'ended') return 'Your event has ended.'
+  if (['cancelled', 'postponed'].includes(stage.value)) return 'Review your event details.'
+  if (isCompleted.value) return 'Your event has ended.'
+  if (event.value.sales_state === 'paused') return 'Ticket sales are paused.'
+  if (event.value.sales_state === 'closed') return 'Ticket sales are closed.'
+  if (event.value.sales_state === 'scheduled') return 'Ticket sales have not started yet.'
   if (event.value.phase === 'draft') return 'Available when you publish your event.'
   if (sales.value.reserved_units > 0)
     return `${number(sales.value.reserved_units)} ${bookingNoun(sales.value.reserved_units)} ${sales.value.reserved_units === 1 ? 'is' : 'are'} reserved.`
@@ -175,7 +297,7 @@ const availabilityNote = computed(() => {
       ? 'No places are available right now.'
       : 'No tickets are available right now.'
   if (sales.value.available_units == null) return 'Check your ticket types for availability.'
-  return isFree.value ? 'Guests can still register.' : 'Available for guests to buy.'
+  return isFree.value ? 'Places remaining' : 'Tickets remaining'
 })
 function destination(view, query = {}) {
   const params = new URLSearchParams({ view, ...query })
@@ -206,9 +328,7 @@ function navigate(view, query = {}) {
       <div class="event-hero-main">
         <div class="event-hero-top">
           <div class="event-hero-copy">
-            <span v-if="event.phase !== 'ended'" class="status"
-              ><i class="dot"></i>{{ phase }}</span
-            >
+            <WorkspaceEventCountdown :event="event" compact badge @tick="updateClock" />
             <div class="event-title-line">
               <h1 id="event-name">{{ event.title }}</h1>
             </div>
@@ -222,6 +342,7 @@ function navigate(view, query = {}) {
                 >{{ event.venue || 'Venue to be confirmed' }}</span
               >
             </div>
+            <p v-if="salesCondition" class="overview-banner-countdown">{{ salesCondition }}</p>
           </div>
           <div class="heading-actions hero-actions">
             <a
@@ -242,14 +363,25 @@ function navigate(view, query = {}) {
           </div>
         </div>
       </div>
-      <div class="overview-hero-stats" aria-label="Event summary">
+      <div v-if="isEventDay" class="overview-hero-stats" aria-label="Event attendance summary">
+        <article v-for="item in liveSummary" :key="item.label" class="overview-hero-stat">
+          <span class="overview-hero-stat-label">{{ item.label }}</span>
+          <strong><MoneyAmount :text="number(item.value)" fit /></strong>
+          <small>Whole event</small>
+        </article>
+      </div>
+      <div v-else-if="!isDraft" class="overview-hero-stats" aria-label="Event summary">
         <article class="overview-hero-stat">
           <span class="overview-hero-stat-label"
             >{{ isFree ? 'Places your guests registered for' : "You've sold"
             }}<svg class="icon" aria-hidden="true"><use href="#ico-ticket" /></svg
           ></span>
           <strong><MoneyAmount :text="number(sales.units_sold)" fit /></strong>
-          <small>{{ ticketSummary }}</small>
+          <small>{{
+            !isCompleted && todaySales != null
+              ? `${number(todaySales)} ${bookingNoun(todaySales)} ${unitAction} today`
+              : ticketSummary
+          }}</small>
           <div class="overview-hero-progress" aria-hidden="true">
             <i :style="{ width: progress(sales.sold_percent) }" />
           </div>
@@ -266,28 +398,35 @@ function navigate(view, query = {}) {
         </article>
         <article class="overview-hero-stat">
           <span class="overview-hero-stat-label"
-            >{{ isFree ? 'Places still available' : 'You have'
+            >{{ isCompleted ? 'Guests checked in' : isFree ? 'Places still available' : 'You have'
             }}<svg class="icon" aria-hidden="true"><use href="#ico-ticket" /></svg
           ></span>
-          <strong><MoneyAmount :text="number(sales.available_units)" fit /></strong>
-          <small>{{
-            isFree
-              ? availabilityNote
-              : sales.available_units === 1
-                ? 'Ticket left to sell'
-                : 'Tickets left to sell'
-          }}</small>
+          <strong
+            ><MoneyAmount :text="number(isCompleted ? arrivedGuests : sales.available_units)" fit
+          /></strong>
+          <small>{{ isCompleted ? 'Whole event' : availabilityNote }}</small>
         </article>
         <article class="overview-hero-stat">
           <span class="overview-hero-stat-label"
-            >Your event page views<img class="icon" :src="pngIconUrl('eye')" alt=""
-          /></span>
-          <strong><MoneyAmount :text="number(traffic.page_views)" fit /></strong>
-          <small>All time</small>
+            >You're expecting<svg class="icon" aria-hidden="true"><use href="#ico-ticket" /></svg
+          ></span>
+          <strong data-expected-guests><MoneyAmount :text="number(expectedGuests)" fit /></strong>
+          <small>{{
+            expectedGuests === null
+              ? 'Guest totals are not available yet.'
+              : 'Guests, including group tickets'
+          }}</small>
         </article>
       </div>
     </section>
+    <p v-if="revenueExplanation && !isDraft" class="rh-note overview-attention" role="status">
+      {{ revenueExplanation }}
+      <a :href="destination('payout')" @click="followOverviewLink($event, 'payout')"
+        >Review your earnings &rarr;</a
+      >
+    </p>
     <section
+      v-if="!isDraft && !['cancelled', 'postponed'].includes(stage)"
       id="sales"
       class="rh-overview-section overview-section-group"
       aria-label="Ticket sales charts"
@@ -295,6 +434,27 @@ function navigate(view, query = {}) {
       <div class="duo">
         <WorkspaceWeeklySnapshot
           :points="points"
+          :money-label="
+            periodDetails?.revenue_minor !== undefined
+              ? amount(periodDetails.revenue_minor)
+              : salesPeriod === 'all'
+                ? amount(ticketRevenue)
+                : salesPeriod === currentWeek
+                  ? amount(revenue.this_week_minor)
+                  : null
+          "
+          :purchases-href="
+            destination(
+              'attendees',
+              salesPeriod === 'all' ? {} : { period: 'week', week: salesPeriod },
+            )
+          "
+          @view-purchases="
+            navigate(
+              'attendees',
+              salesPeriod === 'all' ? {} : { period: 'week', week: salesPeriod },
+            )
+          "
           :discounts-href="destination('share', { tab: 'discounts' })"
           :create-discount-href="
             destination('share', { tab: 'discounts', screen: 'create-discount' })
@@ -302,7 +462,7 @@ function navigate(view, query = {}) {
           :sharing-links-href="destination('share')"
           :selected-week="salesPeriod"
           :current-week="currentWeek"
-          :previous-week-units="sales.previous_week_units"
+          :previous-week-units="sales.previous_comparable_units"
           :details="periodDetails"
           :loading="periodLoading"
           :error="periodError"
@@ -321,6 +481,7 @@ function navigate(view, query = {}) {
       </div>
     </section>
     <section
+      v-if="!isDraft"
       class="overview-ticket-shelf overview-highlights rh-overview-section overview-section-group"
       aria-label="Best-selling ticket"
     >
@@ -392,7 +553,8 @@ function navigate(view, query = {}) {
             <strong class="best-day-name">{{ bestDayThisWeek.label }}</strong>
             <p>
               {{ number(bestDayThisWeek.units_sold) }}
-              {{ bookingNoun(bestDayThisWeek.units_sold) }} {{ unitAction }} that day
+              {{ bookingNoun(bestDayThisWeek.units_sold) }} {{ unitAction }}
+              {{ bestDayThisWeek.tied ? 'on each day' : 'that day' }}
             </p>
           </template>
           <template v-else>
@@ -416,30 +578,32 @@ function navigate(view, query = {}) {
       </article>
     </section>
     <section
-      class="overview-planning rh-overview-section overview-section-group"
-      aria-label="Guests and event countdown"
+      v-if="!isDraft && (isOperational || isCompleted)"
+      class="rh-overview-section overview-section-group"
+      aria-labelledby="overview-attendance-title"
     >
-      <article class="overview-plan-card" aria-labelledby="overview-expected-guests-title">
-        <header class="overview-plan-heading">
-          <h2 id="overview-expected-guests-title">
-            <AuthenticatedEmoji name="people" />Total guests expected
-          </h2>
-        </header>
-        <strong class="overview-plan-value" data-expected-guests>{{
-          number(expectedGuests)
-        }}</strong>
-        <p class="overview-plan-note">
-          {{
-            expectedGuests === null
-              ? 'Guest totals are not available yet.'
-              : 'Includes guests covered by single and group tickets.'
+      <div class="section-title">
+        <h2 id="overview-attendance-title">
+          <AuthenticatedEmoji name="people" />{{
+            isCompleted ? 'Your attendance results' : 'Welcoming your guests'
           }}
-        </p>
-      </article>
-      <WorkspaceEventCountdown :event="event" />
+        </h2>
+      </div>
+      <div class="rh-summary-grid rh-v19-summary">
+        <article class="rh-summary-card">
+          <span>Guests expected</span><strong>{{ number(expectedGuests) }}</strong>
+        </article>
+        <article class="rh-summary-card">
+          <span>Guests checked in</span><strong>{{ number(arrivedGuests) }}</strong>
+        </article>
+      </div>
+      <p class="rh-note">Whole event &middot; Check-ins reflect the latest loaded figures.</p>
+      <a :href="destination('attendees')" @click="followOverviewLink($event, 'attendees')"
+        >View guest list &rarr;</a
+      >
     </section>
     <section
-      v-if="event.ticket_mode === 'free'"
+      v-if="!isDraft && event.ticket_mode === 'free' && !isOperational && !isCompleted"
       id="rh-free-overview"
       class="rh-overview-section rh-free-overview overview-section-group"
     >
@@ -470,7 +634,7 @@ function navigate(view, query = {}) {
         >View registrations</a
       >
     </section>
-    <section id="audience" class="rh-overview-section" aria-label="Buyer sources">
+    <section v-if="!isDraft" id="audience" class="rh-overview-section" aria-label="Buyer sources">
       <div class="audience-grid">
         <article id="channels" class="panel panel-pad">
           <div
@@ -564,7 +728,11 @@ function navigate(view, query = {}) {
         </article>
       </div>
     </section>
-    <section id="insights" class="section-slim rh-overview-section overview-section-group">
+    <section
+      v-if="!isDraft && sales.units_sold > 0"
+      id="insights"
+      class="section-slim rh-overview-section overview-section-group"
+    >
       <div class="section-title">
         <div>
           <h2>
@@ -614,7 +782,7 @@ function navigate(view, query = {}) {
           <p>
             {{
               overview.best_sales_day?.overall?.units_sold
-                ? `${number(overview.best_sales_day.overall.units_sold)} ${bookingNoun(overview.best_sales_day.overall.units_sold)} ${unitAction} that day`
+                ? `${number(overview.best_sales_day.overall.units_sold)} ${bookingNoun(overview.best_sales_day.overall.units_sold)} ${unitAction} ${overview.best_sales_day.overall.tied ? 'on each day' : 'that day'}`
                 : isFree
                   ? 'Your busiest day will appear as guests register.'
                   : 'Your busiest day will appear as guests buy tickets.'
@@ -656,33 +824,7 @@ function navigate(view, query = {}) {
       </div>
       <div class="overview-action-rail" role="list" aria-label="Event actions">
         <a
-          v-for="item in [
-            {
-              view: 'share',
-              icon: 'share',
-              label: 'Spread the word',
-              note: 'Reach more guests with sharing links.',
-            },
-            {
-              view: 'attendees',
-              icon: 'people',
-              label: 'Meet your attendees',
-              note: 'See who’s coming to your event.',
-            },
-            {
-              view: 'checkin',
-              icon: 'door',
-              label: 'Get ready for the door',
-              note: 'Welcome your guests with a smooth check-in.',
-            },
-            {
-              view: 'edit',
-              tab: 'tickets',
-              icon: 'ticket',
-              label: 'Make room for more',
-              note: 'Manage your ticket types and availability.',
-            },
-          ]"
+          v-for="item in nextActions"
           :key="item.view"
           :href="destination(item.view, item.tab ? { tab: item.tab } : {})"
           class="overview-action-card"
@@ -707,5 +849,8 @@ function navigate(view, query = {}) {
         </a>
       </div>
     </section>
+    <p v-if="updatedLabel" class="rh-note overview-updated">
+      Figures updated {{ updatedLabel }} &middot; Event local time
+    </p>
   </div>
 </template>

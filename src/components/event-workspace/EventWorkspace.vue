@@ -21,7 +21,9 @@ import WorkspaceEarnings from './WorkspaceEarnings.vue'
 import WorkspaceNotifications from './WorkspaceNotifications.vue'
 import WorkspaceEventPreview from './WorkspaceEventPreview.vue'
 import WorkspaceEvents from './WorkspaceEvents.vue'
-import { overviewStage } from './overviewModel'
+import { overviewStage, eventTiming } from './overviewModel'
+import { isStaticMode } from '@/demo/mode'
+import { createOverviewScenario, overviewScenarios } from '@/demo/overviewScenarios'
 import { useWorkspacePrivacy } from '@/composables/useWorkspacePrivacy'
 
 const props = defineProps({
@@ -45,6 +47,29 @@ const emit = defineEmits([
 ])
 const auth = useAuthStore()
 const route = useRoute()
+const overviewContext = ref(null)
+const eventClock = ref(Date.now())
+const previewState = ref('current')
+const staticOverview = computed(() =>
+  isStaticMode() && props.overview && props.view === 'overview'
+    ? createOverviewScenario(props.overview, previewState.value)
+    : null,
+)
+const displayedOverview = computed(() => staticOverview.value?.overview || props.overview)
+function selectPreviewState(event) {
+  if (!isStaticMode() || !overviewScenarios.some((state) => state.value === event.target.value))
+    return
+  overviewNavigator.cancel()
+  overviewContext.value = null
+  previewState.value = event.target.value
+}
+watch(
+  () => props.event?.id,
+  () => {
+    overviewContext.value = null
+    previewState.value = 'current'
+  },
+)
 const accountWorkspace = computed(() => props.view === 'events' || !props.event)
 const attendeeMode = computed(() =>
   props.event && props.overview
@@ -116,7 +141,9 @@ onBeforeUnmount(() => {
   desktopMedia?.removeEventListener('change', closeMobileNavigation)
   if (previousOverflow !== undefined) document.documentElement.style.overflow = previousOverflow
 })
-const stage = computed(() => overviewStage(props.overview?.event || props.event))
+const stage = computed(() =>
+  overviewStage(displayedOverview.value?.event || props.event, new Date(eventClock.value)),
+)
 const activeView = computed(() =>
   props.view === 'purchase'
     ? 'attendees'
@@ -349,10 +376,7 @@ watch(
 )
 onBeforeUnmount(overviewNavigator.cancel)
 const phase = computed(
-  () =>
-    ({ upcoming: 'Upcoming', live: 'Live now', ended: 'Event ended', draft: 'Draft' })[
-      props.event?.phase
-    ] || 'Your event',
+  () => eventTiming(displayedOverview.value?.event || props.event, eventClock.value).label,
 )
 </script>
 <template>
@@ -475,7 +499,10 @@ const phase = computed(
       </div>
     </aside>
     <div id="top" class="main">
-      <header class="topbar">
+      <header
+        class="topbar"
+        :class="{ 'topbar--state-preview': isStaticMode() && view === 'overview' }"
+      >
         <div class="main-inner">
           <button
             v-if="bookingNavigation || ['discount-form', 'discount-detail'].includes(page)"
@@ -521,6 +548,22 @@ const phase = computed(
             >
           </div>
           <div class="top-actions">
+            <label
+              v-if="isStaticMode() && view === 'overview' && overview"
+              class="overview-state-preview"
+            >
+              <span class="overview-state-preview-label">Test state</span>
+              <select
+                class="rh-input"
+                :value="previewState"
+                aria-label="Overview test state"
+                @change="selectPreviewState"
+              >
+                <option v-for="state in overviewScenarios" :key="state.value" :value="state.value">
+                  {{ state.label }}
+                </option>
+              </select>
+            </label>
             <button
               v-if="!accountWorkspace && overview"
               class="small-circle nx-bell"
@@ -670,12 +713,18 @@ const phase = computed(
           <WorkspaceEventPreview
             v-if="view === 'event-page'"
             :overview="overview"
+            @tick="eventClock = $event"
             @navigate="$emit('navigate', $event)"
             @public="$emit('public')"
           />
           <WorkspaceOverview
             v-if="view === 'overview'"
-            :overview="overview"
+            :key="`${event.id}:${previewState}`"
+            :overview="displayedOverview"
+            :preview="staticOverview"
+            @tick="eventClock = $event"
+            :context="overviewContext"
+            @context="overviewContext = $event"
             @navigate="navigateOverview"
             @public="$emit('public')"
             @edit="$emit('edit')"
@@ -728,6 +777,44 @@ const phase = computed(
 <style src="@/assets/event-workspace/discounts-mobile.css"></style>
 
 <style scoped>
+.overview-state-preview {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-8);
+  min-width: 0;
+}
+.overview-state-preview-label {
+  white-space: nowrap;
+  font-size: var(--ds-size-small);
+  color: var(--ds-color-text-secondary);
+}
+.overview-state-preview select {
+  width: 210px;
+  max-width: 100%;
+  min-height: 40px;
+  font-size: var(--ds-size-small);
+}
+@media (max-width: 760px) {
+  .overview-state-preview-label {
+    display: none;
+  }
+  .overview-state-preview select {
+    width: 112px;
+  }
+  .topbar--state-preview {
+    height: auto;
+    min-height: 63px;
+  }
+  .topbar--state-preview .main-inner {
+    flex-wrap: wrap;
+    padding-block: var(--ds-space-12);
+  }
+  .topbar--state-preview .top-actions {
+    max-width: 100%;
+    flex-wrap: wrap;
+    margin-inline-start: auto;
+  }
+}
 .event-workspace[data-navigation-cue='attendees'] [data-overview-nav='attendees'],
 .event-workspace[data-navigation-cue='share'] [data-overview-nav='share'],
 .event-workspace[data-navigation-cue='settings'] [data-overview-nav='settings'],

@@ -14,7 +14,7 @@ const originalDocument = globalThis.document
 const originalWindow = globalThis.window
 let app
 try {
-  const { eventCountdown } = await server.ssrLoadModule(
+  const { eventCountdown, overviewStage } = await server.ssrLoadModule(
     '/src/components/event-workspace/overviewModel.js',
   )
   const { default: Countdown } = await server.ssrLoadModule(
@@ -58,6 +58,21 @@ try {
     'The elapsed countdown respects the server offsets across daylight-saving changes',
   )
 
+  assert.equal(
+    overviewStage(
+      {
+        ...event,
+        phase: 'upcoming',
+        starts_at: '2026-12-15T23:30:00+01:00',
+        ends_at: '2026-12-16T03:30:00+01:00',
+      },
+      new Date('2026-12-16T01:00:00+01:00'),
+    ),
+    'event-day',
+    'An event crossing midnight stays live until its end',
+  )
+  for (const state of ['cancelled', 'postponed'])
+    assert.equal(eventCountdown({ ...event, phase: state }, now).state, state)
   const jobs = new Map()
   const documentListeners = new Map()
   const windowListeners = new Map()

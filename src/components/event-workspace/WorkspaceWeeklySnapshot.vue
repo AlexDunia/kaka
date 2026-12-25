@@ -20,9 +20,12 @@ const props = defineProps({
   discountsHref: String,
   createDiscountHref: String,
   sharingLinksHref: String,
+  purchasesHref: String,
+  moneyLabel: String,
 })
 const emit = defineEmits([
   'select',
+  'view-purchases',
   'create-discount',
   'create-link',
   'view-discounts',
@@ -54,10 +57,16 @@ const comparison = computed(() => {
         : null
   if (previous == null) return 'Comparison is not available for this week.'
   return total.value > previous
-    ? 'More than last week'
+    ? props.selectedWeek === props.currentWeek
+      ? 'More than this time last week'
+      : 'More than last week'
     : total.value < previous
-      ? 'Fewer than last week'
-      : 'Same as last week'
+      ? props.selectedWeek === props.currentWeek
+        ? 'Fewer than this time last week'
+        : 'Fewer than last week'
+      : props.selectedWeek === props.currentWeek
+        ? 'Same as this time last week'
+        : 'Same as last week'
 })
 const sources = computed(() =>
   (props.details?.sources || [])
@@ -175,16 +184,25 @@ const periodLabel = computed(() => {
             <p v-if="!loading && comparison" class="snapshot-week-status">
               {{ comparison }}
             </p>
+            <template v-if="!loading && moneyLabel"
+              ><p>From ticket sales</p>
+              <strong class="snapshot-revenue"><MoneyAmount :text="moneyLabel" fit /></strong
+            ></template>
             <div class="snapshot-period-label">
               <SkeletonBlock v-if="loading" shape="label" />
               <p v-else-if="periodLabel">{{ periodLabel }}</p>
             </div>
           </section>
         </div>
-        <section class="panel snapshot-card" aria-labelledby="snapshot-discounts-title">
+        <section
+          v-if="loading || hasDiscountCodes"
+          class="panel snapshot-card"
+          aria-labelledby="snapshot-discounts-title"
+        >
           <header class="rh-card-heading rh-card-heading--stacked snapshot-card-heading">
-            <h4 id="snapshot-discounts-title">Sales with your discount codes</h4>
-            <AuthenticatedEmoji name="discount" />
+            <h4 id="snapshot-discounts-title">
+              <AuthenticatedEmoji name="discount" />Sales with your discount codes
+            </h4>
           </header>
           <div
             class="snapshot-card-body"
@@ -247,14 +265,18 @@ const periodLabel = computed(() => {
             </a>
           </div>
         </section>
-        <section class="panel snapshot-card" aria-labelledby="snapshot-sources-title">
+        <section
+          v-if="loading || hasSharingLinks || sources.length"
+          class="panel snapshot-card"
+          aria-labelledby="snapshot-sources-title"
+        >
           <header class="rh-card-heading rh-card-heading--stacked snapshot-card-heading">
             <h4 id="snapshot-sources-title">
+              <AuthenticatedEmoji name="link" />
               {{
                 isFree ? 'Places registered through your links' : 'Tickets sold through your links'
               }}
             </h4>
-            <AuthenticatedEmoji name="link" />
           </header>
           <div
             class="snapshot-card-body"
@@ -317,6 +339,14 @@ const periodLabel = computed(() => {
           </div>
         </section>
       </div>
+      <a
+        v-if="purchasesHref"
+        :href="purchasesHref"
+        class="snapshot-link"
+        @click="followLink($event, 'view-purchases')"
+        >{{ selectedWeek === 'all' ? 'View purchases' : 'View purchases for this week'
+        }}<ArrowRightIcon class="overview-action-icon" aria-hidden="true"
+      /></a>
       <p class="snapshot-sr" role="status">
         {{
           loading
@@ -339,6 +369,11 @@ const periodLabel = computed(() => {
   color: var(--ds-color-text-secondary);
   font-size: var(--ds-size-small);
   line-height: 1.5;
+}
+.snapshot-revenue {
+  display: block;
+  font-size: var(--ds-size-h2);
+  line-height: 1.4;
 }
 .snapshot-heading {
   gap: var(--ds-space-16);
@@ -419,7 +454,7 @@ const periodLabel = computed(() => {
 }
 .snapshot-cards {
   display: grid;
-  grid-template-columns: minmax(160px, 0.65fr) repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   gap: var(--rh-auth-card-gap, var(--ds-rhythm-card-gap));
   align-items: start;
 }

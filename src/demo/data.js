@@ -1,7 +1,28 @@
+import { previewDate, previewWeek, previewBestDay, previewPeakTime } from './overviewScenarios.js'
+import { eventCountdown, daysUntilEvent } from '../components/event-workspace/overviewModel.js'
+
 const DAY = 86400000
 const now = () => new Date().toISOString()
 const date = (offset) => new Date(Date.now() + offset * DAY).toISOString()
 export const DATA_KEY = 'rushhour:preview:v1:data'
+export const STATIC_EVENT_IMAGES = [
+  'https://res.cloudinary.com/dnuhjsckk/image/upload/v1745339803/Comedy-Meets-dance_s2egap.jpg',
+  'https://res.cloudinary.com/dnuhjsckk/image/upload/v1745339803/6th-Service-with-mudiaga_1_hjvlab.jpg',
+  'https://res.cloudinary.com/dnuhjsckk/image/upload/v1745339804/IMG-20250219-WA0008_entmwi.jpg',
+  'https://res.cloudinary.com/dnuhjsckk/image/upload/v1749023864/photo_2025-06-03_17-14-37_jxz7np.jpg',
+]
+
+// Update saved previews once, preserving artwork the organiser already chose.
+export function applyStaticEventArtwork(db) {
+  if (db.artwork_version === 1) return db
+  db.events.forEach((event, index) => {
+    const image = event.form.coverImage
+    if (!image || /(?:^|\/)images\/static-event-cover\.svg$/.test(image))
+      event.form.coverImage = STATIC_EVENT_IMAGES[index % STATIC_EVENT_IMAGES.length]
+  })
+  db.artwork_version = 1
+  return db
+}
 export const clone = (value) => JSON.parse(JSON.stringify(value))
 export function seedData() {
   const user = {
@@ -38,7 +59,7 @@ export function seedData() {
       organiser: 'Lagos collective',
       organiserWebsite: '',
       tags: 'Music,Community',
-      coverImage: `${import.meta.env?.BASE_URL || '/'}images/static-event-cover.svg`,
+      coverImage: STATIC_EVENT_IMAGES[i % STATIC_EVENT_IMAGES.length],
       secondaryImages: [],
       freeCapacity: 200,
       recurrence: null,
@@ -247,25 +268,25 @@ export function publicEvent(db, e) {
   }
 }
 export function eventListItem(e) {
+  const timingEvent = {
+    status: e.status,
+    starts_at: e.form.startsAt,
+    ends_at: e.form.endsAt,
+    timezone: e.form.timeZone,
+  }
+  const state = eventCountdown(timingEvent).state
   return {
     id: e.id,
     title: e.form.title,
     status: e.status,
-    phase:
-      e.status === 'draft'
-        ? 'draft'
-        : new Date(e.form.endsAt) < new Date()
-          ? 'ended'
-          : new Date(e.form.startsAt) <= new Date()
-            ? 'live'
-            : 'upcoming',
+    phase: state === 'unknown' ? 'upcoming' : state,
     ticket_mode: e.form.ticketMode,
     starts_at: e.form.startsAt,
     ends_at: e.form.endsAt,
     timezone: e.form.timeZone,
     venue: e.form.venue,
     cover_image: e.form.coverImage,
-    days_to_go: Math.ceil((new Date(e.form.startsAt) - Date.now()) / DAY),
+    days_to_go: Math.max(0, daysUntilEvent(timingEvent) ?? 0),
     public_path: `/events/${e.id}-local-preview`,
   }
 }
@@ -337,18 +358,31 @@ export function overview(db, e) {
         ? e.form.freeCapacity
         : tickets.reduce((n, t) => n + t.quantity, 0)
   const lines = db.orders
-    .flatMap((o) => o.items.map((l) => ({ ...l, at: o.created_at })))
+    .flatMap((o) => o.items.map((l) => ({ ...l, at: o.paid_at || o.created_at })))
     .filter((l) => l.event_id === e.id)
   const series = Array.from({ length: 30 }, (_, i) => {
-    const day = date(i - 29).slice(0, 10),
-      rows = lines.filter((l) => l.at.slice(0, 10) === day)
+    const day = previewDate(Date.now() + (i - 29) * DAY, e.form.timeZone || 'Africa/Lagos'),
+      rows = lines.filter((l) => previewDate(l.at, e.form.timeZone || 'Africa/Lagos') === day)
     return {
       date: day,
-      units_sold: rows.reduce((n, l) => n + l.quantity, 0),
-      revenue_minor: rows.reduce((n, l) => n + l.line_total_minor - l.discount_minor, 0),
+      units_sold: rows.reduce((n, l) => n + l.quantity - (l.refunded_quantity || 0), 0),
+      revenue_minor: rows.reduce(
+        (n, l) => n + l.line_total_minor - l.discount_minor - (l.refunded_minor || 0),
+        0,
+      ),
       orders: rows.length,
     }
   })
+  const currentWeek = previewWeek(previewDate(Date.now(), e.form.timeZone || 'Africa/Lagos'))
+  const weekSeries = series.filter((day) => day.date >= currentWeek)
+  const previousWeek = new Date(Date.parse(`${currentWeek}T12:00:00Z`) - 7 * DAY)
+    .toISOString()
+    .slice(0, 10)
+  const previousLines = lines.filter(
+    (line) =>
+      previewDate(line.at, e.form.timeZone || 'Africa/Lagos') >= previousWeek &&
+      Date.parse(line.at) <= Date.now() - 7 * DAY,
+  )
   const sources = db.links
     .filter((l) => l.event_id === e.id)
     .map((l) => ({
@@ -375,9 +409,14 @@ export function overview(db, e) {
       reserved_units: 0,
       available_units: capacity - count,
       sold_percent: capacity ? (count / capacity) * 100 : 0,
-      this_week_units: series.slice(-7).reduce((n, p) => n + p.units_sold, 0),
-      previous_comparable_units: 0,
-      previous_week_units: 0,
+      this_week_units: weekSeries.reduce((n, p) => n + p.units_sold, 0),
+      previous_comparable_units: previousLines.reduce(
+        (total, line) => total + line.quantity - (line.refunded_quantity || 0),
+        0,
+      ),
+      previous_week_units: series
+        .filter((day) => day.date >= previousWeek && day.date < currentWeek)
+        .reduce((total, day) => total + day.units_sold, 0),
       week_status: 'in_progress',
       week_growth_percent: null,
       week_growth_state: 'new',
@@ -390,7 +429,7 @@ export function overview(db, e) {
     revenue: {
       currency: 'NGN',
       total_minor: money.ticket_revenue_minor,
-      this_week_minor: money.ticket_revenue_minor,
+      this_week_minor: weekSeries.reduce((n, p) => n + p.revenue_minor, 0),
       previous_comparable_minor: 0,
       week_growth_percent: null,
       week_growth_state: 'new',
@@ -420,13 +459,66 @@ export function overview(db, e) {
       truncated: false,
       from: series[0].date,
     },
-    best_sales_day: { this_week: null, overall: null },
-    peak_buying_time: null,
+    best_sales_day: {
+      this_week: previewBestDay(weekSeries, e.form.timeZone || 'Africa/Lagos'),
+      overall: previewBestDay(series, e.form.timeZone || 'Africa/Lagos'),
+    },
+    peak_buying_time: previewPeakTime(
+      [...new Map(lines.map((line) => [line.order_public_id, line])).values()],
+      e.form.timeZone || 'Africa/Lagos',
+    ),
     sources,
     setup: { payout_account_added: db.accounts.length > 0, two_factor_enabled: null },
     generated_at: now(),
   }
 }
+// Period totals, revenue and attribution come from the same local purchase rows.
+export function salesWeek(db, event, report, week) {
+  const timezone = event.form.timeZone || 'Africa/Lagos'
+  const until =
+    week === 'all'
+      ? null
+      : new Date(Date.parse(`${week}T12:00:00Z`) + 7 * DAY).toISOString().slice(0, 10)
+  const inPeriod = (date) => week === 'all' || (date >= week && date < until)
+  const lines = db.orders.flatMap((order) => {
+    const date = previewDate(order.paid_at || order.created_at, timezone)
+    if (!inPeriod(date)) return []
+    return order.items.filter((line) => line.event_id === event.id)
+  })
+  const days = report.sales_trend.all.filter((day) => inPeriod(day.date))
+  const units = (rows) =>
+    rows.reduce((total, row) => total + row.quantity - (row.refunded_quantity || 0), 0)
+  const revenue = (rows) =>
+    rows.reduce(
+      (total, row) => total + row.line_total_minor - row.discount_minor - (row.refunded_minor || 0),
+      0,
+    )
+  return {
+    week,
+    timezone,
+    period: { from: week === 'all' ? days[0]?.date : week, until: days.at(-1)?.date || week },
+    units_sold: units(lines),
+    revenue_minor: revenue(lines),
+    days,
+    sources: report.sources.map((source) => {
+      const rows = lines.filter((line) => (line.source_code || 'direct') === source.source_code)
+      return { ...source, units_sold: units(rows), revenue_minor: revenue(rows) }
+    }),
+    discounts: db.discounts
+      .filter((discount) => discount.event_id === event.id)
+      .map((discount) => ({
+        ...discount,
+        orders: new Set(
+          lines
+            .filter((line) => line.discount_id === discount.id)
+            .map((line) => line.order_public_id),
+        ).size,
+        remaining_uses:
+          discount.usage_limit == null ? null : Math.max(0, discount.usage_limit - discount.used),
+      })),
+  }
+}
+
 export function makeOrder(db, quote, customer, token, attendees = []) {
   const existing = db.orders.find((o) => token && o.checkout_token === token)
   if (existing) return existing

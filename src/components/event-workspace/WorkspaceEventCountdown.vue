@@ -1,36 +1,38 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AuthenticatedEmoji from '@/components/AuthenticatedEmoji.vue'
-import { eventCountdown, overviewEventDate } from './overviewModel'
+import { eventCountdown, eventTiming, overviewEventDate } from './overviewModel'
 
-const props = defineProps({ event: { type: Object, required: true } })
+const props = defineProps({
+  event: { type: Object, required: true },
+  compact: Boolean,
+  badge: Boolean,
+})
+const emit = defineEmits(['tick'])
 const now = ref(Date.now())
 const countdown = computed(() => eventCountdown(props.event, now.value))
 const dateLabel = computed(() => overviewEventDate(props.event))
-const message = computed(
-  () =>
-    ({
-      draft: 'Your event is a draft',
-      live: 'Your event has started',
-      ended: 'Your event has ended',
-      unknown: 'Start time not available',
-    })[countdown.value.state],
-)
+const message = computed(() => eventTiming(props.event, now.value).label)
+const compactMessage = message
 let timer
 let mounted = false
 
 function syncClock() {
   clearTimeout(timer)
   now.value = Date.now()
+  emit('tick', now.value)
   if (!mounted || document.hidden) return
   const state = countdown.value.state
   if (!['upcoming', 'live'].includes(state)) return
   // Minute boundaries are relative to the event's exact start, not the device's wall clock.
-  const next =
+  const end = Date.parse(props.event.timing?.ends_at || props.event.ends_at)
+  const transition =
     state === 'upcoming'
-      ? countdown.value.remaining % 60000 || 60000
-      : Date.parse(props.event.ends_at) - now.value
-  if (state === 'live' && !Number.isFinite(next)) return
+      ? countdown.value.remaining
+      : Number.isFinite(end)
+        ? end - now.value
+        : 60000
+  const next = Math.min(transition, 60000 - (now.value % 60000))
   timer = setTimeout(syncClock, Math.max(50, Math.min(60000, next)))
 }
 watch(
@@ -58,7 +60,15 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <article class="overview-plan-card overview-countdown" aria-labelledby="overview-countdown-title">
+  <span v-if="compact && badge" class="status"
+    ><i class="dot" aria-hidden="true"></i>{{ compactMessage }}</span
+  >
+  <p v-else-if="compact" class="overview-banner-countdown">{{ compactMessage }}</p>
+  <article
+    v-else
+    class="overview-plan-card overview-countdown"
+    aria-labelledby="overview-countdown-title"
+  >
     <header class="overview-plan-heading">
       <h2 id="overview-countdown-title"><AuthenticatedEmoji name="clock" />Event countdown</h2>
     </header>

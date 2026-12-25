@@ -73,7 +73,6 @@ onMounted(() => {
       @click="dialog.close()"
     >
       <svg
-        v-if="discount"
         width="16"
         height="16"
         viewBox="0 0 24 24"
@@ -85,7 +84,6 @@ onMounted(() => {
       >
         <path d="m6 6 12 12M18 6 6 18" />
       </svg>
-      <img v-else :src="pngIconUrl('close')" alt="" />
     </button>
     <div v-if="!socialLinks" class="publish-art">
       <figure :class="{ 'is-ready': !imageLoading }" :aria-busy="imageLoading">
@@ -604,5 +602,11 @@ p {
   .event-published button:hover img {
     transform: none;
   }
+}
+</style>
+
+<style scoped>
+.publish-dismiss svg {
+  color: var(--ds-color-brand);
 }
 </style>

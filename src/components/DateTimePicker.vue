@@ -2,8 +2,13 @@
   <div class="datetime-picker">
     <div class="datetime-picker-header">
       <h3>{{ title }}</h3>
-      <button @click="$emit('close')" class="close-btn">
-        <span>&times;</span>
+      <button
+        @click="$emit('close')"
+        type="button"
+        class="close-btn"
+        aria-label="Close date and time picker"
+      >
+        <XMarkIcon aria-hidden="true" />
       </button>
     </div>
 
@@ -12,11 +17,11 @@
         <div class="section-label">Choose date</div>
         <div class="calendar-header">
           <button type="button" @click="prevMonth" class="nav-btn" aria-label="Previous month">
-            &lt;
+            <ChevronLeftIcon aria-hidden="true" />
           </button>
           <span>{{ monthYearDisplay }}</span>
           <button type="button" @click="nextMonth" class="nav-btn" aria-label="Next month">
-            &gt;
+            <ChevronRightIcon aria-hidden="true" />
           </button>
         </div>
 
@@ -37,6 +42,9 @@
               disabled: day.isDisabled,
             }"
             :disabled="!day.inMonth || day.isDisabled"
+            :aria-pressed="day.isSelected"
+            :aria-current="day.isToday ? 'date' : undefined"
+            :aria-label="day.date.toLocaleDateString(undefined, { dateStyle: 'full' })"
             @click="selectDate(day.date)"
           >
             <span v-if="day.inMonth">{{ day.day }}</span>
@@ -50,9 +58,23 @@
           <div class="time-input-group">
             <label>Hour</label>
             <div class="time-buttons">
-              <button type="button" @click="incrementHours" class="time-btn" aria-label="Increase hours"><svg width="1em" height="1em" viewBox="0 0 24 24" aria-hidden="true" focusable="false" style="vertical-align: middle"><image :href="pngIconUrl('plus')" width="24" height="24" /></svg></button>
+              <button
+                type="button"
+                @click="incrementHours"
+                class="time-btn"
+                aria-label="Increase hours"
+              >
+                <PlusIcon aria-hidden="true" />
+              </button>
               <span>{{ formattedHours }}</span>
-              <button type="button" @click="decrementHours" class="time-btn" aria-label="Decrease hours"><svg width="1em" height="1em" viewBox="0 0 24 24" aria-hidden="true" focusable="false" style="vertical-align: middle"><image :href="pngIconUrl('minus')" width="24" height="24" /></svg></button>
+              <button
+                type="button"
+                @click="decrementHours"
+                class="time-btn"
+                aria-label="Decrease hours"
+              >
+                <MinusIcon aria-hidden="true" />
+              </button>
             </div>
           </div>
 
@@ -61,19 +83,43 @@
           <div class="time-input-group">
             <label>Minute</label>
             <div class="time-buttons">
-              <button type="button" @click="incrementMinutes" class="time-btn" aria-label="Increase minutes"><svg width="1em" height="1em" viewBox="0 0 24 24" aria-hidden="true" focusable="false" style="vertical-align: middle"><image :href="pngIconUrl('plus')" width="24" height="24" /></svg></button>
+              <button
+                type="button"
+                @click="incrementMinutes"
+                class="time-btn"
+                aria-label="Increase minutes"
+              >
+                <PlusIcon aria-hidden="true" />
+              </button>
               <span>{{ formattedMinutes }}</span>
-              <button type="button" @click="decrementMinutes" class="time-btn" aria-label="Decrease minutes"><svg width="1em" height="1em" viewBox="0 0 24 24" aria-hidden="true" focusable="false" style="vertical-align: middle"><image :href="pngIconUrl('minus')" width="24" height="24" /></svg></button>
+              <button
+                type="button"
+                @click="decrementMinutes"
+                class="time-btn"
+                aria-label="Decrease minutes"
+              >
+                <MinusIcon aria-hidden="true" />
+              </button>
             </div>
           </div>
 
-          <div v-if="use12HourFormat" class="time-input-group">
+          <div v-if="use12HourFormat" class="time-input-group period-group">
             <label>Period</label>
             <div class="ampm-toggle">
-              <button type="button" @click="setPeriod('AM')" :class="{ active: period === 'AM' }">
+              <button
+                type="button"
+                @click="setPeriod('AM')"
+                :class="{ active: period === 'AM' }"
+                :aria-pressed="period === 'AM'"
+              >
                 AM
               </button>
-              <button type="button" @click="setPeriod('PM')" :class="{ active: period === 'PM' }">
+              <button
+                type="button"
+                @click="setPeriod('PM')"
+                :class="{ active: period === 'PM' }"
+                :aria-pressed="period === 'PM'"
+              >
                 PM
               </button>
             </div>
@@ -87,14 +133,22 @@
     </div>
 
     <div class="datetime-picker-actions">
-      <button @click="$emit('close')" class="cancel-btn">Cancel</button>
-      <button @click="applySelection" class="apply-btn" :disabled="!selectionValid">{{ applyButtonLabel }}</button>
+      <button type="button" @click="$emit('close')" class="cancel-btn">Cancel</button>
+      <button type="button" @click="applySelection" class="apply-btn" :disabled="!selectionValid">
+        {{ applyButtonLabel }}
+      </button>
     </div>
   </div>
 </template>
 
 <script setup>
-import { pngIconUrl } from '@/constants/pngIcons'
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  MinusIcon,
+  PlusIcon,
+  XMarkIcon,
+} from '@heroicons/vue/24/outline'
 import {
   fromLocalDateTimeString,
   toLocalDateTimeString,
@@ -106,7 +160,7 @@ import { ref, computed, onMounted, watch } from 'vue'
 const props = defineProps({
   title: {
     type: String,
-    default: 'Select Date & Time',
+    default: 'Select date and time',
   },
   initialDateTime: {
     type: Date,
@@ -147,15 +201,9 @@ const emit = defineEmits(['update:dateTime', 'close'])
 
 const currentMonth = ref(new Date().getMonth())
 const currentYear = ref(new Date().getFullYear())
-const selectedDate = ref(
-  fromLocalDateTimeString(toLocalDateTimeString(props.initialDateTime)),
-)
-const hours = ref(
-  Number(toLocalDateTimeString(props.initialDateTime).slice(11, 13)),
-)
-const minutes = ref(
-  Number(toLocalDateTimeString(props.initialDateTime).slice(14, 16)),
-)
+const selectedDate = ref(fromLocalDateTimeString(toLocalDateTimeString(props.initialDateTime)))
+const hours = ref(Number(toLocalDateTimeString(props.initialDateTime).slice(11, 13)))
+const minutes = ref(Number(toLocalDateTimeString(props.initialDateTime).slice(14, 16)))
 const period = ref(hours.value >= 12 ? 'PM' : 'AM')
 
 // Computed Properties
@@ -163,39 +211,20 @@ const weekDays = computed(() => ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'])
 
 const monthYearDisplay = computed(() => {
   const options = { month: 'long', year: 'numeric' }
-  return new Date(currentYear.value, currentMonth.value).toLocaleDateString(
-    undefined,
-    options,
-  )
+  return new Date(currentYear.value, currentMonth.value).toLocaleDateString(undefined, options)
 })
 
 const calendarDays = computed(() => {
   const days = []
-  const firstDayOfMonth = new Date(
-    currentYear.value,
-    currentMonth.value,
-    1,
-  ).getDay()
-  const daysInMonth = new Date(
-    currentYear.value,
-    currentMonth.value + 1,
-    0,
-  ).getDate()
+  const firstDayOfMonth = new Date(currentYear.value, currentMonth.value, 1).getDay()
+  const daysInMonth = new Date(currentYear.value, currentMonth.value + 1, 0).getDate()
   const today = new Date()
   today.setHours(0, 0, 0, 0)
 
   // Previous month days
-  const prevMonthDays = new Date(
-    currentYear.value,
-    currentMonth.value,
-    0,
-  ).getDate()
+  const prevMonthDays = new Date(currentYear.value, currentMonth.value, 0).getDate()
   for (let i = firstDayOfMonth - 1; i >= 0; i--) {
-    const date = new Date(
-      currentYear.value,
-      currentMonth.value - 1,
-      prevMonthDays - i,
-    )
+    const date = new Date(currentYear.value, currentMonth.value - 1, prevMonthDays - i)
     days.push({
       day: prevMonthDays - i,
       date,
@@ -277,20 +306,15 @@ const selectedSummary = computed(() =>
 )
 
 const applyButtonLabel = computed(() => {
-  if (props.mode === 'date') return 'Set Date'
-  if (props.mode === 'time') return 'Set Time'
-  return 'Set Date & Time'
+  if (props.mode === 'date') return 'Set date'
+  if (props.mode === 'time') return 'Set time'
+  return 'Set date and time'
 })
 const selectionValid = computed(() => {
   const value = selectedDate.value?.getTime()
   if (!Number.isFinite(value)) return false
-  if (
-    props.minDateTime &&
-    !isAfterOrEqual(selectedDate.value, props.minDateTime)
-  )
-    return false
-  if (props.maxDateTime && isAfter(selectedDate.value, props.maxDateTime))
-    return false
+  if (props.minDateTime && !isAfterOrEqual(selectedDate.value, props.minDateTime)) return false
+  if (props.maxDateTime && isAfter(selectedDate.value, props.maxDateTime)) return false
   return true
 })
 
@@ -414,9 +438,7 @@ function updateSelectedDateTime() {
   }
   const date = toLocalDateTimeString(selectedDate.value).slice(0, 10)
   const pad = (part) => String(part).padStart(2, '0')
-  selectedDate.value = fromLocalDateTimeString(
-    `${date}T${pad(h)}:${pad(minutes.value)}:00`,
-  )
+  selectedDate.value = fromLocalDateTimeString(`${date}T${pad(h)}:${pad(minutes.value)}:00`)
 }
 
 function applySelection() {
@@ -430,15 +452,9 @@ onMounted(() => {
   if (props.initialDateTime) {
     currentMonth.value = props.initialDateTime.getMonth()
     currentYear.value = props.initialDateTime.getFullYear()
-    selectedDate.value = fromLocalDateTimeString(
-      toLocalDateTimeString(props.initialDateTime),
-    )
-    hours.value = Number(
-      toLocalDateTimeString(props.initialDateTime).slice(11, 13),
-    )
-    minutes.value = Number(
-      toLocalDateTimeString(props.initialDateTime).slice(14, 16),
-    )
+    selectedDate.value = fromLocalDateTimeString(toLocalDateTimeString(props.initialDateTime))
+    hours.value = Number(toLocalDateTimeString(props.initialDateTime).slice(11, 13))
+    minutes.value = Number(toLocalDateTimeString(props.initialDateTime).slice(14, 16))
     period.value = hours.value >= 12 ? 'PM' : 'AM'
 
     if (props.use12HourFormat && hours.value > 12) {
@@ -457,9 +473,7 @@ watch(
     if (newValue) {
       currentMonth.value = newValue.getMonth()
       currentYear.value = newValue.getFullYear()
-      selectedDate.value = fromLocalDateTimeString(
-        toLocalDateTimeString(newValue),
-      )
+      selectedDate.value = fromLocalDateTimeString(toLocalDateTimeString(newValue))
       hours.value = Number(toLocalDateTimeString(newValue).slice(11, 13))
       minutes.value = Number(toLocalDateTimeString(newValue).slice(14, 16))
       period.value = hours.value >= 12 ? 'PM' : 'AM'
@@ -477,563 +491,359 @@ watch(
 
 <style scoped>
 .datetime-picker {
-  width: 320px;
-  background-color: var(--color-surface);
-  border-radius: 10px;
-  box-shadow: var(--shadow-subtle);
+  width: min(720px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-overlay);
+  background: var(--ds-color-surface);
+  color: var(--ds-color-text);
+  box-shadow: var(--shadow-subtle);
+}
+
+.datetime-picker button {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  font: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+  cursor: pointer;
+  transition:
+    background-color var(--ds-motion-fast),
+    border-color var(--ds-motion-fast);
+}
+
+.datetime-picker button:focus-visible {
+  outline: 2px solid var(--ds-color-brand);
+  outline-offset: 3px;
+}
+
+.datetime-picker button:disabled {
+  cursor: not-allowed;
 }
 
 .datetime-picker-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 15px 20px;
-  background-color: var(--color-surface);
-  border-bottom: 1px solid color-mix(in srgb, #e0e0e0 55%, transparent);
+  gap: var(--ds-space-16);
+  padding: var(--ds-space-16) var(--ds-space-24);
+  border-bottom: 1px solid var(--ds-color-border);
 }
 
 .datetime-picker-header h3 {
   margin: 0;
-  font-size: 18px;
-  font-weight: 500;
-  color:var(--color-text);
+  font-size: var(--ds-size-h3);
+  font-weight: var(--ds-weight-semibold);
 }
 
-.close-btn {
-  background: none;
-  border: none;
-  font-size: 22px;
-  color:var(--color-muted);
-  cursor: pointer;
+.datetime-picker-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(220px, 1fr);
+  gap: var(--ds-space-24);
+  padding: var(--ds-space-24);
+  overflow-y: auto;
+  min-height: 0;
 }
 
-.datetime-picker-tabs {
-  display: flex;
-  border-bottom: 1px solid color-mix(in srgb, #e0e0e0 55%, transparent);
-}
-
-.datetime-picker-tabs button {
-  flex: 1;
-  background: none;
-  border: none;
-  padding: 12px;
-  font-size: 15px;
-  color:var(--color-muted);
-  cursor: pointer;
-  position: relative;
-}
-
-.datetime-picker-tabs button.active {
-  color: #4a6cf7;
-  font-weight: 500;
-}
-
-.datetime-picker-tabs button.active::after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-  background-color: #4a6cf7;
+.datetime-picker-body.single-panel {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .date-picker-container,
 .time-picker-container {
-  padding: 15px;
+  min-width: 0;
+}
+
+.time-picker-container {
+  padding-left: var(--ds-space-24);
+  border-left: 1px solid var(--ds-color-border);
+}
+
+.single-panel .time-picker-container {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.section-label {
+  margin-bottom: var(--ds-space-16);
+  color: var(--ds-color-text-secondary);
+  font-size: var(--ds-size-label);
+  font-weight: var(--ds-weight-semibold);
 }
 
 .calendar-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 15px;
+  gap: var(--ds-space-8);
+  margin-bottom: var(--ds-space-16);
 }
 
-.nav-btn {
-  background: none;
-  border: none;
-  font-size: 16px;
-  color:var(--color-muted);
-  cursor: pointer;
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
+.calendar-header span {
+  font-size: var(--ds-size-body);
+  font-weight: var(--ds-weight-semibold);
 }
 
-.nav-btn:hover {
-  background-color: var(--color-surface);
+.datetime-picker :is(.close-btn, .nav-btn, .time-btn) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  max-width: 36px;
+  max-height: 36px;
+  aspect-ratio: 1;
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-color-surface);
+  color: var(--ds-color-brand);
+}
+
+.datetime-picker .close-btn {
+  border-color: transparent;
+  color: var(--ds-color-text-secondary);
+}
+
+.datetime-picker :is(.close-btn, .nav-btn, .time-btn):hover {
+  background: var(--ds-color-surface-subtle);
+}
+
+.datetime-picker :is(.close-btn, .nav-btn, .time-btn) svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.calendar-weekdays,
+.calendar-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--ds-space-4);
+  justify-items: center;
 }
 
 .calendar-weekdays {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  margin-bottom: 10px;
+  margin-bottom: var(--ds-space-8);
 }
 
 .weekday {
-  text-align: center;
-  font-size: 13px;
-  color:var(--color-muted);
-  padding: 5px 0;
+  padding-block: var(--ds-space-4);
+  color: var(--ds-color-text-muted);
+  font-size: var(--ds-size-small);
 }
 
-.calendar-days {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 2px;
-}
-
-.day-cell {
-  height: 36px;
-  display: flex;
+.datetime-picker .day-cell {
+  position: relative;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 14px;
-  cursor: pointer;
-  border-radius: 50%;
+  align-self: center;
+  width: min(36px, 100%);
+  height: auto;
+  min-height: 0;
+  aspect-ratio: 1;
+  border: 1px solid transparent;
+  border-radius: var(--ds-radius-pill);
+  background: transparent;
+  color: var(--ds-color-text);
+  font-size: var(--ds-size-body);
 }
 
-.day-cell.empty {
-  color:var(--color-text);
-  cursor: default;
+.day-cell:not(:disabled):not(.selected):hover {
+  background: var(--ds-color-brand-soft);
+  color: var(--ds-color-brand);
 }
 
-.day-cell:not(.empty):not(.disabled):hover {
-  background-color: var(--color-surface);
+.datetime-picker .day-cell.today:not(.selected) {
+  border-color: var(--ds-color-selection-border);
+  color: var(--ds-color-brand);
+  font-weight: var(--ds-weight-semibold);
 }
 
-.day-cell.today {
-  font-weight: bold;
-  color: #4a6cf7;
+.datetime-picker .day-cell.selected {
+  background: var(--ds-color-brand);
+  color: var(--ds-color-on-brand);
+  font-weight: var(--ds-weight-semibold);
 }
 
-.day-cell.selected {
-  background-color: #4a6cf7;
-  color: var(--color-on-action);
-}
-
-.day-cell.disabled {
-  color:var(--color-text);
-  cursor: not-allowed;
-  filter: blur(0.5px);
-  opacity: 0.35;
-}
-
-.time-picker-container {
-  padding: 20px;
+.datetime-picker .day-cell.disabled {
+  color: var(--ds-color-text-muted);
+  opacity: 0.4;
 }
 
 .time-inputs {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  justify-content: center;
-  gap: 15px;
+  gap: var(--ds-space-16) var(--ds-space-8);
 }
 
-.time-input-group {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-
-.time-input-group label {
-  font-size: 12px;
-  color:var(--color-muted);
-  margin-bottom: 5px;
-}
-
+.time-input-group,
 .time-buttons {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
+  gap: var(--ds-space-8);
+}
+
+.time-input-group label {
+  color: var(--ds-color-text-secondary);
+  font-size: var(--ds-size-small);
 }
 
 .time-buttons span {
-  font-size: 18px;
-  font-weight: 500;
-  width: 40px;
+  min-width: 44px;
   text-align: center;
-}
-
-.time-btn {
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  border: none;
-  background-color: var(--color-surface);
-  color:var(--color-muted);
-  cursor: pointer;
-}
-
-.time-btn:hover {
-  background-color: #e0e0e0;
+  font-size: 28px;
+  line-height: 1.4;
+  font-weight: var(--ds-weight-semibold);
+  font-variant-numeric: tabular-nums;
 }
 
 .time-separator {
+  padding-top: 22px;
   font-size: 24px;
-  font-weight: 300;
-  margin: 0 5px;
-  padding-top: 20px;
+  color: var(--ds-color-text-muted);
+}
+
+.period-group {
+  grid-column: 1 / -1;
 }
 
 .ampm-toggle {
   display: flex;
-  gap: 5px;
+  gap: var(--ds-space-4);
+  padding: var(--ds-space-4);
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-color-surface-subtle);
 }
 
 .ampm-toggle button {
-  padding: 5px 10px;
-  border: 1px solid color-mix(in srgb, #ddd 55%, transparent);
-  background: none;
-  cursor: pointer;
-  border-radius: 4px;
+  min-width: 64px;
+  min-height: 36px;
+  border: 1px solid transparent;
+  border-radius: var(--ds-radius-control);
+  background: transparent;
+  color: var(--ds-color-text-secondary);
+  font-size: var(--ds-size-body);
 }
 
 .ampm-toggle button.active {
-  background-color: #4a6cf7;
-  color: var(--color-on-action);
-  border-color: color-mix(in srgb, #4a6cf7 55%, transparent);
+  border-color: var(--ds-color-selection-border);
+  background: var(--ds-color-surface);
+  color: var(--ds-color-brand);
+  font-weight: var(--ds-weight-semibold);
+}
+
+.datetime-summary {
+  margin: var(--ds-space-20) 0 0;
+  padding: var(--ds-space-12);
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-color-surface-subtle);
+  color: var(--ds-color-text-secondary);
+  font-size: var(--ds-size-small);
+  line-height: 1.5;
+  text-align: center;
+}
+
+.time-constraint-message {
+  margin: var(--ds-space-12) 0 0;
+  color: var(--ds-color-danger);
+  font-size: var(--ds-size-small);
+  line-height: 1.5;
 }
 
 .datetime-picker-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 10px;
-  padding: 15px 20px;
-  border-top: 1px solid color-mix(in srgb, #e0e0e0 55%, transparent);
+  gap: var(--ds-space-8);
+  padding: var(--ds-space-16) var(--ds-space-24);
+  border-top: 1px solid var(--ds-color-border);
 }
 
-.cancel-btn,
-.apply-btn {
-  padding: 8px 15px;
-  border-radius: 5px;
-  border: none;
-  cursor: pointer;
-  font-weight: 500;
+.datetime-picker :is(.cancel-btn, .apply-btn) {
+  min-height: 40px;
+  padding: var(--ds-space-8) var(--ds-space-16);
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-control);
+  font-size: var(--ds-size-body);
+  font-weight: var(--ds-weight-medium);
 }
 
 .cancel-btn {
-  background-color: var(--color-surface);
-  color:var(--color-muted);
-}
-
-.apply-btn {
-  background-color: #4a6cf7;
-  color: var(--color-on-action);
+  background: var(--ds-color-surface);
+  color: var(--ds-color-text);
 }
 
 .cancel-btn:hover {
-  background-color: #e0e0e0;
+  background: var(--ds-color-surface-subtle);
 }
 
-.apply-btn:hover {
-  background-color: #3755d8;
+.datetime-picker .apply-btn {
+  border-color: var(--ds-color-action);
+  background: var(--ds-color-action);
+  color: var(--ds-color-on-action);
+}
+
+.apply-btn:not(:disabled):hover {
+  background: var(--ds-color-action-hover);
 }
 
 .apply-btn:disabled {
-  cursor: not-allowed;
   opacity: 0.45;
 }
 
-.time-constraint-message {
-  margin: 10px 0 0;
-  color: #d92d20;
-  font-size: 12px;
-  font-weight: 700;
-  text-align: center;
-}
-:global(:root:not(.light)) .datetime-picker {
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-border);
-  color:var(--color-text);
-}
-
-:global(:root:not(.light)) .datetime-picker-header,
-:global(:root:not(.light)) .datetime-picker-tabs,
-:global(:root:not(.light)) .datetime-picker-actions {
-  background-color: var(--color-surface);
-  border-color: var(--color-border);
-}
-
-:global(:root:not(.light)) .datetime-picker-header h3,
-:global(:root:not(.light)) .calendar-header span,
-:global(:root:not(.light)) .time-buttons span,
-:global(:root:not(.light)) .time-separator {
-  color: var(--color-text);
-}
-
-:global(:root:not(.light)) .datetime-picker-tabs button,
-:global(:root:not(.light)) .weekday,
-:global(:root:not(.light)) .time-input-group label,
-:global(:root:not(.light)) .close-btn,
-:global(:root:not(.light)) .nav-btn {
-  color: var(--color-muted);
-}
-
-:global(:root:not(.light)) .day-cell,
-:global(:root:not(.light)) .time-btn,
-:global(:root:not(.light)) .cancel-btn,
-:global(:root:not(.light)) .ampm-toggle button {
-  background-color: var(--color-surface-soft);
-  color: var(--color-muted);
-  border-color: var(--color-border);
-}
-
-:global(:root:not(.light)) .day-cell.selected,
-:global(:root:not(.light)) .ampm-toggle button.active,
-:global(:root:not(.light)) .apply-btn,
-:global(:root:not(.light)) .datetime-picker-tabs button.active::after {
-  background-color: rgba(233, 75, 159, 0.25);
-  border-color: rgba(233,75,159,0.220);
-  color: var(--color-text);
-}
-
-.datetime-picker {
-  width: min(720px, calc(100vw - 32px));
-  border-radius: 16px;
-  background: var(--color-surface, var(--color-surface));
-  border: 1px solid var(--color-border, color-mix(in srgb, #e4ded7 55%, transparent));
-  color: var(--color-text, #0d0d0d);
-  box-shadow: var(--shadow-subtle);
-}
-
-.datetime-picker-header {
-  background: var(--color-surface, var(--color-surface));
-  border-bottom: 1px solid var(--color-border, color-mix(in srgb, #e4ded7 55%, transparent));
-  padding: 16px 18px;
-}
-
-.datetime-picker-header h3 {
-  color: var(--color-text, #0d0d0d);
-  font-size: 16px;
-  font-weight: 700;
-}
-
-.close-btn {
-  width: 34px;
-  height: 34px;
-  border-radius: 999px;
-  color: var(--color-muted, #7a746e);
-}
-
-.close-btn:hover {
-  background: var(--color-tab-bg, #ede9e3);
-}
-
-.datetime-picker-body {
-  display: grid;
-  grid-template-columns: minmax(300px, 1.25fr) minmax(220px, 0.75fr);
-  gap: 16px;
-  padding: 16px;
-  background: var(--color-bg, var(--color-surface));
-}
-
-.datetime-picker-body.single-panel {
-  grid-template-columns: minmax(260px, 1fr);
-}
-
-.date-picker-container,
-.time-picker-container {
-  padding: 14px;
-  border: 1px solid var(--color-border, color-mix(in srgb, #e4ded7 55%, transparent));
-  border-radius: 14px;
-  background: var(--color-surface, var(--color-surface));
-}
-
-.section-label {
-  font-size: 11px;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--color-muted, #7a746e);
-  margin-bottom: 12px;
-}
-
-.calendar-header span,
-.time-buttons span,
-.time-separator {
-  color: var(--color-text, #0d0d0d);
-}
-
-.nav-btn,
-.time-btn {
-  width: 36px;
-  height: 36px;
-  min-width: 36px;
-  min-height: 36px;
-  aspect-ratio: 1 / 1;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  border: 1px solid var(--color-border);
-  background: var(--color-surface);
-  color: var(--color-text);
-}
-
-.nav-btn:hover,
-.time-btn:hover {
-  background: var(--color-tab-bg);
-}
-
-.calendar-days {
-  gap: 6px;
-}
-
-.day-cell {
-  width: 100%;
-  height: 38px;
-  border: 1px solid transparent;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--color-text, #0d0d0d);
-  flex-direction: column;
-}
-
-.day-cell.empty {
-  background: transparent;
-}
-
-.day-cell:not(.empty):not(.disabled):hover {
-  background: color-mix(in srgb, var(--color-accent, #ec4899) 10%, transparent);
-}
-
-.day-cell.today:not(.selected) {
-  background: transparent;
-  color: var(--color-text);
-  font-weight: 800;
-}
-
-.day-cell.today:not(.selected)::after {
-  content: '';
-  display: block;
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  margin: 2px auto 0;
-  background: var(--color-accent);
-}
-
-.day-cell.selected {
-  background: var(--color-accent);
-  border-color: var(--color-accent);
-  color: var(--color-on-action);
-  border-radius: 50%;
-  font-weight: 800;
-}
-
-.day-cell.disabled {
-  background: transparent;
-  color: var(--color-muted, #7a746e);
-  cursor: not-allowed;
-  filter: blur(0.5px);
-  opacity: 0.38;
-}
-
-.time-inputs {
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.time-input-group label {
-  color: var(--color-muted, #7a746e);
-  font-weight: 700;
-}
-
-.time-buttons span {
-  width: 46px;
-  font-size: 22px;
-  font-weight: 800;
-}
-
-.ampm-toggle button {
-  width: 48px;
-  height: 34px;
-  min-width: 48px;
-  min-height: 34px;
-  border-color: var(--color-border);
-  color: var(--color-muted);
-  background: var(--color-tab-bg);
-  font-weight: 400;
-}
-
-.ampm-toggle button.active {
-  background: var(--color-accent);
-  border-color: var(--color-accent);
-  color: var(--color-on-action);
-  font-weight: 700;
-}
-
-.datetime-summary {
-  margin: 16px 0 0;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--color-accent) 12%, var(--color-surface));
-  color: color-mix(in srgb, var(--color-accent) 72%, var(--color-text));
-  font-size: 13px;
-  font-weight: 700;
-  text-align: center;
-}
-
-.datetime-picker-actions {
-  background: var(--color-surface, var(--color-surface));
-  border-top: 1px solid var(--color-border, color-mix(in srgb, #e4ded7 55%, transparent));
-  padding: 14px 18px;
-}
-
-.cancel-btn,
-.apply-btn {
-  border-radius: 10px;
-  min-height: 38px;
-  padding: 9px 14px;
-}
-
-.cancel-btn {
-  background: var(--color-tab-bg, #ede9e3);
-  color: var(--color-text, #0d0d0d);
-}
-
-.apply-btn {
-  background: var(--color-accent, #ec4899);
-  color: var(--color-on-action);
-}
-
-:global(:root:not(.light)) .datetime-picker,
-:global(:root:not(.light)) .datetime-picker-header,
-:global(:root:not(.light)) .datetime-picker-actions,
-:global(:root:not(.light)) .date-picker-container,
-:global(:root:not(.light)) .time-picker-container {
-  background: var(--color-surface);
-  border-color: var(--color-border);
-}
-
-:global(:root:not(.light)) .datetime-picker-body {
-  background: var(--color-bg);
-}
-
-:global(:root:not(.light)) .nav-btn,
-:global(:root:not(.light)) .time-btn,
-:global(:root:not(.light)) .cancel-btn {
-  background: var(--color-tab-bg);
-  color: var(--color-text);
-}
-
-:global(:root:not(.light)) .day-cell {
-  color: var(--color-text);
-}
-
-:global(:root:not(.light)) .day-cell.today:not(.selected) {
-  background: transparent;
-  color: var(--color-text);
-}
-
-@media (max-width: 680px) {
+@media (max-width: 600px) {
   .datetime-picker-body {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--ds-space-20);
+    padding: var(--ds-space-16);
+  }
+
+  .time-picker-container {
+    padding: var(--ds-space-16) 0 0;
+    border-left: 0;
+    border-top: 1px solid var(--ds-color-border);
+  }
+
+  .time-inputs {
+    grid-template-columns: 1fr auto 1fr 1fr;
+    gap: var(--ds-space-8);
+  }
+
+  .period-group {
+    grid-column: auto;
+  }
+
+  .ampm-toggle {
+    flex-direction: column;
+  }
+
+  .ampm-toggle button {
+    min-width: 48px;
+  }
+
+  .datetime-picker-header,
+  .datetime-picker-actions {
+    padding: var(--ds-space-16);
+  }
+
+  .datetime-picker-actions .apply-btn {
+    flex: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .datetime-picker button {
+    transition: none;
   }
 }
 </style>
