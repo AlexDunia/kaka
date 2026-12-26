@@ -1,4 +1,5 @@
 import { fromLocalDateTimeString } from './eventDateTime'
+import { normalizeCoverPresentation } from './coverPresentation'
 
 export const eventCategoryNames = (form) => [
   ...new Set(
@@ -29,6 +30,9 @@ export function hydrateEditorForm(saved) {
     venueTimezone: saved.timeZone,
     secondaryImages: [...(saved.secondaryImages || [])],
     categories: eventCategoryNames(saved),
+    coverPresentation: saved.coverPresentation
+      ? normalizeCoverPresentation(saved.coverPresentation)
+      : null,
   }
   for (const key of ['startsAt', 'endsAt'])
     form[key] = fromLocalDateTimeString(saved[`${key}Local`])

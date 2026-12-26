@@ -57,6 +57,8 @@ Editor fields include title, category, categories, description, startsAt/endsAt 
 
 `categories` is an ordered list of up to 20 distinct existing category names. The server returns canonical names in `form.categories` and keeps the first selection in legacy `category`/`category_id`. Sending `categories` replaces the selection; omitting both category fields preserves it. Legacy writes containing only `category` replace it with one selection. Empty selections are allowed in drafts; publishing requires a category. Existing events are backfilled by `2026_12_25_000001_add_event_categories.php`. Public event lists/details expose loaded `categories` as `{id,name}` objects, and discovery filters/search match any selected category.
 
+`coverPresentation` is nullable or `{fit:"contain"|"cover",x:number,y:number}`. Coordinates are percentages from 0 to 100; `contain` shows the whole image centred, while `cover` fills the frame at the saved position. The editor preserves the source image's aspect ratio and detects portrait/square covers as `contain`, landscape as `cover`. Saving a new cover without framing resets old framing; omitting both fields preserves it, and removing the cover clears it. Public event lists/details expose `cover_presentation`. The event page uses the preview's shared frame proportions so the selected visible image region scales consistently on desktop and mobile. Apply backend migration `2026_12_26_000001_add_event_cover_presentation.php` before deploying the corresponding frontend and backend changes. Existing covers without metadata retain their previous display.
+
 ## Checkout and buyer retrieval
 
 | Method/path | Body/capability | Result |

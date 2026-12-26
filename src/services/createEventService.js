@@ -8,6 +8,7 @@ import {
   scheduleWireValue,
 } from '@/utils/explicitSchedule'
 import { eventCategoryNames, isPersistedTicketId } from '@/utils/eventEditor'
+import { normalizeCoverPresentation } from '@/utils/coverPresentation'
 import api, { ensureCsrfCookie } from '@/api/axios'
 
 export const DEFAULT_CREATE_EVENT_TIPS = [
@@ -108,6 +109,10 @@ export const buildCreateEventPayload = (form) => ({
   organiserWebsite: stripUnsafeHtml(form.organiserWebsite),
   tags: stripUnsafeHtml(form.tags),
   coverImage: form.coverImage || null,
+  coverPresentation:
+    form.coverImage && form.coverPresentation
+      ? normalizeCoverPresentation(form.coverPresentation)
+      : null,
   secondaryImages: [...(form.secondaryImages || [])],
   ticketMode: form.ticketMode,
   freeCapacity:

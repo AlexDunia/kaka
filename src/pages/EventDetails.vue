@@ -443,8 +443,11 @@ onBeforeUnmount(() => {
     <template v-else-if="currentEvent">
       <div class="ep-container ep-hero-container">
         <section class="ep-system-hero" aria-labelledby="ep-event-title">
-          <div class="ep-system-hero-cover">
-            <EventCover :src="profile.cover" :alt="profile.title" />
+          <div
+            class="ep-system-hero-cover"
+            :class="{ 'ep-system-hero-cover--framed': profile.coverPresentation }"
+          >
+            <EventCover :src="profile.cover" :alt="profile.title" :presentation="profile.coverPresentation" />
             <div class="ep-mobile-hero-actions" role="group" aria-label="Event actions">
               <button
                 type="button"

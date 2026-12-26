@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import ScheduleDatePicker from './recurring/ScheduleDatePicker.vue'
 import ScheduleTimeDropdown from './recurring/ScheduleTimeDropdown.vue'
 import { shouldAdvanceSchedulePicker } from '@/utils/schedulePickerNavigation'
+import { useSchedulePickerOutline } from '@/composables/useSchedulePickerOutline'
 import {
   fromLocalDateTimeString,
   isAfterOrEqual,
@@ -22,6 +23,7 @@ const emit = defineEmits(['update:startsAt', 'update:endsAt'])
 const route = useRoute()
 const root = ref(null)
 const openControl = ref('')
+const pickerOutlineStyle = useSchedulePickerOutline(root, openControl)
 const fields = reactive({ start: parts(props.startsAt), end: parts(props.endsAt) })
 const messages = reactive({ start: '', end: '' })
 const pendingValues = { start: undefined, end: undefined }
@@ -169,7 +171,18 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', outside))
 </script>
 
 <template>
-  <section ref="root" class="rh-schedule one-time-timing" aria-label="Event dates and times">
+  <section
+    ref="root"
+    class="rh-schedule one-time-timing"
+    :class="{ 'has-moving-picker-outline': pickerOutlineStyle }"
+    aria-label="Event dates and times"
+  >
+    <span
+      v-if="pickerOutlineStyle"
+      class="schedule-picker-outline"
+      :style="pickerOutlineStyle"
+      aria-hidden="true"
+    />
     <div class="schedule-inline-fields">
       <template v-for="field in ['date', 'time']" :key="field"
         ><div

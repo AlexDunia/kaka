@@ -1,3 +1,5 @@
+import { coverImageStyle } from './coverPresentation.js'
+
 // Public event data arrives in both the original API and Create Event shapes.
 // Keep this adapter read-only so the profile never changes the organiser's data.
 const array = (value) => {
@@ -76,6 +78,7 @@ export function eventInstant(value, timezone = 'Africa/Lagos') {
 }
 
 export function normalizeEventProfile(source = {}, now = new Date()) {
+  const coverPresentation = source.cover_presentation ?? source.coverPresentation ?? null
   const stored = source.public_profile || source.publicProfile || {}
   source = {
     ...source,
@@ -299,6 +302,8 @@ export function normalizeEventProfile(source = {}, now = new Date()) {
     end,
     timezone,
     cover: safePublicUrl(source.main_image || source.coverImage || source.cover_image),
+    coverPresentation,
+    coverStyle: coverPresentation ? coverImageStyle(coverPresentation) : undefined,
     category: text(category) || 'Event',
     tags: [...new Set(tags)],
     venue,

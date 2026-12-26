@@ -65,6 +65,14 @@
   font-style: italic;
 }
 
+#app .create-event-page.creation-flow .create-event-intro.basics-intro {
+  margin-bottom: 10px;
+}
+
+#app .create-event-page.creation-flow .basics-intro .create-page-heading h1 {
+  font-size: 26px !important;
+}
+
 #app .create-event-page.creation-flow .create-page-heading .rh-auth-emoji {
   width: 20px !important;
   height: 20px !important;
@@ -195,6 +203,10 @@
 
 #app .create-event-page .screen.creation-screen .schedule-label {
   margin-bottom: var(--ds-space-12);
+}
+
+#app .create-event-page .screen.creation-screen .schedule-occurrence-field .schedule-label {
+  margin: 0;
 }
 
 #app .create-event-page .screen.creation-screen label span {
@@ -567,6 +579,11 @@
   border-bottom: 1px solid var(--basics-card-edge);
   border-radius: 0 !important;
   background: color-mix(in srgb, var(--ds-color-brand) 3%, var(--basics-surface));
+}
+
+#app .create-event-page.creation-flow .preview-col .event-card__image--custom {
+  aspect-ratio: auto !important;
+  overflow: visible;
 }
 
 #app .create-event-page.creation-flow .preview-col .event-card__content {
@@ -1110,6 +1127,10 @@
 }
 
 @media (max-width: 900px) {
+  #app .create-event-page.creation-flow:not(.ce-embedded) .ce-wrap.details-step {
+    width: 80%;
+  }
+
   #app .create-event-page.creation-flow .ce-columns {
     grid-template-columns: minmax(0, 1fr);
     row-gap: var(--ds-space-16);
@@ -1233,6 +1254,10 @@
 
   #app .create-event-page.creation-flow .create-page-heading h1 {
     font-size: 26px !important;
+  }
+
+  #app .create-event-page.creation-flow .basics-intro .create-page-heading h1 {
+    font-size: 22px !important;
   }
 
   #app .create-event-page.creation-flow .create-page-heading .rh-auth-emoji {

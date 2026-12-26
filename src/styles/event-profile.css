@@ -1119,3 +1119,33 @@ body[data-rh-page] .event-profile .rh24-related {
     padding-bottom: max(16px, env(safe-area-inset-bottom));
   }
 }
+
+/* Saved framing uses the preview's proportions at every screen width. */
+body[data-rh-page='event-page']
+  #app
+  .event-profile
+  .ep-system-hero
+  .ep-system-hero-cover--framed {
+  position: relative;
+  align-self: start;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  aspect-ratio: var(--ds-event-card-cover-ratio);
+  overflow: hidden;
+  background: var(--ds-color-surface-subtle);
+}
+body[data-rh-page='event-page']
+  #app
+  .event-profile
+  .ep-system-hero-cover--framed
+  .ep-hero-image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+}

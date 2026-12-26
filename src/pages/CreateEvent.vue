@@ -52,6 +52,8 @@ import { getPublicCategories } from '@/services/publicCatalog'
 import DateTimePickerInput from '@/components/DateTimePickerInput.vue'
 import CreateEventStepSkeleton from '@/components/CreateEventStepSkeleton.vue'
 import EventCard from '@/components/EventCard.vue'
+import CoverImageEditor from '@/components/CoverImageEditor.vue'
+import { prepareEventImage } from '@/utils/eventImageUpload'
 import EventPublishedDialog from '@/components/EventPublishedDialog.vue'
 import { playThemeToggleClick } from '@/utils/themeClickSound'
 import {
@@ -298,6 +300,7 @@ const form = reactive({
   category: '',
   categories: [],
   coverImage: '',
+  coverPresentation: null,
   coverGradient: coverTemplates[0],
   secondaryImages: [],
   urlImages: [],
@@ -602,6 +605,7 @@ const previewEvent = computed(() => ({
   id: 'preview',
   title: form.title || 'Your event name appears here',
   main_image: form.coverImage,
+  cover_presentation: form.coverPresentation,
   date: toLocalDateTimeString(form.startsAt),
   event_timezone: eventTimeZone.value,
   location:
@@ -895,6 +899,7 @@ const backendErrorMap = {
   category: { field: 'category', step: 1 },
   categories: { field: 'category', step: 1 },
   coverImage: { field: 'coverImage', step: 2 },
+  coverPresentation: { field: 'coverImage', step: 2 },
   venue: { field: 'venue', step: 1 },
   meetingLink: { field: 'meetingLink', step: 1 },
   tickets: { field: 'tickets', step: 3 },
@@ -1384,55 +1389,22 @@ function setSeriesEndType(type) {
   clearError('repeatSchedule')
 }
 
-const flyerFormat = ref('4:5')
-const flyerFormats = [
-  { value: '4:5', label: 'Portrait · 4:5', width: 1080, height: 1350 },
-  { value: '9:16', label: 'Tall portrait ? 9:16', width: 1080, height: 1920 },
-  { value: '16:9', label: 'Landscape · 16:9', width: 1600, height: 900 },
-  { value: '3:2', label: 'Wide landscape ? 3:2', width: 1500, height: 1000 },
-]
-
 async function handleFiles(files) {
   dragActive.value = false
   for (const file of Array.from(files)) {
-    if (
-      !['image/jpeg', 'image/png', 'image/gif', 'image/webp'].includes(file.type) ||
-      file.size > 5 * 1024 * 1024
-    ) {
-      showToast('Choose a JPEG, PNG, GIF or WebP image up to 5 MB.')
-      continue
-    }
     if (form.secondaryImages.length + (form.coverImage ? 1 : 0) >= 6) break
     try {
-      const bitmap = await createImageBitmap(file)
-      const pixels = bitmap.width * bitmap.height
-      if (pixels > 40000000) {
-        bitmap.close()
-        showToast('Choose an image with no more than 40 million pixels.')
-        continue
-      }
-      const format = flyerFormats.find((format) => format.value === flyerFormat.value)
-      const canvas = document.createElement('canvas')
-      canvas.width = format.width
-      canvas.height = format.height
-      const context = canvas.getContext('2d')
-      context.fillStyle = '#ffffff'
-      context.fillRect(0, 0, canvas.width, canvas.height)
-      const scale = Math.max(canvas.width / bitmap.width, canvas.height / bitmap.height)
-      context.drawImage(
-        bitmap,
-        (canvas.width - bitmap.width * scale) / 2,
-        (canvas.height - bitmap.height * scale) / 2,
-        bitmap.width * scale,
-        bitmap.height * scale,
-      )
-      bitmap.close()
-      const src = canvas.toDataURL('image/jpeg', 0.92)
-      if (!form.coverImage) form.coverImage = src
+      const src = await prepareEventImage(file)
+      if (form.secondaryImages.length + (form.coverImage ? 1 : 0) >= 6) break
+      if (!form.coverImage) setCover(src)
       else form.secondaryImages.push(src)
       clearError('coverImage')
-    } catch {
-      showToast('We could not read this image. Please choose another file.')
+    } catch (error) {
+      showToast(
+        error.message?.startsWith('Choose ') || error.message?.startsWith('We could not prepare')
+          ? error.message
+          : 'We could not read this image. Please choose another file.',
+      )
     }
   }
 }
@@ -1448,7 +1420,7 @@ function addUrlImage() {
     showToast('You can add up to 20 gallery images.')
     return
   }
-  if (!form.coverImage) form.coverImage = url
+  if (!form.coverImage) setCover(url)
   else form.secondaryImages.push(url)
   form.urlImages.push(url)
   urlImageValue.value = ''
@@ -1456,6 +1428,7 @@ function addUrlImage() {
 }
 
 function setCover(src, secondaryIndex = null) {
+  if (src !== form.coverImage) form.coverPresentation = null
   if (secondaryIndex !== null) {
     const previousCover = form.coverImage
     form.coverImage = src
@@ -1467,7 +1440,7 @@ function setCover(src, secondaryIndex = null) {
 }
 
 function removeCover() {
-  form.coverImage = form.secondaryImages.shift() || ''
+  setCover(form.secondaryImages.shift() || '')
 }
 
 function removeSecondaryImage(index) {
@@ -1755,7 +1728,7 @@ const isStepLoading = usePageLoading({
       </div>
     </header>
 
-    <main class="ce-wrap">
+    <main class="ce-wrap" :class="{ 'details-step': currentStep === 2 && !embedded }">
       <EventEditorConflict
         v-if="conflict"
         :record="conflictRecord"
@@ -1784,7 +1757,11 @@ const isStepLoading = usePageLoading({
         </ul>
       </div>
 
-      <div v-if="!embedded" class="create-event-intro">
+      <div
+        v-if="!embedded"
+        class="create-event-intro"
+        :class="{ 'basics-intro': currentStep === 1 }"
+      >
         <div class="create-page-heading">
           <template v-if="currentStep === 1">
             <h1>Let's build your <em>event.</em> <AuthenticatedEmoji name="sparkles" /></h1>
@@ -1831,6 +1808,13 @@ const isStepLoading = usePageLoading({
           </div>
           <div v-show="previewOn" id="create-event-live-preview" class="preview-body">
             <EventCard :event="previewEvent" :show-details="false">
+              <template v-if="form.coverImage" #image>
+                <CoverImageEditor
+                  v-model="form.coverPresentation"
+                  :src="form.coverImage"
+                  :alt="form.title || 'Event cover'"
+                />
+              </template>
               <template #empty-image>
                 <div class="preview-empty-cover">
                   <span class="preview-empty-symbol" aria-hidden="true"><PhotoIcon /></span>
@@ -1912,6 +1896,9 @@ const isStepLoading = usePageLoading({
                     />
                   </button>
                 </div>
+                <p v-if="form.eventType === 'recurring'" class="help">
+                  Add multiple dates, set times for each, or repeat them weekly or monthly.
+                </p>
                 <template v-if="form.eventType === 'one_time'">
                   <OneTimeEventTiming
                     v-model:starts-at="form.startsAt"
@@ -2448,7 +2435,7 @@ const isStepLoading = usePageLoading({
 
           <div
             v-if="embedded ? editorSection === 'details' : currentStep === 2"
-            class="screen"
+            class="screen details-screen"
             :class="{ 'creation-screen': !embedded }"
           >
 
@@ -2456,30 +2443,13 @@ const isStepLoading = usePageLoading({
               <div class="field" data-error-key="coverImage">
                 <div class="field-top">
                   <div>
-                    <label>Event images <span>Required cover · max 6</span></label>
-                    <p class="help">Add a cover photo, then up to five gallery images.</p>
+                    <label>Event images</label>
                   </div>
                   <button type="button" class="text-btn" @click="showTemplates = !showTemplates">
                     Templates
                   </button>
                 </div>
 
-                <label for="flyer-format">Image format</label>
-                <CreateEventIconField name="document">
-                  <select id="flyer-format" v-model="flyerFormat" class="field-input">
-                    <option
-                      v-for="format in flyerFormats"
-                      :key="format.value"
-                      :value="format.value"
-                    >
-                      {{ format.label }}
-                    </option>
-                  </select>
-                </CreateEventIconField>
-                <p class="help">
-                  Choose a shape before uploading. Images are cropped to fit. Linked images keep
-                  their shape.
-                </p>
                 <div class="upload-tabs">
                   <button
                     type="button"
@@ -2514,11 +2484,8 @@ const isStepLoading = usePageLoading({
                   @drop.prevent="handleFiles($event.dataTransfer.files)"
                 >
                   <div class="upload-ring"><PhotoIcon aria-hidden="true" /></div>
-                  <strong>Drop cover and gallery images here</strong>
-                  <span
-                    >Browse files or drag them in. The first image becomes the cover photo.</span
-                  >
-                  <span>JPG, PNG, or WebP · best 1600x900px · up to 6 images</span>
+                  <strong>Choose images or drop them here</strong>
+                  <span>Up to 6 images · 5 MB each</span>
                   <input
                     ref="fileInput"
                     type="file"
@@ -2557,9 +2524,21 @@ const isStepLoading = usePageLoading({
 
                 <div v-if="form.coverImage || form.secondaryImages.length" class="image-manager">
                   <div class="cover-preview">
-                    <span class="image-label">Cover photo</span>
-                    <div v-if="form.coverImage" class="cover-frame">
-                      <img :src="form.coverImage" alt="Cover preview" />
+                    <span class="image-label image-label--cover">
+                      <CheckIcon v-if="form.coverImage" aria-hidden="true" />Cover photo
+                    </span>
+                    <div
+                      v-if="form.coverImage"
+                      class="cover-frame"
+                      :class="{ 'cover-frame--editable': embedded }"
+                    >
+                      <CoverImageEditor
+                        v-if="embedded"
+                        v-model="form.coverPresentation"
+                        :src="form.coverImage"
+                        :alt="form.title || 'Event cover'"
+                      />
+                      <img v-else :src="form.coverImage" alt="Cover preview" />
                       <button
                         type="button"
                         class="cover-remove"
@@ -2579,13 +2558,20 @@ const isStepLoading = usePageLoading({
                         :key="image + index"
                         class="image-thumb"
                       >
-                        <img :src="image" alt="Gallery preview" />
+                        <img :src="image" :alt="`Additional image ${index + 1}`" />
                         <div class="thumb-actions">
-                          <button type="button" @click="setCover(image, index)">Set cover</button>
                           <button
                             type="button"
+                            class="make-cover-btn"
+                            :aria-label="`Make image ${index + 1} the cover`"
+                            @click="setCover(image, index)"
+                          >Make cover</button>
+                          <button
+                            type="button"
+                            class="remove-image-btn"
                             @click="removeSecondaryImage(index)"
-                            aria-label="Remove image"
+                            :aria-label="`Remove additional image ${index + 1}`"
+                            title="Remove image"
                           >
                             <TrashIcon aria-hidden="true" />
                           </button>
@@ -2596,108 +2582,116 @@ const isStepLoading = usePageLoading({
                 </div>
               </div>
 
-              <div class="divider"><span>Description</span></div>
-              <div class="field" data-error-key="description">
-                <p v-if="errors.description" class="error-text">{{ errors.description }}</p>
-                <label for="description">Tell people what to expect <span>Optional</span></label>
-                <CreateEventIconField name="document">
-                  <textarea
-                    id="description"
-                    v-model="form.description"
-                    maxlength="20000"
-                    class="field-input"
-                    rows="4"
-                    placeholder="What will people experience? What's the agenda? Who should come?"
-                  />
-                </CreateEventIconField>
-              </div>
-
-              <div class="divider"><span>Organiser</span></div>
-              <div class="two-col">
-                <div class="field" data-error-key="organiser">
-                  <p v-if="errors.organiser" class="error-text">{{ errors.organiser }}</p>
-                  <label for="organiser">Name or organisation <span>Optional</span></label>
-                  <CreateEventIconField name="user">
-                    <input
-                      id="organiser"
-                      v-model="form.organiser"
-                      maxlength="100"
-                      class="field-input"
-                      placeholder="e.g. TechHub Lagos"
-                    />
-                  </CreateEventIconField>
-                </div>
-                <div class="field" data-error-key="organiserWebsite">
-                  <p v-if="errors.organiserWebsite" class="error-text">
-                    {{ errors.organiserWebsite }}
-                  </p>
-                  <label for="website">Website <span>Optional</span></label>
-                  <CreateEventIconField name="link">
-                    <input
-                      id="website"
-                      v-model="form.organiserWebsite"
-                      maxlength="500"
-                      type="url"
-                      class="field-input"
-                      placeholder="https://..."
-                    />
-                  </CreateEventIconField>
-                </div>
-              </div>
-
-              <div class="divider"><span>Extra details</span></div>
-              <div class="detail-hint">
-                <InformationCircleIcon aria-hidden="true" />
-                <strong>Add details that help attendees plan.</strong>
-              </div>
-              <div class="detail-chip-row">
-                <button
-                  v-for="option in detailOptions"
-                  :key="option.type"
-                  type="button"
-                  class="detail-chip"
-                  :class="{ selected: selectedDetailTypes.has(option.type) }"
-                  @click="addDetail(option)"
-                >
-                  <component :is="option.icon" aria-hidden="true" />
-                  {{ option.label }}
-                </button>
-              </div>
-              <div v-if="form.extraDetails.length" class="detail-fields">
-                <div
-                  v-for="detail in form.extraDetails"
-                  :key="detail.type"
-                  class="detail-field-card"
-                >
-                  <button type="button" class="icon-btn danger" @click="removeDetail(detail.type)">
-                    <XMarkIcon aria-hidden="true" />
-                  </button>
-                  <label>{{ detail.label }}</label>
+              <section class="details-section" aria-label="Description">
+                <div class="divider"><span>Description</span></div>
+                <div class="field" data-error-key="description">
+                  <p v-if="errors.description" class="error-text">{{ errors.description }}</p>
+                  <label for="description">Tell people what to expect <span>Optional</span></label>
                   <CreateEventIconField name="document">
                     <textarea
-                      v-model="detail.value"
+                      id="description"
+                      v-model="form.description"
+                      maxlength="20000"
                       class="field-input"
-                      rows="2"
-                      :placeholder="
-                        detailOptions.find((item) => item.type === detail.type)?.placeholder
-                      "
+                      rows="4"
+                      placeholder="What will people experience? What's the agenda? Who should come?"
                     />
                   </CreateEventIconField>
                 </div>
-              </div>
 
-              <div class="divider"><span>Tags</span></div>
-              <div class="field">
-                <label for="tags">Tags <span>Optional</span></label>
-                <CreateEventIconField name="discount">
-                  <input
-                    id="tags"
-                    v-model="form.tags"
-                    class="field-input"
-                    placeholder="networking, AI, Lagos"
-                  />
-                </CreateEventIconField>
-              </div>
+              </section>
+              <section class="details-section" aria-label="Organiser">
+                <div class="divider"><span>Organiser</span></div>
+                <div class="two-col">
+                  <div class="field" data-error-key="organiser">
+                    <p v-if="errors.organiser" class="error-text">{{ errors.organiser }}</p>
+                    <label for="organiser">Name or organisation <span>Optional</span></label>
+                    <CreateEventIconField name="user">
+                      <input
+                        id="organiser"
+                        v-model="form.organiser"
+                        maxlength="100"
+                        class="field-input"
+                        placeholder="e.g. TechHub Lagos"
+                      />
+                    </CreateEventIconField>
+                  </div>
+                  <div class="field" data-error-key="organiserWebsite">
+                    <p v-if="errors.organiserWebsite" class="error-text">
+                      {{ errors.organiserWebsite }}
+                    </p>
+                    <label for="website">Website <span>Optional</span></label>
+                    <CreateEventIconField name="link">
+                      <input
+                        id="website"
+                        v-model="form.organiserWebsite"
+                        maxlength="500"
+                        type="url"
+                        class="field-input"
+                        placeholder="https://..."
+                      />
+                    </CreateEventIconField>
+                  </div>
+                </div>
+
+              </section>
+              <section class="details-section" aria-label="Extra details">
+                <div class="divider"><span>Extra details</span></div>
+                <div class="detail-hint">
+                  <InformationCircleIcon aria-hidden="true" />
+                  <strong>Add details that help attendees plan.</strong>
+                </div>
+                <div class="detail-chip-row">
+                  <button
+                    v-for="option in detailOptions"
+                    :key="option.type"
+                    type="button"
+                    class="detail-chip"
+                    :class="{ selected: selectedDetailTypes.has(option.type) }"
+                    @click="addDetail(option)"
+                  >
+                    <component :is="option.icon" aria-hidden="true" />
+                    {{ option.label }}
+                  </button>
+                </div>
+                <div v-if="form.extraDetails.length" class="detail-fields">
+                  <div
+                    v-for="detail in form.extraDetails"
+                    :key="detail.type"
+                    class="detail-field-card"
+                  >
+                    <button type="button" class="icon-btn danger" @click="removeDetail(detail.type)">
+                      <XMarkIcon aria-hidden="true" />
+                    </button>
+                    <label>{{ detail.label }}</label>
+                    <CreateEventIconField name="document">
+                      <textarea
+                        v-model="detail.value"
+                        class="field-input"
+                        rows="2"
+                        :placeholder="
+                          detailOptions.find((item) => item.type === detail.type)?.placeholder
+                        "
+                      />
+                    </CreateEventIconField>
+                  </div>
+                </div>
+
+              </section>
+              <section class="details-section" aria-label="Tags">
+                <div class="divider"><span>Tags</span></div>
+                <div class="field">
+                  <label for="tags">Tags <span>Optional</span></label>
+                  <CreateEventIconField name="discount">
+                    <input
+                      id="tags"
+                      v-model="form.tags"
+                      class="field-input"
+                      placeholder="networking, AI, Lagos"
+                    />
+                  </CreateEventIconField>
+                </div>
+              </section>
             </div>
           </div>
 
@@ -4502,13 +4496,15 @@ label span {
 
 .image-manager {
   display: grid;
-  grid-template-columns: minmax(220px, 1.2fr) 1fr;
-  gap: 12px;
-  margin-top: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ds-space-16);
+  margin-top: var(--ds-space-16);
+  align-items: start;
 }
 
 .cover-preview,
 .gallery-preview {
+  min-width: 0;
   border: 1px solid var(--ce-p4);
   border-radius: var(--ds-radius-control);
   background: var(--ce-p2);
@@ -4516,13 +4512,25 @@ label span {
 }
 
 .image-label {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-8);
   font-size: var(--ds-size-small);
   font-weight: var(--ds-weight-semibold);
   text-transform: none;
-  letter-spacing: 0.06em;
+  letter-spacing: normal;
   color: var(--ce-ink4);
   margin-bottom: 8px;
+}
+
+.image-label--cover {
+  color: var(--ds-color-brand);
+}
+
+.image-label--cover svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
 }
 
 .cover-frame {
@@ -4538,6 +4546,10 @@ label span {
   height: 100%;
   object-fit: contain;
   display: block;
+}
+
+.cover-frame--editable {
+  aspect-ratio: auto;
 }
 
 .cover-remove {
@@ -4571,52 +4583,115 @@ label span {
 }
 
 .image-strip {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+  gap: var(--ds-space-12);
 }
 
 .image-thumb {
-  position: relative;
-  width: 80px;
-  height: 58px;
-  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: var(--ds-radius-control);
   overflow: hidden;
-  border: 1px solid var(--ce-p4);
-  flex-shrink: 0;
+  border: 1px solid var(--ds-color-border);
+  background: var(--ds-color-surface);
 }
 
 .image-thumb img {
+  display: block;
   width: 100%;
-  height: 100%;
-  object-fit: cover;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+  background: var(--ds-color-surface-subtle);
 }
 
-.image-thumb > button,
 .thumb-actions {
-  position: absolute;
-  inset: 0;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: center;
-  gap: 4px;
-  opacity: 0;
-  background: var(--color-surface-soft);
-  transition: opacity 0.15s ease;
-}
-
-.image-thumb:hover > button,
-.image-thumb:hover .thumb-actions {
-  opacity: 1;
+  gap: var(--ds-space-8);
+  padding: var(--ds-space-8);
+  border-top: 1px solid var(--ds-color-border);
 }
 
 .image-thumb button {
-  min-height: 0;
-  padding: 5px 7px;
-  border-radius: 999px;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 36px;
+  padding: var(--ds-space-8);
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-color-surface);
+  color: var(--ds-color-text-secondary);
   font-size: var(--ds-size-small);
+  font-weight: var(--ds-weight-medium);
+  line-height: 1.4;
   text-transform: none;
   letter-spacing: 0;
+  white-space: nowrap;
+  box-shadow: none;
+  transition: background-color var(--ds-motion-fast) ease, border-color var(--ds-motion-fast) ease;
+}
+
+.image-thumb .remove-image-btn {
+  width: 36px;
+  padding: 0;
+}
+
+.image-thumb .remove-image-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.image-thumb button:hover {
+  border-color: var(--ds-color-selection-border);
+  background: var(--ds-color-selection-soft);
+  color: var(--ds-color-brand);
+  transform: none;
+}
+
+.image-thumb button:focus-visible {
+  outline: 2px solid var(--ds-color-focus);
+  outline-offset: -2px;
+}
+
+.details-screen .details-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-24);
+  min-width: 0;
+}
+
+.details-screen .field-top {
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+@media (pointer: coarse) {
+  .image-thumb button {
+    min-height: 44px;
+  }
+  .image-thumb .remove-image-btn {
+    width: 44px;
+  }
+}
+
+@media (max-width: 900px) {
+  .details-screen .image-manager,
+  .details-screen .image-strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .details-screen .image-manager,
+  .details-screen .details-section {
+    gap: var(--ds-space-32);
+  }
+  .details-screen .image-strip {
+    gap: var(--ds-space-24);
+  }
 }
 
 .detail-chip.selected {

@@ -6,6 +6,7 @@ import { useRouter } from 'vue-router'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import SeoImage from '@/components/SeoImage.vue'
 import { useSlug } from '@/composables/useSlug'
+import { coverImageStyle } from '@/utils/coverPresentation'
 const props = defineProps({
   event: { type: Object, default: null },
   loading: Boolean,
@@ -18,6 +19,11 @@ const eventTitle = computed(() => props.event?.title || 'Untitled event')
 const eventImage = computed(
   () => props.event?.main_image || props.event?.image || '',
 )
+const presentation = computed(() => props.event?.cover_presentation ?? props.event?.coverPresentation)
+const imageStyle = computed(() => ({
+  ...coverImageStyle(presentation.value),
+  ...(presentation.value ? { transform: 'none' } : {}),
+}))
 const venue = computed(
   () =>
     props.event?.address?.venue_name ||
@@ -44,6 +50,7 @@ const open = () => {
   if (props.showDetails && props.event) router.push(getEventUrl(props.event))
 }
 const onKeydown = (event) => {
+  if (!props.showDetails || event.target !== event.currentTarget) return
   if (event.key === 'Enter' || event.key === ' ') {
     event.preventDefault()
     open()
@@ -63,18 +70,21 @@ const onKeydown = (event) => {
     @click="open"
     @keydown="onKeydown"
   >
-    <div class="event-card__image">
-      <SeoImage
-        v-if="eventImage"
-        :src="eventImage"
-        :alt="eventTitle"
-        :title="eventTitle"
-        imgClass="event-card-image"
-        lazy
-      />
-      <div v-else class="event-card__empty-image">
-        <slot name="empty-image">Cover photo will appear here</slot>
-      </div>
+    <div class="event-card__image" :class="{ 'event-card__image--custom': $slots.image }">
+      <slot name="image">
+        <SeoImage
+          v-if="eventImage"
+          :src="eventImage"
+          :alt="eventTitle"
+          :title="eventTitle"
+          imgClass="event-card-image"
+          :style="imageStyle"
+          lazy
+        />
+        <div v-else class="event-card__empty-image">
+          <slot name="empty-image">Cover photo will appear here</slot>
+        </div>
+      </slot>
       <span v-if="isExpired" class="expired">Expired</span>
     </div>
     <div class="event-card__content">

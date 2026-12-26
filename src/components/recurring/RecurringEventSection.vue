@@ -6,6 +6,7 @@ import ScheduleDatePicker from './ScheduleDatePicker.vue'
 import ScheduleTimeDropdown from './ScheduleTimeDropdown.vue'
 import ScheduleRepeatEditor from './ScheduleRepeatEditor.vue'
 import { shouldAdvanceSchedulePicker } from '@/utils/schedulePickerNavigation'
+import { useSchedulePickerOutline } from '@/composables/useSchedulePickerOutline'
 import {
   cloneSchedule,
   createExplicitSchedule,
@@ -60,6 +61,7 @@ const panel = ref(groups.value.length ? '' : 'date'),
   message = ref(''),
   status = ref(''),
   openControl = ref('')
+const pickerOutlineStyle = useSchedulePickerOutline(root, openControl)
 const editing = ref(''),
   sourceDate = ref('')
 const draft = reactive({
@@ -366,11 +368,18 @@ onBeforeUnmount(() => {
   <section
     ref="root"
     class="rh-schedule"
+    :class="{ 'has-moving-picker-outline': pickerOutlineStyle }"
     aria-label="Recurring event schedule"
     data-error-key="repeatSchedule"
     @pointerdown="dismissControls"
     @keydown.esc="menuEscape"
   >
+    <span
+      v-if="pickerOutlineStyle"
+      class="schedule-picker-outline"
+      :style="pickerOutlineStyle"
+      aria-hidden="true"
+    />
     <div
       v-if="hasOtherSavedDates"
       class="schedule-frequency schedule-list-heading"
@@ -565,7 +574,7 @@ onBeforeUnmount(() => {
         <div class="schedule-inline-fields">
           <ScheduleDatePicker
             :model-value="draft.date"
-            label="Date"
+            label="Dates"
             :disabled="readOnly || readingImage"
             :minimum="today"
             :maximum="maximum"
@@ -613,38 +622,55 @@ onBeforeUnmount(() => {
               Add another time for the same day
             </button>
           </div>
-          <div v-if="draft.customize" class="schedule-occurrence-custom">
-            <label class="schedule-label" for="occurrence-name">Event name (optional)</label
-            ><input
-              id="occurrence-name"
-              v-model="draft.name"
-              type="text"
-              maxlength="100"
-              class="schedule-name-input"
-              placeholder="Use original event name"
-            />
-            <label class="schedule-label" for="occurrence-cover">Event cover (optional)</label>
-            <div class="schedule-cover-upload">
-              <img
-                v-if="draft.coverImage"
-                :src="draft.coverImage"
-                alt="Cover for this event date"
-                class="schedule-cover-preview"
-              /><input
-                id="occurrence-cover"
-                type="file"
-                accept="image/jpeg,image/png,image/gif,image/webp"
-                @change="uploadCover"
-              /><button
-                v-if="draft.coverImage"
-                type="button"
-                class="schedule-link"
-                @click="draft.coverImage = ''"
-              >
-                Remove
-              </button>
+          <section
+            v-if="draft.customize"
+            class="schedule-occurrence-custom"
+            aria-labelledby="occurrence-custom-title"
+            aria-describedby="occurrence-custom-help"
+          >
+            <div class="schedule-occurrence-heading">
+              <h3 id="occurrence-custom-title">Details for this date</h3>
+              <p id="occurrence-custom-help" class="schedule-muted">
+                Set a name or cover for this date. The main event details stay the same.
+              </p>
             </div>
-          </div>
+            <div class="schedule-occurrence-field">
+              <label class="schedule-label" for="occurrence-name">Name for this date</label>
+              <input
+                id="occurrence-name"
+                v-model="draft.name"
+                type="text"
+                maxlength="100"
+                class="schedule-name-input"
+                placeholder="Use main event name"
+                aria-describedby="occurrence-custom-help"
+              />
+            </div>
+            <div class="schedule-occurrence-field">
+              <label class="schedule-label" for="occurrence-cover">Cover for this date</label>
+              <div class="schedule-cover-upload">
+                <img
+                  v-if="draft.coverImage"
+                  :src="draft.coverImage"
+                  alt="Cover for this event date"
+                  class="schedule-cover-preview"
+                /><input
+                  id="occurrence-cover"
+                  type="file"
+                  aria-describedby="occurrence-custom-help"
+                  accept="image/jpeg,image/png,image/gif,image/webp"
+                  @change="uploadCover"
+                /><button
+                  v-if="draft.coverImage"
+                  type="button"
+                  class="schedule-link"
+                  @click="draft.coverImage = ''"
+                >
+                  Remove
+                </button>
+              </div>
+            </div>
+          </section>
         </div>
       </fieldset>
       <p v-if="message" class="schedule-error" role="alert">{{ message }}</p>

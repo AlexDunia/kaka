@@ -1,0 +1,143 @@
+#app .cover-editor {
+  min-width: 0;
+  background: var(--ds-color-surface);
+}
+#app .cover-editor-frame {
+  position: relative;
+  aspect-ratio: var(--ds-event-card-cover-ratio);
+  overflow: hidden;
+  background: var(--ds-color-surface-subtle);
+}
+#app .cover-editor-frame.can-move {
+  cursor: grab;
+}
+#app .cover-editor-frame.dragging {
+  cursor: grabbing;
+}
+#app .cover-editor-frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+  transform: none;
+  transition: none;
+}
+#app .cover-editor-frame:focus-visible {
+  outline: 2px solid var(--ds-color-focus);
+  outline-offset: -2px;
+}
+#app .cover-editor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-8);
+  padding: var(--ds-space-8);
+  border-top: 1px solid var(--ds-color-border-card);
+}
+#app .cover-editor-modes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  flex: 0 1 160px;
+  max-width: 100%;
+  gap: var(--ds-space-4);
+  padding: var(--ds-space-4);
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-color-surface-subtle);
+}
+#app .cover-editor :is(.cover-editor-modes, .cover-editor-arrows) button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  min-height: 36px;
+  padding: var(--ds-space-8);
+  border: 1px solid transparent;
+  border-radius: var(--ds-radius-control);
+  background: transparent;
+  color: var(--ds-color-text-secondary);
+  font-size: var(--ds-size-small);
+  font-weight: var(--ds-weight-medium);
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: none;
+}
+#app .cover-editor .cover-editor-modes button {
+  gap: var(--ds-space-8);
+  min-width: 0;
+  font-weight: var(--ds-weight-semibold);
+  transition:
+    background-color var(--ds-motion-fast) ease,
+    border-color var(--ds-motion-fast) ease,
+    color var(--ds-motion-fast) ease;
+}
+#app .cover-editor .cover-editor-modes button[aria-pressed='true'] {
+  border-color: var(--ds-color-brand);
+  background: var(--ds-color-brand);
+  color: var(--ds-color-on-action);
+}
+#app .cover-editor button:hover:not(:disabled) {
+  color: var(--ds-color-brand-accent);
+  background: var(--ds-color-selection-soft);
+}
+#app .cover-editor .cover-editor-modes button[aria-pressed='true']:hover:not(:disabled) {
+  border-color: var(--ds-color-brand-hover);
+  background: var(--ds-color-brand-hover);
+  color: var(--ds-color-on-action);
+}
+#app .cover-editor button:focus-visible {
+  outline: 2px solid var(--ds-color-focus);
+  outline-offset: 2px;
+}
+#app .cover-editor button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+#app .cover-editor .cover-editor-shape {
+  margin-inline-start: auto;
+  color: var(--ds-color-text-muted);
+  font-size: var(--ds-size-small);
+}
+#app .cover-editor-position {
+  display: grid;
+  justify-items: center;
+  gap: var(--ds-space-8);
+  padding: 0 var(--ds-space-8) var(--ds-space-12);
+}
+#app .cover-editor .cover-editor-position p {
+  margin: 0 !important;
+  color: var(--ds-color-text-muted);
+  font-size: var(--ds-size-small) !important;
+  line-height: 1.5 !important;
+}
+#app .cover-editor-arrows {
+  display: flex;
+  gap: var(--ds-space-4);
+}
+#app .cover-editor :is(.cover-editor-modes, .cover-editor-arrows) svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+#app .cover-editor-error {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--ds-space-12);
+  color: var(--ds-color-text-secondary);
+  font-size: var(--ds-size-small);
+}
+@media (pointer: coarse) {
+  #app .cover-editor :is(.cover-editor-modes, .cover-editor-arrows) button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #app .cover-editor .cover-editor-modes button {
+    transition: none;
+  }
+}

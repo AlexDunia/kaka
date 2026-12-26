@@ -72,6 +72,29 @@ try {
   )
   const { hydrateEditorForm } = await server.ssrLoadModule('/src/utils/eventEditor.js')
   const { sectionChanges } = await server.ssrLoadModule('/src/utils/eventEditorSections.js')
+  create.state.form.coverImage = 'https://example.com/poster.jpg'
+  create.state.form.coverPresentation = { fit: 'cover', x: 50, y: 0 }
+  const coverPayload = buildCreateEventPayload(create.state.form)
+  assert.deepEqual(coverPayload.coverPresentation, { fit: 'cover', x: 50, y: 0 })
+  assert.deepEqual(
+    sectionChanges(coverPayload, 'details').coverPresentation,
+    coverPayload.coverPresentation,
+  )
+  assert.ok(!('coverPresentation' in sectionChanges(coverPayload, 'tickets')))
+  const hydratedCover = hydrateEditorForm(coverPayload)
+  hydratedCover.coverPresentation.y = 100
+  assert.equal(
+    coverPayload.coverPresentation.y,
+    0,
+    'editing framing does not mutate the saved response',
+  )
+  assert.equal(
+    hydrateEditorForm({}).coverPresentation,
+    null,
+    'old covers keep their existing display',
+  )
+  create.state.form.coverImage = ''
+  assert.equal(buildCreateEventPayload(create.state.form).coverPresentation, null)
   create.state.showCategoryMenu = true
   create.state.selectCategory({ name: 'Music' })
   create.state.selectCategory({ name: 'Education' })
