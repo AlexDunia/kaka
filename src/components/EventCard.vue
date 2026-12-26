@@ -50,5 +50,57 @@ const onKeydown = (event) => {
   }
 }
 </script>
-<template><div v-if="loading||!event" class="event-card"><SkeletonLoader type="card" :color="color"/></div><article v-else class="event-card event-card--loaded" tabindex="0" role="link" :aria-label="`View ${eventTitle}`" @click="open" @keydown="onKeydown"><div class="event-card__image"><SeoImage v-if="eventImage" :src="eventImage" :alt="eventTitle" :title="eventTitle" imgClass="event-card-image" lazy/><div v-else class="event-card__empty-image">Cover photo will appear here</div><span v-if="isExpired" class="expired">Expired</span></div><div class="event-card__content"><h3>{{ eventTitle }}</h3><p><svg viewBox="0 0 24 24"><image :href="pngIconUrl('calendar')" width="24" height="24" preserveAspectRatio="xMidYMid meet" /></svg>{{ displayDate }}</p><p><svg viewBox="0 0 24 24"><image :href="pngIconUrl('location')" width="24" height="24" preserveAspectRatio="xMidYMid meet" /></svg>{{ venue }}</p><strong>{{ price }}</strong></div></article></template>
+<template>
+  <div v-if="loading || !event" class="event-card">
+    <SkeletonLoader type="card" :color="color" />
+  </div>
+  <article
+    v-else
+    class="event-card event-card--loaded"
+    :tabindex="showDetails ? 0 : undefined"
+    :role="showDetails ? 'link' : undefined"
+    :aria-label="showDetails ? `View ${eventTitle}` : undefined"
+    @click="open"
+    @keydown="onKeydown"
+  >
+    <div class="event-card__image">
+      <SeoImage
+        v-if="eventImage"
+        :src="eventImage"
+        :alt="eventTitle"
+        :title="eventTitle"
+        imgClass="event-card-image"
+        lazy
+      />
+      <div v-else class="event-card__empty-image">
+        <slot name="empty-image">Cover photo will appear here</slot>
+      </div>
+      <span v-if="isExpired" class="expired">Expired</span>
+    </div>
+    <div class="event-card__content">
+      <h3>{{ eventTitle }}</h3>
+      <p>
+        <svg viewBox="0 0 24 24">
+          <image
+            :href="pngIconUrl('calendar')"
+            width="24"
+            height="24"
+            preserveAspectRatio="xMidYMid meet"
+          /></svg
+        >{{ displayDate }}
+      </p>
+      <p>
+        <svg viewBox="0 0 24 24">
+          <image
+            :href="pngIconUrl('location')"
+            width="24"
+            height="24"
+            preserveAspectRatio="xMidYMid meet"
+          /></svg
+        >{{ venue }}
+      </p>
+      <strong>{{ price }}</strong>
+    </div>
+  </article>
+</template>
 <style scoped>.event-card{min-width:0}.event-card--loaded{cursor:pointer;color:var(--color-text);outline:none}.event-card--loaded:focus-visible{outline:2px solid var(--color-accent);outline-offset:4px}.event-card__image{position:relative;aspect-ratio:16/9;overflow:hidden;border:1px solid var(--color-border);border-radius:16px;background:var(--color-tab-bg)}.event-card__image :deep(img){width:100%;height:100%;object-fit:cover;transition:transform .2s ease}.event-card--loaded:hover :deep(img){transform:scale(1.018)}.event-card__empty-image{height:100%;display:grid;place-items:center;color:var(--color-muted);font-size:.82rem}.expired{position:absolute;top:12px;left:12px;padding:5px 8px;border:1px solid var(--color-border);border-radius:999px;background:var(--color-surface);color:var(--color-muted);font-size:.65rem;font-weight:750}.event-card__content{padding-top:17px}.event-card__content h3{margin:0;color:var(--color-text);font-size:clamp(1.22rem,2vw,1.48rem);line-height:1.18;transition:color .2s ease}.event-card--loaded:hover h3{color:var(--color-accent)}.event-card__content p{display:flex;align-items:center;gap:7px;margin:10px 0 0;color:var(--color-muted);font-size:.78rem}.event-card__content svg{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7}.event-card__content strong{display:block;margin-top:16px;color:var(--color-accent);font-size:.9rem}</style>

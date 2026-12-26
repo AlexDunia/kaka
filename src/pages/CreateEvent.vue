@@ -1,8 +1,9 @@
 <script setup>
 import AuthenticatedEmoji from '@/components/AuthenticatedEmoji.vue'
+import { getRushHourLogo } from '@/constants/brand'
 import { usePageLoading } from '@/composables/usePageLoading'
 import CreateEventIconField from '@/components/CreateEventIconField.vue'
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useSlug } from '@/composables/useSlug'
 import {
@@ -27,6 +28,7 @@ import {
   QuestionMarkCircleIcon,
   SparklesIcon,
   SunIcon,
+  TagIcon,
   TicketIcon,
   TrashIcon,
   TrophyIcon,
@@ -44,13 +46,13 @@ import {
 import WeeklyScheduleCalendar from '@/components/WeeklyScheduleCalendar.vue'
 import EventEditorConflict from '@/components/EventEditorConflict.vue'
 import { editorSections, sectionChanges, retainOtherSections } from '@/utils/eventEditorSections'
-import { hydrateEditorForm } from '@/utils/eventEditor'
+import { eventCategoryNames, hydrateEditorForm } from '@/utils/eventEditor'
+import { playCreateEventClick } from '@/utils/createEventClickSound'
 import { getPublicCategories } from '@/services/publicCatalog'
 import DateTimePickerInput from '@/components/DateTimePickerInput.vue'
 import CreateEventStepSkeleton from '@/components/CreateEventStepSkeleton.vue'
 import EventCard from '@/components/EventCard.vue'
 import EventPublishedDialog from '@/components/EventPublishedDialog.vue'
-import { getRushHourLogo } from '@/constants/brand'
 import { playThemeToggleClick } from '@/utils/themeClickSound'
 import {
   DEFAULT_CREATE_EVENT_TIPS,
@@ -82,6 +84,12 @@ import {
 const route = useRoute()
 const router = useRouter()
 const themeController = inject('themeController', null)
+provide('createEventClickFeedback', (event) => {
+  if (!props.embedded) playCreateEventClick(event)
+})
+const headerElement = ref(null)
+const headerHeight = ref(76)
+let headerObserver
 
 const steps = ['Basics', 'Details', 'Tickets', 'Attendees']
 const repeatRhythmOptions = [
@@ -288,6 +296,7 @@ const form = reactive({
   venueTimezone: APP_DEFAULT_TIME_ZONE,
   meetingLink: '',
   category: '',
+  categories: [],
   coverImage: '',
   coverGradient: coverTemplates[0],
   secondaryImages: [],
@@ -503,8 +512,8 @@ const minimumEndDateTime = computed(() => {
   if (!form.startsAt) return minimumStartDateTime.value
   return new Date(new Date(form.startsAt).getTime() + 60_000)
 })
-const themePreferenceKey = 'kaka-theme-preference'
-const fallbackTheme = ref('dark')
+const themePreferenceKey = 'kaka-theme-preference-v2'
+const fallbackTheme = ref('light')
 const theme = computed(() => themeController?.theme?.value || fallbackTheme.value)
 const brandLogoUrl = computed(() => getRushHourLogo(theme.value))
 let themeInstantToken = 0
@@ -518,6 +527,8 @@ const draftSaved = ref(false)
 const activeUploadTab = ref('files')
 const showTemplates = ref(false)
 const showCategoryMenu = ref(false)
+const categoryTrigger = ref(null)
+const selectedCategories = computed(() => eventCategoryNames(form))
 const showVenueResults = ref(false)
 const dragActive = ref(false)
 const urlImageValue = ref('')
@@ -882,6 +893,7 @@ const backendErrorMap = {
   freeCapacity: { field: 'freeCapacity', step: 3 },
   ticketMode: { field: 'tickets', step: 3 },
   category: { field: 'category', step: 1 },
+  categories: { field: 'category', step: 1 },
   coverImage: { field: 'coverImage', step: 2 },
   venue: { field: 'venue', step: 1 },
   meetingLink: { field: 'meetingLink', step: 1 },
@@ -1009,6 +1021,8 @@ function applyTheme(value) {
   root.classList.add('theme-instant')
   void root.offsetHeight
   root.classList.toggle('light', value === 'light')
+  root.classList.toggle('dark', value === 'dark')
+  root.style.colorScheme = value === 'light' ? 'light' : 'dark'
   const releaseInstantTheme = () => {
     if (themeInstantToken === token) root.classList.remove('theme-instant')
   }
@@ -1027,9 +1041,7 @@ function initializeTheme() {
     applyTheme(stored)
     return
   }
-  const prefersLight =
-    window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches
-  applyTheme(prefersLight ? 'light' : 'dark')
+  applyTheme('light')
 }
 
 function toggleTheme() {
@@ -1287,9 +1299,30 @@ function pickVenue(name, timeZone) {
 }
 
 function selectCategory(category) {
-  form.category = category.name
-  showCategoryMenu.value = false
+  const selected = selectedCategories.value
+  if (!selected.includes(category.name) && selected.length >= 20) {
+    setError('category', 'Choose up to 20 categories.')
+    return
+  }
+  form.categories = selected.includes(category.name)
+    ? selected.filter((name) => name !== category.name)
+    : [...selected, category.name]
+  form.category = form.categories[0] || ''
   clearError('category')
+}
+
+function closeCategoryMenu() {
+  showCategoryMenu.value = false
+  categoryTrigger.value?.focus({ preventScroll: true })
+}
+
+function handleCreateEventClick(event) {
+  if (!event.target.closest('.basics-section--category')) showCategoryMenu.value = false
+  if (!props.embedded) playCreateEventClick(event)
+}
+
+function handleCreateEventChange(event) {
+  if (!props.embedded) playCreateEventClick(event)
 }
 
 function selectEventType(type) {
@@ -1353,9 +1386,9 @@ function setSeriesEndType(type) {
 
 const flyerFormat = ref('4:5')
 const flyerFormats = [
-  { value: '4:5', label: 'Portrait ? 4:5', width: 1080, height: 1350 },
+  { value: '4:5', label: 'Portrait · 4:5', width: 1080, height: 1350 },
   { value: '9:16', label: 'Tall portrait ? 9:16', width: 1080, height: 1920 },
-  { value: '16:9', label: 'Landscape ? 16:9', width: 1600, height: 900 },
+  { value: '16:9', label: 'Landscape · 16:9', width: 1600, height: 900 },
   { value: '3:2', label: 'Wide landscape ? 3:2', width: 1500, height: 1000 },
 ]
 
@@ -1544,6 +1577,12 @@ async function publishEvent() {
 
 onMounted(async () => {
   initializeTheme()
+  if (headerElement.value) {
+    headerObserver = new ResizeObserver(() => {
+      headerHeight.value = headerElement.value?.getBoundingClientRect().height || 76
+    })
+    headerObserver.observe(headerElement.value)
+  }
   void loadCategories()
   clockTimer = setInterval(() => {
     clock.value = new Date()
@@ -1555,6 +1594,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  headerObserver?.disconnect()
   clearInterval(clockTimer)
   clearInterval(tipTimer)
   clearTimeout(toastTimer)
@@ -1640,22 +1680,28 @@ const isStepLoading = usePageLoading({
 <template>
   <div
     class="create-event-page"
-    :class="[{ 'ce-embedded': embedded, 'basics-active': !embedded && currentStep === 1 }, theme === 'dark' ? 'is-dark' : 'is-light']"
+    :style="{ '--ce-sticky-top': `${headerHeight + 16}px` }"
+    @click.capture="handleCreateEventClick"
+    @change.capture="handleCreateEventChange"
+    :class="[
+      { 'ce-embedded': embedded, 'creation-flow': !embedded },
+      theme === 'dark' ? 'is-dark' : 'is-light',
+    ]"
   >
     <div v-if="toast" class="ce-toast">{{ toast }}</div>
 
-    <header v-if="!embedded" class="ce-header">
-      <RouterLink to="/" class="ce-logo" aria-label="Go home">
-        <img :src="brandLogoUrl" alt="Rush Hour" />
-      </RouterLink>
-      <button
-        type="button"
-        class="ce-header-back"
-        :aria-label="currentStep > 1 ? 'Back to previous step' : 'Back to home'"
-        @click="handleHeaderBack"
-      >
-        <ArrowLeftIcon aria-hidden="true" />
-      </button>
+    <header v-if="!embedded" ref="headerElement" class="ce-header">
+      <div class="ce-header-start">
+        <button
+          type="button"
+          class="ce-header-back"
+          :aria-label="currentStep > 1 ? 'Back to previous step' : 'Back to home'"
+          @click="handleHeaderBack"
+        >
+          <ArrowLeftIcon aria-hidden="true" />
+        </button>
+        <img class="ce-header-brand" :src="brandLogoUrl" alt="Rush Hour Ticket" />
+      </div>
       <nav class="ce-progress" aria-label="Create event progress">
         <button
           v-for="(step, index) in steps"
@@ -1668,11 +1714,13 @@ const isStepLoading = usePageLoading({
             future: maxStepReached < index + 1,
           }"
           :disabled="maxStepReached < index + 1"
+          :aria-current="currentStep === index + 1 ? 'step' : undefined"
+          :aria-label="`${index + 1}. ${step}`"
           @click="setStep(index + 1)"
         >
-          <span class="ce-step-number">{{ index + 1 }}</span>
+          <span class="ce-step-number" aria-hidden="true">{{ index + 1 }}</span>
           <AuthenticatedEmoji :name="['calendar', 'edit', 'ticket', 'people'][index]" />
-          <span>{{ step }}</span>
+          <span class="ce-step-label">{{ step }}</span>
         </button>
       </nav>
       <div class="ce-header-actions">
@@ -1737,23 +1785,25 @@ const isStepLoading = usePageLoading({
       </div>
 
       <div v-if="!embedded" class="create-event-intro">
-        <div v-if="currentStep === 1" class="basics-page-heading">
-          <h1>
-            Let's build your<br /><em>event.</em>
-            <AuthenticatedEmoji name="sparkles" />
-          </h1>
-          <p>Start with the basics. You can update these details later.</p>
-        </div>
-        <div class="preview-toggle">
-          <span>See your event as attendees will</span>
-          <button
-            type="button"
-            class="preview-btn"
-            :class="{ on: previewOn }"
-            @click="togglePreview"
-          >
-            Preview: {{ previewOn ? 'On' : 'Off' }}
-          </button>
+        <div class="create-page-heading">
+          <template v-if="currentStep === 1">
+            <h1>Let's build your <em>event.</em> <AuthenticatedEmoji name="sparkles" /></h1>
+            <p>Start with the basics. You can update these details later.</p>
+          </template>
+          <template v-else-if="currentStep === 2">
+            <h1>Event <em>details</em> <AuthenticatedEmoji name="art" /></h1>
+            <p>
+              Add images, a description, parking and dress code details so attendees can plan.
+            </p>
+          </template>
+          <template v-else-if="currentStep === 3">
+            <h1>Event <em>tickets</em> <AuthenticatedEmoji name="ticket" /></h1>
+            <p>Choose free or paid entry, then set ticket prices and guest limits.</p>
+          </template>
+          <template v-else>
+            <h1>Attendee <em>details</em> <AuthenticatedEmoji name="people" /></h1>
+            <p>Choose the details to collect at registration and preview the confirmation email.</p>
+          </template>
         </div>
       </div>
 
@@ -1763,16 +1813,49 @@ const isStepLoading = usePageLoading({
         class="ce-columns"
         :class="{ 'preview-off': !previewOn }"
       >
+        <aside v-if="!embedded" class="preview-col" aria-label="Event preview">
+          <div class="preview-toolbar">
+            <span class="side-label">Live preview</span>
+            <button
+              type="button"
+              class="preview-btn"
+              :class="{ on: previewOn }"
+              :aria-pressed="previewOn"
+              aria-controls="create-event-live-preview"
+              aria-label="Live preview"
+              @click="togglePreview"
+            >
+              <span class="preview-switch" aria-hidden="true"><span /></span>
+              <span class="preview-state">{{ previewOn ? 'On' : 'Off' }}</span>
+            </button>
+          </div>
+          <div v-show="previewOn" id="create-event-live-preview" class="preview-body">
+            <EventCard :event="previewEvent" :show-details="false">
+              <template #empty-image>
+                <div class="preview-empty-cover">
+                  <span class="preview-empty-symbol" aria-hidden="true"><PhotoIcon /></span>
+                  <strong>Your cover goes here</strong>
+                  <span>Add a cover photo in Details.</span>
+                </div>
+              </template>
+            </EventCard>
+            <div class="tip-card">
+              <strong><InformationCircleIcon aria-hidden="true" />Tip</strong>
+              <p>{{ currentTip }}</p>
+            </div>
+          </div>
+        </aside>
         <CreateEventStepSkeleton
           v-if="isStepLoading"
+          class="ce-form-skeleton"
           :step="loadingStep"
-          :preview-on="!embedded && previewOn"
-          :embedded="embedded"
+          :preview-on="false"
+          :embedded="true"
         />
         <section v-show="!isStepLoading" class="ce-form">
           <div
             v-if="embedded ? editorSection === 'details' : currentStep === 1"
-            class="screen basics-screen"
+            class="screen basics-screen creation-screen"
           >
             <div class="ce-card">
               <div class="field" data-error-key="title">
@@ -1795,7 +1878,10 @@ const isStepLoading = usePageLoading({
                 class="basics-section basics-section--schedule"
                 aria-labelledby="event-type-heading"
               >
-                <h2 id="event-type-heading" class="basics-section-heading">Event type</h2>
+                <h2 id="event-type-heading" class="basics-section-heading">
+                  <span class="basics-section-symbol" aria-hidden="true"><CalendarDaysIcon /></span>
+                  <span>Event type</span>
+                </h2>
                 <div class="pill-row event-type-options" role="group" aria-label="Event type">
                   <button
                     type="button"
@@ -1805,6 +1891,11 @@ const isStepLoading = usePageLoading({
                     @click="selectEventType('one_time')"
                   >
                     One-time
+                    <CheckIcon
+                      class="choice-check"
+                      :class="{ 'is-selected': form.eventType === 'one_time' }"
+                      aria-hidden="true"
+                    />
                   </button>
                   <button
                     type="button"
@@ -1814,6 +1905,11 @@ const isStepLoading = usePageLoading({
                     @click="selectEventType('recurring')"
                   >
                     Recurring
+                    <CheckIcon
+                      class="choice-check"
+                      :class="{ 'is-selected': form.eventType === 'recurring' }"
+                      aria-hidden="true"
+                    />
                   </button>
                 </div>
                 <template v-if="form.eventType === 'one_time'">
@@ -2018,9 +2114,7 @@ const isStepLoading = usePageLoading({
                           </button>
                         </div>
                         <p v-if="firstOccurrenceWeekday !== null" class="help">
-                          {{
-                            WEEKDAYS.find((day) => day.value === firstOccurrenceWeekday)?.label
-                          }}
+                          {{ WEEKDAYS.find((day) => day.value === firstOccurrenceWeekday)?.label }}
                           is included because your event starts that day. Choose any other days you
                           need.
                         </p>
@@ -2176,7 +2270,10 @@ const isStepLoading = usePageLoading({
                 class="basics-section basics-section--location"
                 aria-labelledby="event-format-heading"
               >
-                <h2 id="event-format-heading" class="basics-section-heading">Format</h2>
+                <h2 id="event-format-heading" class="basics-section-heading">
+                  <span class="basics-section-symbol" aria-hidden="true"><MapPinIcon /></span>
+                  <span>Format</span>
+                </h2>
                 <div class="field">
                   <label>Where is it happening?</label>
                   <div class="pill-row">
@@ -2194,6 +2291,11 @@ const isStepLoading = usePageLoading({
                       @click="form.format = format[0]"
                     >
                       <component :is="format[2]" aria-hidden="true" /> {{ format[1] }}
+                      <CheckIcon
+                        class="choice-check"
+                        :class="{ 'is-selected': form.format === format[0] }"
+                        aria-hidden="true"
+                      />
                     </button>
                   </div>
                 </div>
@@ -2275,40 +2377,67 @@ const isStepLoading = usePageLoading({
               <section
                 class="basics-section basics-section--category"
                 aria-labelledby="category-label"
+                @keydown.esc.stop.prevent="closeCategoryMenu"
+                @focusout="
+                  $event.relatedTarget && !$event.currentTarget.contains($event.relatedTarget)
+                    ? (showCategoryMenu = false)
+                    : undefined
+                "
               >
-                <h2 id="category-label" class="basics-section-heading">Category</h2>
+                <h2 id="category-label" class="basics-section-heading">
+                  <span class="basics-section-symbol" aria-hidden="true"><TagIcon /></span>
+                  <span>Categories</span>
+                </h2>
                 <p v-if="categoryLoadError" role="alert">
                   {{ categoryLoadError }}
                   <button type="button" @click="loadCategories">Try again</button>
                 </p>
                 <div class="field" data-error-key="category">
                   <button
+                    ref="categoryTrigger"
                     type="button"
                     class="category-trigger"
                     :class="{ error: errors.category, open: showCategoryMenu }"
                     aria-haspopup="listbox"
+                    aria-controls="event-category-options"
                     :aria-expanded="showCategoryMenu"
                     aria-labelledby="category-label"
                     @click="showCategoryMenu = !showCategoryMenu"
                   >
                     <span class="category-trigger-copy">
-                      {{ form.category || 'Choose a category...' }}
+                      {{ selectedCategories.join(', ') || 'Choose categories...' }}
                     </span>
                     <ChevronDownIcon aria-hidden="true" />
                   </button>
-                  <div v-if="showCategoryMenu" class="category-menu" role="listbox">
+                  <p class="help">Choose one or more categories.</p>
+                  <div
+                    v-if="showCategoryMenu"
+                    id="event-category-options"
+                    class="category-menu"
+                    role="listbox"
+                    aria-multiselectable="true"
+                    aria-labelledby="category-label"
+                  >
                     <button
                       v-for="category in categoryOptions"
                       :key="category.name"
                       type="button"
                       class="category-option"
-                      :class="{ selected: form.category === category.name }"
+                      :class="{ selected: selectedCategories.includes(category.name) }"
                       role="option"
-                      :aria-selected="form.category === category.name"
+                      :disabled="
+                        selectedCategories.length >= 20 && !selectedCategories.includes(category.name)
+                      "
+                      :aria-selected="selectedCategories.includes(category.name)"
                       @click="selectCategory(category)"
                     >
                       <component :is="category.icon" aria-hidden="true" />
                       <span>{{ category.name }}</span>
+                      <CheckIcon
+                        v-if="selectedCategories.includes(category.name)"
+                        class="category-selected-icon"
+                        aria-hidden="true"
+                      />
                     </button>
                   </div>
                   <p v-if="errors.category" class="error-text">{{ errors.category }}</p>
@@ -2317,17 +2446,17 @@ const isStepLoading = usePageLoading({
             </div>
           </div>
 
-          <div v-if="embedded ? editorSection === 'details' : currentStep === 2" class="screen">
-            <div v-if="!embedded" class="screen-head">
-              <h1><AuthenticatedEmoji name="art" />Make it<br /><em>unforgettable.</em></h1>
-              <p>Events with great photos and descriptions get more sign-ups.</p>
-            </div>
+          <div
+            v-if="embedded ? editorSection === 'details' : currentStep === 2"
+            class="screen"
+            :class="{ 'creation-screen': !embedded }"
+          >
 
             <div class="ce-card">
               <div class="field" data-error-key="coverImage">
                 <div class="field-top">
                   <div>
-                    <label>Event images <span>Required cover Â· max 6</span></label>
+                    <label>Event images <span>Required cover · max 6</span></label>
                     <p class="help">Add a cover photo, then up to five gallery images.</p>
                   </div>
                   <button type="button" class="text-btn" @click="showTemplates = !showTemplates">
@@ -2355,6 +2484,7 @@ const isStepLoading = usePageLoading({
                   <button
                     type="button"
                     :class="{ active: activeUploadTab === 'files' }"
+                    :aria-pressed="activeUploadTab === 'files'"
                     @click="activeUploadTab = 'files'"
                   >
                     Upload files
@@ -2362,6 +2492,7 @@ const isStepLoading = usePageLoading({
                   <button
                     type="button"
                     :class="{ active: activeUploadTab === 'url' }"
+                    :aria-pressed="activeUploadTab === 'url'"
                     @click="activeUploadTab = 'url'"
                   >
                     Image URL
@@ -2371,7 +2502,11 @@ const isStepLoading = usePageLoading({
                 <div
                   v-if="activeUploadTab === 'files'"
                   class="upload-zone"
+                  role="button"
+                  tabindex="0"
                   :class="{ error: errors.coverImage, dragging: dragActive }"
+                  @keydown.enter.prevent="$event.currentTarget.click()"
+                  @keydown.space.prevent="$event.currentTarget.click()"
                   @click="$refs.fileInput.click()"
                   @dragenter.prevent="dragActive = true"
                   @dragover.prevent
@@ -2383,7 +2518,7 @@ const isStepLoading = usePageLoading({
                   <span
                     >Browse files or drag them in. The first image becomes the cover photo.</span
                   >
-                  <span>JPG, PNG, or WebP Â· best 1600x900px Â· up to 6 images</span>
+                  <span>JPG, PNG, or WebP · best 1600x900px · up to 6 images</span>
                   <input
                     ref="fileInput"
                     type="file"
@@ -2512,7 +2647,8 @@ const isStepLoading = usePageLoading({
 
               <div class="divider"><span>Extra details</span></div>
               <div class="detail-hint">
-                ðŸ’¡ <strong>Add details that help attendees plan.</strong>
+                <InformationCircleIcon aria-hidden="true" />
+                <strong>Add details that help attendees plan.</strong>
               </div>
               <div class="detail-chip-row">
                 <button
@@ -2565,11 +2701,11 @@ const isStepLoading = usePageLoading({
             </div>
           </div>
 
-          <div v-if="embedded ? editorSection === 'tickets' : currentStep === 3" class="screen">
-            <div v-if="!embedded" class="screen-head">
-              <h1><AuthenticatedEmoji name="ticket" />Set up your<br /><em>tickets.</em></h1>
-              <p>Choose free entry or set ticket prices.</p>
-            </div>
+          <div
+            v-if="embedded ? editorSection === 'tickets' : currentStep === 3"
+            class="screen"
+            :class="{ 'creation-screen': !embedded }"
+          >
 
             <div v-if="!embedded" class="info-card pink">
               <TicketIcon aria-hidden="true" />
@@ -2587,6 +2723,7 @@ const isStepLoading = usePageLoading({
                     type="button"
                     class="ticket-mode-card"
                     :class="{ selected: form.ticketMode === 'free' }"
+                    :aria-pressed="form.ticketMode === 'free'"
                     @click="selectTicketMode('free')"
                   >
                     <strong>Free admission</strong>
@@ -2596,6 +2733,7 @@ const isStepLoading = usePageLoading({
                     type="button"
                     class="ticket-mode-card"
                     :class="{ selected: form.ticketMode === 'paid' }"
+                    :aria-pressed="form.ticketMode === 'paid'"
                     @click="selectTicketMode('paid')"
                   >
                     <strong>Paid tickets</strong>
@@ -2840,11 +2978,11 @@ const isStepLoading = usePageLoading({
             </div>
           </div>
 
-          <div v-if="embedded ? editorSection === 'checkout' : currentStep === 4" class="screen">
-            <div v-if="!embedded" class="screen-head">
-              <h1><AuthenticatedEmoji name="people" />Who's<br /><em>registering?</em></h1>
-              <p>Ask only for the details you need.</p>
-            </div>
+          <div
+            v-if="embedded ? editorSection === 'checkout' : currentStep === 4"
+            class="screen"
+            :class="{ 'creation-screen': !embedded }"
+          >
 
             <div v-if="!embedded" class="info-card pink">
               <DocumentTextIcon aria-hidden="true" />
@@ -2909,7 +3047,13 @@ const isStepLoading = usePageLoading({
             </button>
           </div>
           <div v-else class="nav-actions">
-            <button v-if="currentStep > 1" type="button" class="back-btn" @click="goBack">
+            <button
+              v-if="currentStep > 1"
+              type="button"
+              class="back-btn"
+              aria-label="Back to previous step"
+              @click="goBack"
+            >
               <ArrowLeftIcon aria-hidden="true" />
             </button>
             <button
@@ -2942,14 +3086,6 @@ const isStepLoading = usePageLoading({
           </div>
         </section>
 
-        <aside v-if="!embedded && previewOn" v-show="!isStepLoading" class="preview-col">
-          <span class="side-label">Live preview</span>
-          <EventCard :event="previewEvent" :show-details="false" />
-          <div class="tip-card">
-            <strong>Tip</strong>
-            <p>{{ currentTip }}</p>
-          </div>
-        </aside>
       </div>
     </main>
 
@@ -3028,18 +3164,6 @@ const isStepLoading = usePageLoading({
   gap: clamp(14px, 2vw, 28px);
   height: var(--app-header-height, 96px);
   padding: 0 1.5rem;
-}
-
-.ce-logo {
-  display: inline-flex;
-  align-items: center;
-  padding: 0;
-}
-
-.ce-logo img {
-  height: var(--app-logo-height, 72px);
-  width: auto;
-  display: block;
 }
 
 .ce-header-back,
@@ -3207,16 +3331,6 @@ const isStepLoading = usePageLoading({
 .api-error-summary ul {
   margin: 6px 0 0;
   padding-left: 1.2rem;
-}
-
-.preview-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-bottom: 14px;
-  font-size: var(--ds-size-small);
-  color: var(--ce-ink4);
 }
 
 .preview-btn {
@@ -5056,9 +5170,6 @@ label,
   min-height: 76px;
   padding-inline: 7.5%;
 }
-.ce-logo img {
-  height: 48px;
-}
 .ce-step {
   min-height: 36px;
 }
@@ -5109,10 +5220,6 @@ label,
   }
   .ce-header {
     column-gap: var(--ds-space-8);
-  }
-  .ce-logo img {
-    width: 80px;
-    height: auto;
   }
   .ce-header-back,
   .theme-btn {

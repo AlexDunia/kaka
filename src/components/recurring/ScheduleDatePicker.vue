@@ -3,6 +3,7 @@ import { computed, nextTick, ref, useId, watch } from 'vue'
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from '@heroicons/vue/24/outline'
 import ScheduleCalendar from './ScheduleCalendar.vue'
 import { calendarDate, dateKey, formatScheduleDate } from '@/utils/explicitSchedule'
+import { focusScheduleOption } from '@/utils/focusScheduleOption'
 
 const props = defineProps({
   modelValue: String,
@@ -32,9 +33,7 @@ watch(
     const selected =
       dropdown.value?.querySelector('.is-active:not(:disabled)') ||
       dropdown.value?.querySelector('.schedule-grid button:not(:disabled)')
-    selected?.focus({
-      preventScroll: true,
-    })
+    focusScheduleOption(selected, dropdown.value)
   },
   { immediate: true },
 )
@@ -56,13 +55,14 @@ function close() {
 }
 function select(date) {
   if (
+    props.disabled ||
     !calendarDate(date) ||
     (props.minimum && date < props.minimum) ||
     (props.maximum && date > props.maximum)
   )
     return
-  emit('update:modelValue', date)
   close()
+  emit('update:modelValue', date)
 }
 function leave(event) {
   if (props.open && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget))
@@ -88,42 +88,45 @@ function leave(event) {
       }}</span
       ><ChevronDownIcon aria-hidden="true" />
     </button>
-    <div
-      v-if="open"
-      :id="`${id}-calendar`"
-      ref="dropdown"
-      class="schedule-date-dropdown"
-      role="group"
-      :aria-label="`${label} calendar`"
-    >
-      <div class="schedule-month-nav">
-        <button
-          type="button"
-          class="schedule-icon"
-          aria-label="Previous month"
-          :disabled="Boolean(minimumMonth && month <= minimumMonth)"
-          @click="navigate(-1)"
-        >
-          <ChevronLeftIcon />
-        </button>
-        <strong>{{ formatScheduleDate(`${month}-01`, { month: 'long', year: 'numeric' }) }}</strong>
-        <button
-          type="button"
-          class="schedule-icon"
-          aria-label="Next month"
-          :disabled="Boolean(maximumMonth && month >= maximumMonth)"
-          @click="navigate(1)"
-        >
-          <ChevronRightIcon />
-        </button>
-      </div>
-      <ScheduleCalendar
-        :month="month"
-        :minimum="minimum"
-        :maximum="maximum"
-        :active="modelValue"
-        @select="select"
-      />
-    </div>
+    <Transition name="rh-popup" appear
+      ><div
+        v-if="open"
+        :id="`${id}-calendar`"
+        ref="dropdown"
+        class="schedule-date-dropdown"
+        role="group"
+        :aria-label="`${label} calendar`"
+      >
+        <div class="schedule-month-nav">
+          <button
+            type="button"
+            class="schedule-icon"
+            aria-label="Previous month"
+            :disabled="Boolean(minimumMonth && month <= minimumMonth)"
+            @click="navigate(-1)"
+          >
+            <ChevronLeftIcon />
+          </button>
+          <strong>{{
+            formatScheduleDate(`${month}-01`, { month: 'long', year: 'numeric' })
+          }}</strong>
+          <button
+            type="button"
+            class="schedule-icon"
+            aria-label="Next month"
+            :disabled="Boolean(maximumMonth && month >= maximumMonth)"
+            @click="navigate(1)"
+          >
+            <ChevronRightIcon />
+          </button>
+        </div>
+        <ScheduleCalendar
+          :month="month"
+          :minimum="minimum"
+          :maximum="maximum"
+          :active="modelValue"
+          @select="select"
+        /></div
+    ></Transition>
   </div>
 </template>

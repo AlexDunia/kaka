@@ -3,6 +3,7 @@ import { onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import ScheduleDatePicker from './recurring/ScheduleDatePicker.vue'
 import ScheduleTimeDropdown from './recurring/ScheduleTimeDropdown.vue'
+import { shouldAdvanceSchedulePicker } from '@/utils/schedulePickerNavigation'
 import {
   fromLocalDateTimeString,
   isAfterOrEqual,
@@ -55,36 +56,99 @@ watch(
 )
 
 function minimum(side) {
-  return side === 'start' ? props.minimumStart : props.minimumEnd
+  if (side === 'start') return minuteBoundary(props.minimumStart)
+  const start = timestamp('start')
+  return start ? new Date(start.getTime() + 60_000) : minuteBoundary(props.minimumEnd)
+}
+
+function minuteBoundary(value) {
+  return value ? new Date(Math.ceil(value.getTime() / 60_000) * 60_000) : null
 }
 
 function minimumDate(side) {
-  return toLocalDateTimeString(minimum(side))?.slice(0, 10) || undefined
+  const limit = toLocalDateTimeString(minimum(side))?.slice(0, 10)
+  if (side === 'end' && fields.start.date) {
+    return limit && limit > fields.start.date ? limit : fields.start.date
+  }
+  return limit || undefined
 }
 
 function minimumTime(side) {
-  return fields[side].date === minimumDate(side)
-    ? toLocalDateTimeString(minimum(side))?.slice(11, 16)
-    : undefined
+  const local = toLocalDateTimeString(minimum(side))
+  return fields[side].date === local?.slice(0, 10) ? local.slice(11, 16) : undefined
 }
 
 function update(side, field, value) {
+  if (field === 'date' && value && value < minimumDate(side)) {
+    messages[side] =
+      side === 'end'
+        ? 'Choose an end date on or after the start date.'
+        : 'Choose an available start date.'
+    return
+  }
   fields[side][field] = value
-  openControl.value = ''
   messages[side] = ''
+  if (side === 'start') revalidateEnd()
+  const valid = validate(side)
+  if (!shouldAdvanceSchedulePicker()) {
+    openControl.value = ''
+    return
+  }
+  if (!valid) {
+    openControl.value = `${side}-time`
+    return
+  }
+  const next = {
+    'start-date': 'end-date',
+    'end-date': 'start-time',
+    'start-time': 'end-time',
+    'end-time': '',
+  }
+  openControl.value = value ? next[`${side}-${field}`] : ''
+  if (side === 'start' && field === 'time' && value && !fields.end.date)
+    openControl.value = 'end-date'
+}
+
+function timestamp(side) {
+  const { date, time } = fields[side]
+  return date && time ? fromLocalDateTimeString(`${date}T${time}:00`) : null
+}
+
+function validate(side) {
   const { date, time } = fields[side]
   // Partial selections stay in the controls until both pieces are chosen.
-  if (!date || !time) return publish(side, null)
-  const next = fromLocalDateTimeString(`${date}T${time}:00`)
+  if (!date || !time) {
+    publish(side, null)
+    return true
+  }
+  const next = timestamp(side)
   const limit = minimum(side)
-  if (!next || (limit && !isAfterOrEqual(next, limit))) {
+  if (!next || date < minimumDate(side) || (limit && !isAfterOrEqual(next, limit))) {
     messages[side] =
       side === 'start'
         ? 'Choose a start time at least 30 minutes from now.'
         : 'End time must be after the start time.'
-    return publish(side, null)
+    publish(side, null)
+    return false
   }
   publish(side, next)
+  return true
+}
+
+function revalidateEnd() {
+  if (fields.end.date && fields.end.date < minimumDate('end')) {
+    fields.end.date = ''
+    messages.end = 'Choose an end date on or after the start date.'
+    publish('end', null)
+    return
+  }
+  const end = timestamp('end')
+  const limit = minimum('end')
+  if (end && limit && !isAfterOrEqual(end, limit)) {
+    fields.end.time = ''
+    messages.end = 'Choose an end time after the start time.'
+    publish('end', null)
+  }
 }
 
 function publish(side, value) {
@@ -107,37 +171,43 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', outside))
 <template>
   <section ref="root" class="rh-schedule one-time-timing" aria-label="Event dates and times">
     <div class="schedule-inline-fields">
-      <div
-        v-for="side in ['start', 'end']"
-        :key="side"
-        :class="`schedule-timing-${side}`"
-        :data-error-key="side === 'start' ? 'startsAt' : 'endsAt'"
-      >
-        <ScheduleDatePicker
-          :model-value="fields[side].date"
-          :label="side === 'start' ? 'Start date' : 'End date'"
-          :minimum="minimumDate(side)"
-          :open="openControl === `${side}-date`"
-          @toggle="toggle(`${side}-date`)"
-          @update:model-value="update(side, 'date', $event)"
-        />
-        <ScheduleTimeDropdown
-          :model-value="fields[side].time"
-          :label="side === 'start' ? 'Start time' : 'End time'"
-          :minimum="minimumTime(side)"
-          :anchor="side === 'end' ? fields.start.time : undefined"
-          :open="openControl === `${side}-time`"
-          @toggle="toggle(`${side}-time`)"
-          @update:model-value="update(side, 'time', $event)"
-        />
-        <p
-          v-if="messages[side] || (side === 'start' ? startError : endError)"
-          class="schedule-error"
-          role="alert"
+      <template v-for="field in ['date', 'time']" :key="field"
+        ><div
+          v-for="side in ['start', 'end']"
+          :key="side"
+          :class="`schedule-timing-${side}`"
+          :data-error-key="side === 'start' ? 'startsAt' : 'endsAt'"
         >
-          {{ messages[side] || (side === 'start' ? startError : endError) }}
-        </p>
-      </div>
+          <ScheduleDatePicker
+            v-if="field === 'date'"
+            :model-value="fields[side].date"
+            :label="side === 'start' ? 'Start date' : 'End date'"
+            :minimum="minimumDate(side)"
+            :open="openControl === `${side}-date`"
+            @toggle="toggle(`${side}-date`)"
+            @update:model-value="update(side, 'date', $event)"
+          />
+          <ScheduleTimeDropdown
+            v-else
+            :model-value="fields[side].time"
+            :label="side === 'start' ? 'Start time' : 'End time'"
+            :minimum="minimumTime(side)"
+            :anchor="side === 'end' ? fields.start.time : undefined"
+            :open="openControl === `${side}-time`"
+            @toggle="toggle(`${side}-time`)"
+            @update:model-value="update(side, 'time', $event)"
+          />
+          <p
+            v-if="
+              field === 'time' && (messages[side] || (side === 'start' ? startError : endError))
+            "
+            class="schedule-error"
+            role="alert"
+          >
+            {{ messages[side] || (side === 'start' ? startError : endError) }}
+          </p>
+        </div></template
+      >
     </div>
   </section>
 </template>

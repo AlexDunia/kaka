@@ -1,5 +1,15 @@
 import { fromLocalDateTimeString } from './eventDateTime'
 
+export const eventCategoryNames = (form) => [
+  ...new Set(
+    Array.isArray(form.categories) && form.categories.length
+      ? form.categories
+      : form.category
+        ? [form.category]
+        : [],
+  ),
+]
+
 export const isPersistedTicketId = (id) =>
   typeof id === 'number' && Number.isSafeInteger(id) && id > 0
 const timeState = (source, keys, timeZone) =>
@@ -18,6 +28,7 @@ export function hydrateEditorForm(saved) {
     ...saved,
     venueTimezone: saved.timeZone,
     secondaryImages: [...(saved.secondaryImages || [])],
+    categories: eventCategoryNames(saved),
   }
   for (const key of ['startsAt', 'endsAt'])
     form[key] = fromLocalDateTimeString(saved[`${key}Local`])

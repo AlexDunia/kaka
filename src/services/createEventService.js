@@ -7,7 +7,7 @@ import {
   readExplicitSchedule,
   scheduleWireValue,
 } from '@/utils/explicitSchedule'
-import { isPersistedTicketId } from '@/utils/eventEditor'
+import { eventCategoryNames, isPersistedTicketId } from '@/utils/eventEditor'
 import api, { ensureCsrfCookie } from '@/api/axios'
 
 export const DEFAULT_CREATE_EVENT_TIPS = [
@@ -101,7 +101,8 @@ export const buildCreateEventPayload = (form) => ({
   venue: stripUnsafeHtml(form.venue),
   city: stripUnsafeHtml(form.city),
   meetingLink: stripUnsafeHtml(form.meetingLink),
-  category: stripUnsafeHtml(form.category),
+  category: stripUnsafeHtml(eventCategoryNames(form)[0] || ''),
+  categories: eventCategoryNames(form).map(stripUnsafeHtml),
   description: stripUnsafeHtml(form.description),
   organiser: stripUnsafeHtml(form.organiser),
   organiserWebsite: stripUnsafeHtml(form.organiserWebsite),

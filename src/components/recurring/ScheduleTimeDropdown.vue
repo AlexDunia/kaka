@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, useId, watch } from 'vue'
 
 import { formatSessionTime } from '@/utils/explicitSchedule'
+import { focusScheduleOption } from '@/utils/focusScheduleOption'
 import { ChevronDownIcon } from '@heroicons/vue/24/outline'
 const props = defineProps({
   modelValue: String,
@@ -15,20 +16,30 @@ const props = defineProps({
 })
 const emit = defineEmits(['update:modelValue', 'toggle'])
 const labelId = useId()
-const precise = ref(false),
-  list = ref(null),
+const list = ref(null),
   trigger = ref(null)
-const options = computed(() =>
-  Array.from({ length: precise.value ? 1440 : 96 }, (_, index) => {
-    const minutes = index * (precise.value ? 1 : 15)
-    return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
-  }),
-)
+const validTime = (value) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value || '')
+const clockTime = (minutes) =>
+  `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
 const allowed = (value) =>
+  validTime(value) &&
   !props.disabled &&
   (!props.minimum || value >= props.minimum) &&
   (!props.maximum || value <= props.maximum) &&
   (!props.after || value > props.after)
+const options = computed(() => {
+  const regular = Array.from({ length: 96 }, (_, index) => clockTime(index * 15))
+  const extra = [props.modelValue]
+  // Preserve saved minute values and narrow valid windows without a 1,440-item list.
+  if (!regular.some(allowed)) {
+    extra.push(props.minimum, props.maximum)
+    if (validTime(props.after)) {
+      const [hours, minutes] = props.after.split(':').map(Number)
+      if (hours * 60 + minutes < 1439) extra.push(clockTime(hours * 60 + minutes + 1))
+    }
+  }
+  return [...new Set([...regular, ...extra.filter(validTime)])].sort()
+})
 async function focusOption() {
   await nextTick()
   const anchor = props.modelValue || props.anchor || '09:00'
@@ -37,19 +48,13 @@ async function focusOption() {
   const option = list.value?.children[index]
   if (option) {
     list.value.scrollTop = option.offsetTop - list.value.offsetTop
-    option.focus({ preventScroll: true })
+    focusScheduleOption(option, list.value.closest('.schedule-time-picker'))
   }
-}
-function togglePrecision() {
-  precise.value = !precise.value
-  focusOption()
 }
 watch(
   () => props.open,
   (open) => {
     if (open) {
-      precise.value = Boolean(props.modelValue && Number(props.modelValue.slice(3)) % 15)
-      if (!options.value.some(allowed)) precise.value = true
       void focusOption()
     }
   },
@@ -59,7 +64,12 @@ async function select(value) {
   if (!allowed(value)) return
   emit('update:modelValue', value)
   await nextTick()
-  if (!document.activeElement?.closest('.schedule-time-options')) trigger.value?.focus()
+  const nextControl = trigger.value
+    ?.closest('.rh-schedule')
+    ?.querySelector(
+      '.schedule-date-button[aria-expanded="true"], .schedule-time-field[aria-expanded="true"]',
+    )
+  if (!props.open && !nextControl) trigger.value?.focus({ preventScroll: true })
 }
 function leave(event) {
   if (props.open && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget))
@@ -124,9 +134,6 @@ function keys(event, index) {
             {{ formatSessionTime(value) }}
           </button>
         </div>
-        <button type="button" class="schedule-link" @click="togglePrecision">
-          {{ precise ? 'Show fewer times' : 'Show every minute' }}
-        </button>
       </div></Transition
     >
   </div>

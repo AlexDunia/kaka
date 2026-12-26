@@ -52,6 +52,36 @@
 
 :root.dark {
   color-scheme: dark;
+  /* Design-system surfaces, including overlays outside the current page, follow
+     the same document theme as the older colour tokens. */
+  --ds-color-canvas: var(--color-bg);
+  --ds-color-surface: var(--color-surface);
+  --ds-color-surface-subtle: var(--card-bg-hover);
+  --ds-color-text: var(--color-text);
+  --ds-color-text-secondary: var(--color-muted);
+  --ds-color-text-muted: var(--color-muted);
+  --ds-color-border: var(--color-border);
+  --ds-color-border-control: var(--color-border-hover);
+  --ds-color-border-card: var(--color-card-border);
+  --ds-color-brand: var(--color-accent);
+  --ds-color-brand-hover: #f472b6;
+  --ds-color-brand-soft: color-mix(in srgb, var(--color-accent) 12%, var(--color-surface));
+  --ds-color-success: #6ed5a2;
+  --ds-color-success-soft: color-mix(in srgb, var(--ds-color-success) 12%, var(--color-surface));
+  --ds-color-warning: #edc46d;
+  --ds-color-warning-soft: color-mix(in srgb, var(--ds-color-warning) 12%, var(--color-surface));
+  --ds-color-danger: #ff8a9b;
+  --ds-color-danger-soft: color-mix(in srgb, var(--ds-color-danger) 12%, var(--color-surface));
+  --ds-color-info: #a5c5e1;
+  --ds-color-info-soft: color-mix(in srgb, var(--ds-color-info) 12%, var(--color-surface));
+  --ds-color-action: var(--color-text);
+  --ds-color-action-hover: color-mix(in srgb, var(--color-text) 90%, var(--color-surface));
+  --ds-color-on-action: var(--color-surface);
+  --ds-color-focus: #a54b76;
+  --ds-color-selection-border: color-mix(in srgb, var(--color-accent) 30%, var(--color-border));
+  --ds-color-selection-soft: var(--ds-color-brand-soft);
+  --ds-shadow-card: 0 2px 12px rgba(0, 0, 0, .12);
+  --ds-shadow-focus: 0 0 0 1px rgba(236, 72, 153, .25);
   --primary: #e84393;
   --accent: #f368e0;
   --success: #1db954;

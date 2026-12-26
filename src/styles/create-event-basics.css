@@ -1,8 +1,7 @@
-/* Basics owns its form rhythm. Keep this scoped so other creation steps retain
-   their presentation. Global typography uses !important for paragraphs; the
-   matching rules below restore the design system's helper and error hierarchy. */
-#app .create-event-page.basics-active,
-#app .create-event-page .basics-screen {
+/* All four creation steps share one presentation. Embedded editors retain their
+   existing scope. Match the global typography specificity for helpers/errors. */
+#app .create-event-page.creation-flow,
+#app .create-event-page .screen.creation-screen {
   --basics-canvas: var(--ds-color-canvas);
   --basics-surface: var(--ds-color-surface);
   --basics-field: var(--ds-color-surface);
@@ -12,8 +11,8 @@
   --basics-heading: var(--ds-color-text);
 }
 
-#app .create-event-page.is-light.basics-active,
-#app .create-event-page.is-light .basics-screen {
+#app .create-event-page.is-light.creation-flow,
+#app .create-event-page.is-light .screen.creation-screen {
   --basics-canvas: color-mix(in srgb, var(--ds-color-surface-subtle) 42%, var(--ds-color-surface));
   --basics-field: color-mix(in srgb, var(--ds-color-surface-subtle) 16%, var(--ds-color-surface));
   --basics-edge: color-mix(in srgb, var(--ds-color-text) 8%, transparent);
@@ -22,65 +21,57 @@
   --basics-heading: color-mix(in srgb, var(--ds-color-text) 72%, var(--ds-color-logo-ink));
 }
 
-#app .create-event-page.is-dark.basics-active,
-#app .create-event-page.is-dark .basics-screen {
-  --ds-color-surface: var(--color-surface);
-  --ds-color-surface-subtle: var(--color-tab-bg);
-  --ds-color-text: var(--color-text);
-  --ds-color-text-secondary: var(--color-muted);
-  --ds-color-text-muted: var(--color-muted);
-  --ds-color-border: var(--color-border);
-  --ds-color-border-control: var(--color-border);
-  --ds-color-border-card: var(--color-border);
-  --ds-color-brand: var(--color-accent);
-  --ds-color-selection-soft: color-mix(in srgb, var(--color-accent) 12%, var(--color-surface));
-  --ds-color-selection-border: color-mix(in srgb, var(--color-accent) 30%, var(--color-border));
-  --ds-color-action: var(--color-text);
-  --ds-color-action-hover: color-mix(in srgb, var(--color-text) 90%, var(--color-surface));
-  --ds-color-on-action: var(--color-surface);
+#app .create-event-page.is-light .screen.creation-screen {
+  --basics-edge: color-mix(in srgb, var(--ds-color-text) 12%, transparent);
+  --basics-input-edge: color-mix(in srgb, var(--ds-color-text) 18%, transparent);
 }
 
-#app .create-event-page .basics-screen {
+#app .create-event-page.is-dark .screen.creation-screen {
+  --basics-edge: color-mix(in srgb, var(--ds-color-text) 10%, transparent);
+  --basics-input-edge: color-mix(in srgb, var(--ds-color-text) 14%, transparent);
+}
+
+#app .create-event-page .screen.creation-screen {
   gap: var(--ds-space-32);
   color: var(--ds-color-text);
 }
 
-#app .create-event-page.basics-active {
+#app .create-event-page.creation-flow {
   background: var(--basics-canvas);
 }
 
-#app .create-event-page.basics-active .ce-wrap {
+#app .create-event-page.creation-flow:not(.ce-embedded) .ce-wrap {
   padding-block: var(--ds-space-48) var(--ds-space-64);
 }
 
-#app .create-event-page.basics-active .create-event-intro {
+#app .create-event-page.creation-flow .create-event-intro {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--ds-space-32);
-  margin-bottom: var(--ds-space-40);
+  margin-bottom: var(--ds-space-24);
 }
 
-#app .create-event-page.basics-active .basics-page-heading h1 {
+#app .create-event-page.creation-flow .create-page-heading h1 {
   margin: 0 0 var(--ds-space-12) !important;
   color: var(--basics-heading);
-  font-size: 24px !important;
+  font-size: 30px !important;
   line-height: 1.25 !important;
   letter-spacing: -0.025em !important;
 }
 
-#app .create-event-page.basics-active .basics-page-heading h1 em {
+#app .create-event-page.creation-flow .create-page-heading h1 em {
   color: var(--ds-color-brand);
   font-style: italic;
 }
 
-#app .create-event-page.basics-active .basics-page-heading .rh-auth-emoji {
+#app .create-event-page.creation-flow .create-page-heading .rh-auth-emoji {
   width: 20px !important;
   height: 20px !important;
   margin-inline-end: 0;
 }
 
-#app .create-event-page.basics-active .basics-page-heading p {
+#app .create-event-page.creation-flow .create-page-heading p {
   max-width: 52ch;
   margin: 0 !important;
   color: var(--ds-color-text-secondary);
@@ -88,79 +79,112 @@
   line-height: 1.65 !important;
 }
 
-#app .create-event-page .basics-screen p {
+#app .create-event-page .screen.creation-screen p {
   margin: 0 !important;
 }
 
-#app .create-event-page .basics-screen .ce-card {
+#app .create-event-page .screen.creation-screen .ce-card {
   display: flex;
   flex-direction: column;
-  gap: var(--ds-space-48);
+  gap: var(--ds-space-40);
   padding: var(--ds-space-48) var(--ds-rhythm-card-padding);
   border-radius: var(--ds-radius-overlay);
   border: 1px solid var(--basics-card-edge);
   background: var(--basics-surface);
-  box-shadow: 0 2px 8px rgb(17 24 39 / 0.015);
+  box-shadow: var(--ds-shadow-card);
 }
 
-#app .create-event-page .basics-screen .ce-card .field {
+#app .create-event-page .screen.creation-screen .ce-card .field {
   gap: var(--ds-space-12);
   margin-bottom: 0;
 }
 
-#app .create-event-page .basics-screen .basics-section {
+#app .create-event-page .screen.creation-screen .basics-section {
   display: flex;
   flex-direction: column;
   gap: var(--ds-space-32);
   min-width: 0;
 }
 
-#app .create-event-page .basics-screen .basics-section-heading {
-  margin: 0 0 calc(-1 * var(--ds-space-12)) !important;
+#app .create-event-page .screen.creation-screen .basics-section-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-12);
+  margin: 0 0 var(--ds-space-8) !important;
   color: var(--basics-heading);
-  font-size: var(--ds-size-body) !important;
+  font-size: var(--ds-size-h4) !important;
   line-height: 1.5 !important;
   letter-spacing: normal !important;
 }
 
-#app .create-event-page .basics-screen .basics-section--schedule {
+#app .create-event-page .screen.creation-screen .basics-section-heading::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  margin-inline-start: var(--ds-space-4);
+  background: var(--basics-card-edge);
+}
+
+#app .create-event-page .screen.creation-screen .basics-section-symbol {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  border-radius: var(--ds-radius-control);
+  background: color-mix(in srgb, var(--ds-color-brand) 5%, var(--basics-surface));
+  color: var(--ds-color-brand);
+}
+
+#app .create-event-page .screen.creation-screen .basics-section-symbol svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.5;
+}
+
+#app .create-event-page .screen.creation-screen .pill .choice-check {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  stroke-width: 2;
+  opacity: 0;
+}
+
+#app .create-event-page .screen.creation-screen .pill .choice-check.is-selected {
+  opacity: 1;
+}
+
+#app .create-event-page .screen.creation-screen .basics-section--schedule {
   gap: var(--ds-space-24);
 }
 
-#app .create-event-page .basics-screen .basics-section--schedule .basics-section-heading {
-  margin-bottom: 0 !important;
-}
-
-#app .create-event-page .basics-screen .basics-section--category {
+#app .create-event-page .screen.creation-screen .basics-section--category {
   gap: var(--ds-space-20);
 }
 
-#app .create-event-page .basics-screen .basics-section--category .basics-section-heading {
-  margin-bottom: 0 !important;
-}
-
-#app .create-event-page .basics-screen .two-col {
+#app .create-event-page .screen.creation-screen .two-col {
   gap: var(--ds-space-24);
 }
 
-#app .create-event-page .basics-screen .divider {
+#app .create-event-page .screen.creation-screen .divider {
   justify-content: flex-start;
   margin: var(--ds-space-32) 0 var(--ds-space-16);
 }
 
-#app .create-event-page .basics-screen .divider::before,
-#app .create-event-page .basics-screen .divider::after {
+#app .create-event-page .screen.creation-screen .divider::before,
+#app .create-event-page .screen.creation-screen .divider::after {
   display: none;
 }
 
-#app .create-event-page .basics-screen .divider span {
+#app .create-event-page .screen.creation-screen .divider span {
   color: var(--ds-color-text);
   font-size: var(--ds-size-body);
   font-weight: var(--ds-weight-semibold);
   line-height: 1.5;
 }
 
-#app .create-event-page .basics-screen :is(label, .schedule-label, .recurrence-label) {
+#app .create-event-page .screen.creation-screen :is(label, .schedule-label, .recurrence-label) {
   color: var(--ds-color-text-secondary);
   font-size: var(--ds-size-label);
   font-weight: var(--ds-weight-semibold);
@@ -169,11 +193,11 @@
   text-transform: none;
 }
 
-#app .create-event-page .basics-screen .schedule-label {
+#app .create-event-page .screen.creation-screen .schedule-label {
   margin-bottom: var(--ds-space-12);
 }
 
-#app .create-event-page .basics-screen label span {
+#app .create-event-page .screen.creation-screen label span {
   margin-inline-start: var(--ds-space-4);
   color: var(--ds-color-text-muted);
   font-weight: var(--ds-weight-regular);
@@ -181,9 +205,10 @@
 
 #app
   .create-event-page
-  .basics-screen
+  .screen.creation-screen
   :is(
     .field-input,
+    .datetime-input,
     .category-trigger,
     .schedule-date-button,
     .schedule-time-field,
@@ -202,44 +227,68 @@
   letter-spacing: normal;
 }
 
-#app .create-event-page .basics-screen .schedule-time-field strong {
+#app .create-event-page .screen.creation-screen .schedule-time-field strong {
   font-size: var(--ds-size-body);
   font-weight: var(--ds-weight-regular);
 }
 
-#app .create-event-page .basics-screen .field-input::placeholder {
+#app .create-event-page :is(input, textarea)::placeholder {
   color: var(--ds-color-text-muted);
-  opacity: 1;
+  opacity: 0.75;
 }
 
-#app .create-event-page .basics-screen :is(input, select, button, summary):focus-visible {
+#app .create-event-page .category-trigger-copy {
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+#app .create-event-page .category-option > span {
+  flex: 1;
+  min-width: 0;
+}
+
+#app .create-event-page .category-option .category-selected-icon {
+  width: 14px;
+  height: 14px;
+}
+
+#app .create-event-page .screen.creation-screen :is(input, select, button, summary):focus-visible {
   outline: 2px solid var(--ds-color-brand) !important;
   outline-offset: 3px;
 }
 
 #app
   .create-event-page
-  .basics-screen
-  :is(.field-input, .category-trigger, .schedule-date-button, .schedule-time-field):focus-visible {
+  .screen.creation-screen
+  :is(
+    .field-input,
+    .datetime-input,
+    .category-trigger,
+    .schedule-date-button,
+    .schedule-time-field
+  ):focus-visible {
   border-color: var(--ds-color-brand) !important;
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--ds-color-brand) 10%, transparent) !important;
 }
 
-#app .create-event-page .basics-screen :is(.field-input, .category-trigger).error {
+#app .create-event-page .screen.creation-screen :is(.field-input, .category-trigger).error {
   border-color: var(--ds-color-danger) !important;
 }
 
-#app .create-event-page .basics-screen :is(.pill-row, .schedule-frequency, .repeat-frequency-row) {
+#app
+  .create-event-page
+  .screen.creation-screen
+  :is(.pill-row, .schedule-frequency, .repeat-frequency-row) {
   gap: var(--ds-space-8);
 }
 
-#app .create-event-page .basics-screen .event-type-options {
+#app .create-event-page .screen.creation-screen .event-type-options {
   margin-bottom: var(--ds-space-8);
 }
 
 #app
   .create-event-page
-  .basics-screen
+  .screen.creation-screen
   :is(.pill, .repeat-frequency-pill, .schedule-primary, .schedule-secondary) {
   display: inline-flex;
   align-items: center;
@@ -255,7 +304,7 @@
   text-transform: none;
 }
 
-#app .create-event-page .basics-screen :is(.pill, .repeat-frequency-pill) {
+#app .create-event-page .screen.creation-screen :is(.pill, .repeat-frequency-pill) {
   min-height: 44px;
   padding-block: var(--ds-space-8);
   border: 1px solid var(--basics-edge);
@@ -263,18 +312,24 @@
   color: var(--ds-color-text-secondary);
 }
 
-#app .create-event-page .basics-screen :is(.pill, .repeat-frequency-pill).selected {
+#app .create-event-page .screen.creation-screen :is(.pill, .repeat-frequency-pill).selected {
   border-color: var(--ds-color-selection-border);
   background: var(--ds-color-selection-soft);
   color: var(--ds-color-brand);
 }
 
-#app .create-event-page.is-light .basics-screen :is(.pill, .repeat-frequency-pill).selected {
-  border-color: color-mix(in srgb, var(--ds-color-brand) 14%, transparent);
-  background: color-mix(in srgb, var(--ds-color-brand) 2%, var(--basics-surface));
+#app
+  .create-event-page.is-light
+  .screen.creation-screen
+  :is(.pill, .repeat-frequency-pill).selected {
+  border-color: color-mix(in srgb, var(--ds-color-brand) 20%, transparent);
+  background: color-mix(in srgb, var(--ds-color-brand) 4%, var(--basics-surface));
 }
 
-#app .create-event-page .basics-screen :is(.pill, .repeat-frequency-pill):not(.selected):hover {
+#app
+  .create-event-page
+  .screen.creation-screen
+  :is(.pill, .repeat-frequency-pill):not(.selected):hover {
   border-color: color-mix(in srgb, var(--ds-color-text) 16%, transparent);
   background: var(--ds-color-surface-subtle);
   color: var(--ds-color-text);
@@ -282,7 +337,7 @@
 
 #app
   .create-event-page
-  .basics-screen
+  .screen.creation-screen
   :is(
     .help,
     .error-text,
@@ -295,25 +350,28 @@
   line-height: 1.5 !important;
 }
 
-#app .create-event-page .basics-screen :is(.help, .schedule-muted, .schedule-session-status) {
+#app
+  .create-event-page
+  .screen.creation-screen
+  :is(.help, .schedule-muted, .schedule-session-status) {
   color: var(--ds-color-text-secondary);
 }
 
-#app .create-event-page .basics-screen :is(.error-text, .schedule-error) {
+#app .create-event-page .screen.creation-screen :is(.error-text, .schedule-error) {
   color: var(--ds-color-danger);
 }
 
-#app .create-event-page .basics-screen .schedule-error,
-#app .create-event-page .basics-screen .schedule-inline-hint,
-#app .create-event-page .basics-screen .schedule-inline-status {
+#app .create-event-page .screen.creation-screen .schedule-error,
+#app .create-event-page .screen.creation-screen .schedule-inline-hint,
+#app .create-event-page .screen.creation-screen .schedule-inline-status {
   margin-top: var(--ds-space-8) !important;
 }
 
-#app .create-event-page .basics-screen .schedule-list-note {
+#app .create-event-page .screen.creation-screen .schedule-list-note {
   margin-top: var(--ds-space-16) !important;
 }
 
-#app .create-event-page .basics-screen .event-duration {
+#app .create-event-page .screen.creation-screen .event-duration {
   margin: calc(-1 * var(--ds-space-12)) 0 0;
   padding: var(--ds-space-12);
   border-radius: var(--ds-radius-control);
@@ -321,26 +379,62 @@
   color: var(--ds-color-text-secondary);
 }
 
-#app .create-event-page .basics-screen :is(.schedule-inline-fields, .schedule-sessions) {
+#app .create-event-page .screen.creation-screen :is(.schedule-inline-fields, .schedule-sessions) {
   gap: var(--ds-space-24);
 }
 
-#app .create-event-page .basics-screen .one-time-timing .schedule-time-control {
-  margin-top: var(--ds-space-24);
+#app .create-event-page .screen.creation-screen .one-time-timing .schedule-time-control {
+  margin-top: 0;
 }
 
-#app .create-event-page .basics-screen :is(.schedule-inline-card, .schedule-date-summary) {
+#app .create-event-page .screen.creation-screen .basics-section-symbol {
+  transition:
+    transform var(--ds-motion-fast) ease,
+    background-color var(--ds-motion-fast) ease;
+}
+
+#app
+  .create-event-page
+  .screen.creation-screen
+  .basics-section:focus-within
+  .basics-section-symbol {
+  transform: translateY(-1px);
+  background: color-mix(in srgb, var(--ds-color-brand) 9%, var(--basics-surface));
+}
+
+@media (hover: hover) {
+  #app .create-event-page .screen.creation-screen .pill:not(:disabled):hover {
+    transform: translateY(-1px);
+  }
+}
+
+#app .create-event-page .screen.creation-screen .pill:not(:disabled):active {
+  transform: scale(0.98);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #app .create-event-page .screen.creation-screen .basics-section-symbol,
+  #app .create-event-page .screen.creation-screen .pill {
+    transition: none;
+    transform: none !important;
+  }
+}
+
+#app .create-event-page .screen.creation-screen :is(.schedule-inline-card, .schedule-date-summary) {
   padding: var(--ds-space-16);
 }
 
-#app .create-event-page .basics-screen :is(.schedule-inline-actions, .schedule-inline-footer) {
+#app
+  .create-event-page
+  .screen.creation-screen
+  :is(.schedule-inline-actions, .schedule-inline-footer) {
   gap: var(--ds-space-16);
   margin-top: var(--ds-space-16);
 }
 
 #app
   .create-event-page
-  .basics-screen
+  .screen.creation-screen
   :is(.category-menu, .venue-results, .schedule-time-picker, .schedule-date-dropdown) {
   border: 1px solid var(--basics-edge);
   border-radius: var(--ds-radius-card);
@@ -350,7 +444,7 @@
 
 #app
   .create-event-page
-  .basics-screen
+  .screen.creation-screen
   :is(.category-option, .venue-results button, .schedule-time-options button) {
   min-height: 40px;
   padding: var(--ds-space-8) var(--ds-space-12);
@@ -361,7 +455,7 @@
 /* Smaller artwork keeps the control and its value in the foreground. */
 #app
   .create-event-page
-  .basics-screen
+  .screen.creation-screen
   :is(.pill, .category-option, .input-with-icon, .create-event-icon-field, .rh-schedule)
   svg {
   width: 16px;
@@ -373,37 +467,30 @@
 
 #app
   .create-event-page
-  .basics-screen
+  .screen.creation-screen
   :is(.category-trigger, .schedule-date-button, .schedule-time-field)
   > svg,
-#app .create-event-page .basics-screen .create-event-icon-field .select-chevron {
+#app .create-event-page .screen.creation-screen .create-event-icon-field .select-chevron {
   width: 12px;
   height: 12px;
   flex-basis: 12px;
 }
 
-#app .create-event-page .basics-screen .input-with-icon > svg,
-#app .create-event-page .basics-screen .create-event-icon-field .field-symbol {
+#app .create-event-page .screen.creation-screen .input-with-icon > svg,
+#app .create-event-page .screen.creation-screen .create-event-icon-field .field-symbol {
   left: var(--ds-space-12);
 }
 
-#app .create-event-page .basics-screen .input-with-icon > input,
-#app .create-event-page .basics-screen .create-event-icon-field > .field-input {
+#app .create-event-page .screen.creation-screen .input-with-icon > input,
+#app .create-event-page .screen.creation-screen .create-event-icon-field > .field-input {
   padding-inline-start: var(--ds-space-40);
 }
 
-#app .create-event-page.basics-active .preview-toggle {
-  gap: var(--ds-space-8);
-  margin: 0;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-}
-
-#app .create-event-page.basics-active .nav-actions {
+#app .create-event-page.creation-flow .nav-actions {
   margin-top: var(--ds-space-32);
 }
 
-#app .create-event-page.basics-active :is(.ghost-btn, .preview-btn) {
+#app .create-event-page.creation-flow .ghost-btn {
   min-height: 40px;
   padding: var(--ds-space-8) var(--ds-space-16);
   border: 1px solid var(--basics-edge);
@@ -417,21 +504,132 @@
 
 /* Saving a draft is secondary to completing the current step. The shared action
    rule uses !important, so override it only within the Basics header. */
-#app .create-event-page.basics-active .ce-header .ghost-btn:not(:disabled) {
+#app .create-event-page.creation-flow .ce-header .ghost-btn:not(:disabled) {
   border-color: var(--basics-edge) !important;
   background: var(--basics-surface) !important;
   color: var(--ds-color-text) !important;
 }
 
-#app .create-event-page.basics-active .ce-header .ghost-btn:hover:not(:disabled) {
+#app .create-event-page.creation-flow .ce-header .ghost-btn:hover:not(:disabled) {
   background: var(--ds-color-surface-subtle) !important;
 }
 
-#app .create-event-page.basics-active .preview-col {
+#app .create-event-page.creation-flow .preview-col {
   gap: var(--ds-space-20);
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+  max-height: calc(100dvh - var(--ce-sticky-top) - var(--ds-space-16));
 }
 
-#app .create-event-page.basics-active .primary-btn {
+#app .create-event-page.creation-flow .ce-columns {
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: var(--ds-space-32);
+}
+
+#app .create-event-page.creation-flow :is(.ce-form, .ce-form-skeleton) {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+}
+
+#app .create-event-page.creation-flow .preview-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--ds-space-16);
+  min-height: 40px;
+  flex-shrink: 0;
+  background: var(--basics-canvas);
+}
+
+#app .create-event-page.creation-flow .preview-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-20);
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+}
+
+#app .create-event-page.creation-flow .preview-col .event-card--loaded {
+  max-width: none;
+  overflow: hidden;
+  border: 1px solid var(--basics-card-edge);
+  border-radius: var(--ds-radius-overlay) !important;
+  background: var(--basics-surface);
+  cursor: default;
+}
+
+#app .create-event-page.creation-flow .preview-col .event-card__image {
+  border: 0;
+  border-bottom: 1px solid var(--basics-card-edge);
+  border-radius: 0 !important;
+  background: color-mix(in srgb, var(--ds-color-brand) 3%, var(--basics-surface));
+}
+
+#app .create-event-page.creation-flow .preview-col .event-card__content {
+  padding: var(--ds-space-20);
+}
+
+#app .create-event-page.creation-flow .preview-col .event-card__content h3 {
+  margin: 0 0 var(--ds-space-12) !important;
+  color: var(--ds-color-text);
+  font-size: var(--ds-size-h4) !important;
+  line-height: 1.4 !important;
+}
+
+#app .create-event-page.creation-flow .preview-col .event-card__content > strong {
+  padding-top: var(--ds-space-12);
+  border-top: 1px solid var(--basics-card-edge);
+}
+
+#app .create-event-page.creation-flow .preview-col .event-card--loaded:hover img {
+  transform: none;
+}
+
+#app .create-event-page.creation-flow .preview-empty-cover {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ds-space-8);
+  padding: var(--ds-space-24);
+  text-align: center;
+}
+
+#app .create-event-page.creation-flow .preview-empty-symbol {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin-bottom: var(--ds-space-4);
+  border: 1px solid color-mix(in srgb, var(--ds-color-brand) 10%, transparent);
+  border-radius: var(--ds-radius-card);
+  background: var(--basics-surface);
+  color: var(--ds-color-brand);
+}
+
+#app .create-event-page.creation-flow .preview-empty-symbol svg {
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.5;
+}
+
+#app .create-event-page.creation-flow .preview-empty-cover strong {
+  color: var(--ds-color-text-secondary);
+  font-size: var(--ds-size-body);
+  font-weight: var(--ds-weight-medium);
+}
+
+#app .create-event-page.creation-flow .preview-empty-cover > span:last-child {
+  color: var(--ds-color-text-muted);
+  font-size: var(--ds-size-small);
+  line-height: 1.5;
+}
+
+#app .create-event-page.creation-flow .primary-btn {
   min-height: 48px;
   padding: var(--ds-space-12) var(--ds-space-16);
   border-radius: var(--ds-radius-control);
@@ -439,66 +637,661 @@
   line-height: 1.5;
 }
 
-#app .create-event-page.basics-active .primary-btn:not(:disabled) {
+#app .create-event-page.creation-flow .primary-btn:not(:disabled) {
   background: var(--ds-color-action);
   color: var(--ds-color-on-action);
 }
 
-#app .create-event-page.basics-active .primary-btn:not(:disabled):hover {
+#app .create-event-page.creation-flow .primary-btn:not(:disabled):hover {
   background: var(--ds-color-action-hover);
   transform: none;
   box-shadow: none;
 }
 
-#app .create-event-page.basics-active .side-label {
+#app .create-event-page.creation-flow .side-label {
   padding: 0;
   letter-spacing: normal;
 }
 
-#app .create-event-page.basics-active .tip-card {
+#app .create-event-page.creation-flow .tip-card {
   padding: var(--ds-space-20);
-  border: 1px solid var(--basics-card-edge);
+  border: 1px solid color-mix(in srgb, var(--ds-color-brand) 7%, transparent);
   border-radius: var(--ds-radius-card);
-  background: var(--basics-surface);
+  background: color-mix(in srgb, var(--ds-color-brand) 3%, var(--basics-surface));
   box-shadow: none;
 }
 
-#app .create-event-page.basics-active .tip-card p {
+#app .create-event-page.creation-flow .tip-card p {
   margin: var(--ds-space-8) 0 0 !important;
   font-size: var(--ds-size-small) !important;
   line-height: 1.5 !important;
 }
 
-#app .create-event-page.basics-active .ce-header :is(.ce-header-back, .theme-btn) > svg {
+#app .create-event-page.creation-flow .tip-card strong {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-8);
+}
+
+#app .create-event-page.creation-flow .tip-card strong svg {
+  width: 14px;
+  height: 14px;
+  color: var(--ds-color-brand);
+  stroke-width: 1.5;
+}
+
+#app .create-event-page.creation-flow .ce-header :is(.ce-header-back, .theme-btn) > svg {
   width: 16px;
   height: 16px;
   flex-shrink: 0;
 }
 
-#app .create-event-page.basics-active .preview-col .event-card__content p > svg {
+#app .create-event-page.creation-flow .preview-col .event-card__content p > svg {
   width: 16px !important;
   height: 16px !important;
   flex: 0 0 16px !important;
 }
 
-@media (max-width: 650px) {
-  #app .create-event-page .basics-screen .ce-card {
+/* Equal side tracks keep progress centered independently of the brand and actions. */
+#app .create-event-page.creation-flow .ce-header {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+}
+
+#app .create-event-page.creation-flow .ce-header-start {
+  display: flex;
+  grid-column: 1;
+  grid-row: 1;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+#app .create-event-page.creation-flow .ce-header-brand {
+  display: block;
+  flex: 0 0 auto;
+  width: 96px;
+  height: 48px;
+  object-fit: contain;
+}
+
+#app .create-event-page.creation-flow .ce-progress {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: center;
+  border-radius: var(--ds-radius-card);
+  gap: var(--ds-space-12);
+  padding: 0 var(--ds-space-12);
+  border: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--ds-color-text) 3%, transparent);
+  background: color-mix(in srgb, var(--ds-color-surface-subtle) 32%, transparent);
+  box-shadow: none;
+}
+
+#app .create-event-page.creation-flow .ce-header-actions {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
+}
+
+#app .create-event-page.creation-flow .draft-badge:not(.show) {
+  display: none;
+}
+
+#app .create-event-page.creation-flow .preview-col {
+  top: var(--ce-sticky-top);
+}
+
+#app .create-event-page.creation-flow .ce-header-back {
+  justify-self: start;
+}
+
+#app .create-event-page.creation-flow :is(.ce-header-back, .theme-btn, .back-btn) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 40px;
+  width: 40px;
+  min-width: 40px;
+  max-width: 40px;
+  height: 40px;
+  min-height: 40px;
+  max-height: 40px;
+  padding: 0;
+  aspect-ratio: 1;
+  border: 1px solid var(--basics-edge);
+  border-radius: 50%;
+  background: var(--basics-surface);
+}
+
+#app .create-event-page.creation-flow .ce-step {
+  min-height: 44px;
+  gap: var(--ds-space-4);
+  padding: var(--ds-space-12) var(--ds-space-4);
+  border: 0;
+  border-bottom: 1px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ds-color-text-secondary);
+  font-size: var(--ds-size-small) !important;
+  font-weight: var(--ds-weight-regular);
+  line-height: 1.5;
+  box-shadow: none;
+  transition:
+    color var(--ds-motion-fast) ease,
+    border-color var(--ds-motion-fast) ease;
+}
+
+#app .create-event-page.creation-flow .ce-step.active {
+  color: var(--ds-color-text);
+  border-bottom-color: var(--ds-color-brand-accent);
+  font-weight: var(--ds-weight-medium);
+}
+
+#app .create-event-page.creation-flow .ce-step:not(:disabled):hover {
+  color: var(--ds-color-brand-accent);
+}
+
+#app .create-event-page.creation-flow .ce-step:focus-visible {
+  outline: 2px solid var(--ds-color-focus);
+  outline-offset: -2px;
+}
+
+#app .create-event-page.creation-flow .ce-step.future {
+  color: var(--ds-color-text-muted);
+}
+
+#app .create-event-page.creation-flow .ce-step .ce-step-label {
+  display: inline;
+  white-space: nowrap;
+}
+
+#app .create-event-page.creation-flow .ce-step .rh-auth-emoji {
+  width: 14px !important;
+  height: 14px !important;
+  flex: 0 0 14px;
+  margin-inline-end: 0;
+}
+
+#app .create-event-page.creation-flow .ce-step-number {
+  box-sizing: border-box;
+  flex: 0 0 20px;
+  width: 20px;
+  min-width: 20px;
+  max-width: 20px;
+  height: 20px;
+  min-height: 20px;
+  max-height: 20px;
+  aspect-ratio: 1;
+  padding: 0;
+  line-height: 1;
+  border-radius: 50%;
+  border: 0;
+  background: var(--ds-color-surface-subtle);
+  color: var(--ds-color-text-secondary);
+  font-size: var(--ds-size-small);
+  font-weight: var(--ds-weight-medium);
+}
+
+#app .create-event-page.creation-flow .ce-step.active .ce-step-number {
+  background: var(--ds-color-brand-accent);
+  color: var(--ds-color-on-brand);
+}
+
+#app .create-event-page.creation-flow .create-page-heading {
+  min-width: 0;
+}
+
+#app .create-event-page.creation-flow .create-page-heading h1 {
+  overflow-wrap: normal;
+  animation: rh-content-enter var(--ds-motion-reveal) ease-out both;
+}
+
+#app .create-event-page.creation-flow .create-page-heading h1 > .rh-auth-emoji:first-child {
+  margin-inline-end: var(--ds-space-8);
+}
+
+/* Compact feedback without a surrounding button box. */
+#app .create-event-page.creation-flow .preview-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ds-space-8);
+  min-height: 40px;
+  padding: var(--ds-space-4) var(--ds-space-8);
+  border: 0;
+  border-radius: var(--ds-radius-control);
+  background: transparent;
+  color: var(--ds-color-text-secondary);
+  font-size: var(--ds-size-small);
+  font-weight: var(--ds-weight-medium);
+  line-height: 1.5;
+  cursor: pointer;
+  box-shadow: none;
+  transition: color var(--ds-motion-fast) ease;
+}
+
+#app .create-event-page.creation-flow .preview-btn:hover {
+  color: var(--ds-color-brand-accent);
+}
+
+#app .create-event-page.creation-flow .preview-btn:focus-visible {
+  outline: 2px solid var(--ds-color-focus);
+  outline-offset: 2px;
+}
+
+#app .create-event-page.creation-flow .preview-switch {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 28px;
+  width: 28px;
+  height: 16px;
+  padding: 2px;
+  border-radius: var(--ds-radius-pill);
+  background: color-mix(in srgb, var(--ds-color-text) 12%, var(--basics-surface));
+  transition: background-color var(--ds-motion-fast) ease;
+}
+
+#app .create-event-page.creation-flow .preview-switch > span {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--basics-surface);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
+  transition: transform var(--ds-motion-fast) ease;
+}
+
+#app .create-event-page.creation-flow .preview-btn.on .preview-switch {
+  background: var(--ds-color-brand);
+}
+
+#app .create-event-page.creation-flow .preview-btn.on .preview-switch > span {
+  transform: translateX(12px);
+}
+
+#app .create-event-page.creation-flow .preview-state {
+  min-width: 3ch;
+  text-align: start;
+}
+
+/* The later steps reuse the Basics card, label, control and helper roles. */
+#app .create-event-page.creation-flow .screen.creation-screen .divider {
+  margin: 0;
+}
+
+#app .create-event-page.creation-flow .screen.creation-screen .divider::after {
+  display: block;
+  background: var(--basics-card-edge);
+}
+
+#app .create-event-page.creation-flow .screen.creation-screen .divider span {
+  font-size: var(--ds-size-h4);
+  color: var(--basics-heading);
+}
+
+#app .create-event-page.creation-flow .screen.creation-screen .ce-card.compact {
+  gap: 0;
+}
+
+#app .create-event-page.creation-flow .screen.creation-screen :is(.field-top, .ticket-card-head) {
+  margin-bottom: 0;
+}
+
+#app .create-event-page.creation-flow .screen.creation-screen .field-top > div {
+  display: grid;
+  gap: var(--ds-space-8);
+}
+
+#app
+  .create-event-page.creation-flow
+  .screen.creation-screen
+  :is(.paid-block, .detail-fields, .ticket-list) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-24);
+  margin: 0;
+}
+
+#app
+  .create-event-page.creation-flow
+  .screen.creation-screen
+  :is(.detail-field-card, .ticket-card, .sub-panel) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-24);
+  margin: 0;
+  padding: var(--ds-space-24);
+  border: 1px solid var(--basics-edge);
+  border-radius: var(--ds-radius-card);
+  background: var(--basics-field);
+}
+
+#app
+  .create-event-page.creation-flow
+  .screen.creation-screen
+  :is(.detail-chip, .quick-chip, .inline-btn, .upload-tabs button) {
+  min-height: 44px;
+  font-size: var(--ds-size-body);
+  font-weight: var(--ds-weight-medium);
+}
+
+#app
+  .create-event-page.creation-flow
+  .screen.creation-screen
+  :is(.detail-chip, .quick-chip, .inline-btn, .ticket-mode-card) {
+  border-color: var(--basics-edge);
+  background: var(--basics-surface);
+  transition:
+    background-color var(--ds-motion-fast) ease,
+    border-color var(--ds-motion-fast) ease,
+    transform var(--ds-motion-fast) ease;
+}
+
+#app
+  .create-event-page.creation-flow
+  .screen.creation-screen
+  :is(.detail-chip, .ticket-mode-card).selected {
+  border-color: var(--ds-color-selection-border);
+  background: var(--ds-color-selection-soft);
+}
+
+#app
+  .create-event-page.creation-flow
+  .screen.creation-screen
+  :is(.detail-chip, .quick-chip, .inline-btn, .ticket-mode-card):not(:disabled):hover {
+  border-color: var(--ds-color-brand);
+}
+
+#app
+  .create-event-page.creation-flow
+  .screen.creation-screen
+  :is(.detail-chip, .quick-chip, .inline-btn, .ticket-mode-card):not(:disabled):active {
+  transform: scale(0.98);
+}
+
+#app .create-event-page.creation-flow .screen.creation-screen .ticket-card-head strong {
+  font-family: var(--ds-font-body);
+  font-weight: var(--ds-weight-semibold);
+}
+
+#app .create-event-page.creation-flow .screen.creation-screen .datetime-input {
+  padding-inline-end: var(--ds-space-48);
+}
+
+#app .create-event-page.creation-flow .screen.creation-screen .info-card {
+  padding: var(--ds-space-20);
+  border-radius: var(--ds-radius-card);
+  box-shadow: none;
+  margin-bottom: 0;
+}
+
+#app .create-event-page.creation-flow .screen.creation-screen .info-card.pink {
+  border-color: color-mix(in srgb, var(--ds-color-brand) 12%, transparent);
+  background: color-mix(in srgb, var(--ds-color-brand) 4%, var(--basics-surface));
+}
+
+#app .create-event-page.creation-flow .screen.creation-screen :is(.info-card p, .detail-hint) {
+  font-size: var(--ds-size-small) !important;
+  line-height: 1.6 !important;
+}
+
+#app .create-event-page.creation-flow .screen.creation-screen .detail-hint {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-8);
+}
+
+#app
+  .create-event-page.creation-flow
+  .screen.creation-screen
+  :is(.detail-chip, .info-card, .icon-btn, .detail-hint)
+  svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+}
+
+#app .create-event-page.creation-flow .screen.creation-screen .upload-zone {
+  padding: var(--ds-space-32) var(--ds-space-24);
+  gap: var(--ds-space-12);
+  border-width: 1px;
+  border-color: var(--basics-input-edge);
+}
+
+#app .create-event-page.creation-flow .screen.creation-screen .upload-tabs {
+  margin-bottom: 0;
+  border-color: var(--basics-edge);
+}
+
+#app .create-event-page.creation-flow .screen.creation-screen .toggle-row {
+  padding-block: var(--ds-space-20);
+  gap: var(--ds-space-16);
+  border-color: var(--basics-card-edge);
+}
+
+#app .create-event-page.creation-flow .screen.creation-screen .toggle-row > span:first-child {
+  min-width: 0;
+}
+
+#app .create-event-page.creation-flow .screen.creation-screen .toggle-row:first-child {
+  padding-top: 0;
+}
+
+#app .create-event-page.creation-flow .screen.creation-screen .toggle-row:last-child {
+  padding-bottom: 0;
+}
+
+#app .create-event-page.creation-flow .screen.creation-screen .email-body > p + p {
+  margin-top: var(--ds-space-16) !important;
+}
+
+#app .create-event-page.creation-flow .screen.creation-screen :is(.email-head, .email-body) {
+  padding: var(--ds-space-24);
+}
+
+@media (max-width: 1200px) {
+  #app .create-event-page.creation-flow .draft-badge {
+    display: none;
+  }
+}
+
+@media (max-width: 1024px) {
+  #app .create-event-page.creation-flow .ce-header {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    overflow: visible;
+  }
+
+  #app .create-event-page.creation-flow .ce-progress {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    width: 100%;
+    min-width: 0;
+  }
+}
+
+@media (max-width: 900px) {
+  #app .create-event-page.creation-flow .ce-columns {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--ds-space-16);
+  }
+
+  #app .create-event-page.creation-flow .preview-col {
+    display: contents;
+  }
+
+  #app .create-event-page.creation-flow .preview-toolbar {
+    position: sticky;
+    top: calc(var(--ce-sticky-top) - var(--ds-space-16));
+    z-index: 50;
+    grid-column: 1;
+    grid-row: 1;
+    padding-block: 0;
+    border-bottom: 1px solid var(--basics-edge);
+  }
+
+  #app .create-event-page.creation-flow :is(.ce-form, .ce-form-skeleton) {
+    grid-row: 2;
+  }
+
+  #app .create-event-page.creation-flow .preview-body {
+    grid-column: 1;
+    grid-row: 3;
+    overflow: visible;
+  }
+
+  #app
+    .create-event-page.creation-flow
+    .screen.creation-screen
+    :is(
+      .two-col,
+      .three-col,
+      .schedule-inline-fields,
+      .schedule-session,
+      .schedule-repeat-times,
+      .ticket-mode-grid,
+      .image-manager
+    ) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #app
+    .create-event-page.creation-flow
+    .screen.creation-screen
+    :is(
+      .two-col,
+      .three-col,
+      .schedule-inline-fields,
+      .schedule-sessions,
+      .schedule-session,
+      .schedule-repeat-times,
+      .paid-block,
+      .detail-fields,
+      .ticket-list
+    ) {
+    gap: var(--ds-space-32);
+  }
+
+  #app
+    .create-event-page.creation-flow
+    .one-time-timing
+    .schedule-timing-end
+    :is(.schedule-date-dropdown, .schedule-time-picker) {
+    inset-inline-start: 0;
+    inset-inline-end: auto;
+  }
+}
+
+@media (max-width: 720px) {
+  #app .create-event-page .screen.creation-screen .ce-card {
     gap: var(--ds-space-40);
     padding: var(--ds-space-32) var(--ds-space-24);
   }
 
-  #app .create-event-page.basics-active .ce-wrap {
+  #app .create-event-page.creation-flow:not(.ce-embedded) .ce-wrap {
     padding-top: var(--ds-space-32);
+    width: calc(100% - 32px);
   }
 
-  #app .create-event-page.basics-active .create-event-intro {
+  #app .create-event-page.creation-flow .create-event-intro {
     align-items: flex-start;
     flex-direction: column;
     gap: var(--ds-space-24);
-    margin-bottom: var(--ds-space-32);
+    margin-bottom: var(--ds-space-16);
   }
 
-  #app .create-event-page.basics-active .preview-toggle {
-    justify-content: flex-start;
+  #app .create-event-page.creation-flow .ce-header {
+    padding: var(--ds-space-12) var(--ds-space-16);
+  }
+
+  #app .create-event-page.creation-flow .ce-header-start {
+    gap: 12px;
+  }
+
+  #app .create-event-page.creation-flow .ce-header-brand {
+    width: 80px;
+    height: 40px;
+  }
+
+  #app .create-event-page.creation-flow .ce-step {
+    flex: 1 1 0;
+    flex-direction: column;
+    justify-content: center;
+    gap: var(--ds-space-8);
+    min-height: 60px;
+    padding: var(--ds-space-8) var(--ds-space-4);
+    font-size: var(--ds-size-small);
+  }
+
+  #app .create-event-page.creation-flow .ce-step .rh-auth-emoji {
+    display: none;
+  }
+
+  #app .create-event-page.creation-flow .ce-progress {
+    gap: var(--ds-space-4);
+    padding-inline: var(--ds-space-4);
+  }
+
+  #app .create-event-page.creation-flow .create-page-heading h1 {
+    font-size: 26px !important;
+  }
+
+  #app .create-event-page.creation-flow .create-page-heading .rh-auth-emoji {
+    width: 18px !important;
+    height: 18px !important;
+  }
+
+  #app .create-event-page.creation-flow .screen.creation-screen .basics-section-heading {
+    font-size: 15px !important;
+  }
+
+  #app .create-event-page.creation-flow .screen.creation-screen .divider span {
+    font-size: 15px;
+  }
+
+  #app .create-event-page.creation-flow .screen.creation-screen .ce-card {
+    gap: var(--ds-space-48);
+  }
+
+  #app .create-event-page.creation-flow .screen.creation-screen .ce-card.compact {
+    gap: 0;
+  }
+}
+
+@media (max-width: 360px) {
+  #app .create-event-page.creation-flow .ce-header-start {
+    gap: 8px;
+  }
+
+  #app .create-event-page.creation-flow .ce-header-brand {
+    width: 64px;
+    height: 32px;
+  }
+}
+
+@media (pointer: coarse) {
+  #app .create-event-page.creation-flow .preview-btn {
+    min-height: 44px;
+  }
+
+  #app .create-event-page.creation-flow :is(.ce-header-back, .theme-btn, .back-btn) {
+    flex-basis: 44px;
+    width: 44px;
+    min-width: 44px;
+    max-width: 44px;
+    height: 44px;
+    min-height: 44px;
+    max-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #app .create-event-page.creation-flow .create-page-heading h1 {
+    animation: none;
+  }
+
+  #app
+    .create-event-page.creation-flow
+    :is(button, input, textarea, select, .preview-switch, .preview-switch > span) {
+    transition: none !important;
   }
 }

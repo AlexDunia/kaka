@@ -34,6 +34,7 @@
           data-popup-overlay
           v-if="isPickerOpen"
           class="datetime-picker-modal-overlay"
+          @click.capture="createEventClickFeedback"
           @click.self="closePicker"
         >
           <div
@@ -66,9 +67,11 @@
 <script setup>
 import { CalendarDaysIcon } from '@heroicons/vue/24/outline'
 import { toLocalDateTimeString } from '@/utils/eventDateTime'
-import { ref, computed, nextTick } from 'vue'
+import { ref, computed, inject, nextTick } from 'vue'
 import { v4 as uuidv4 } from 'uuid'
 import DateTimePicker from './DateTimePicker.vue'
+
+const createEventClickFeedback = inject('createEventClickFeedback', () => {})
 
 const props = defineProps({
   modelValue: {

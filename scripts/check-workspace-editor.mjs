@@ -67,6 +67,43 @@ try {
   assert.ok(create.html.includes('ce-progress'))
   assert.ok(create.html.includes('Continue'))
   assert.ok(!create.html.includes('ce-embedded'))
+  const { buildCreateEventPayload } = await server.ssrLoadModule(
+    '/src/services/createEventService.js',
+  )
+  const { hydrateEditorForm } = await server.ssrLoadModule('/src/utils/eventEditor.js')
+  const { sectionChanges } = await server.ssrLoadModule('/src/utils/eventEditorSections.js')
+  create.state.showCategoryMenu = true
+  create.state.selectCategory({ name: 'Music' })
+  create.state.selectCategory({ name: 'Education' })
+  assert.deepEqual([...create.state.selectedCategories], ['Music', 'Education'])
+  assert.equal(
+    create.state.showCategoryMenu,
+    true,
+    'category choices stay open for multiple selections',
+  )
+  const categoryPayload = buildCreateEventPayload(create.state.form)
+  assert.deepEqual(categoryPayload.categories, ['Music', 'Education'])
+  assert.equal(
+    categoryPayload.category,
+    'Music',
+    'first category remains compatible with older clients',
+  )
+  assert.deepEqual(sectionChanges(categoryPayload, 'details').categories, ['Music', 'Education'])
+  create.state.selectCategory({ name: 'Music' })
+  assert.equal(create.state.form.category, 'Education')
+  create.state.selectCategory({ name: 'Education' })
+  assert.deepEqual([...create.state.selectedCategories], [])
+  assert.deepEqual(buildCreateEventPayload(create.state.form).categories, [])
+  const legacyCategories = hydrateEditorForm({ category: 'Music' })
+  assert.deepEqual(legacyCategories.categories, ['Music'])
+  const savedCategories = ['Music', 'Education']
+  const hydratedCategories = hydrateEditorForm({ category: 'Music', categories: savedCategories })
+  hydratedCategories.categories.pop()
+  assert.deepEqual(
+    savedCategories,
+    ['Music', 'Education'],
+    'editing does not mutate the saved response',
+  )
   const { default: Workspace } = await server.ssrLoadModule(
     '/src/components/event-workspace/EventWorkspace.vue',
   )

@@ -5,6 +5,7 @@ import { ChevronDownIcon, PencilSquareIcon, TrashIcon, XMarkIcon } from '@heroic
 import ScheduleDatePicker from './ScheduleDatePicker.vue'
 import ScheduleTimeDropdown from './ScheduleTimeDropdown.vue'
 import ScheduleRepeatEditor from './ScheduleRepeatEditor.vue'
+import { shouldAdvanceSchedulePicker } from '@/utils/schedulePickerNavigation'
 import {
   cloneSchedule,
   createExplicitSchedule,
@@ -255,7 +256,9 @@ function addTime() {
   if (issue) return (message.value = issue)
   if (!canAddTime.value) return
   draft.sessions.push({ startTime: '', endTime: '' })
-  openControl.value = `date-${draft.sessions.length - 1}-startTime`
+  openControl.value = shouldAdvanceSchedulePicker()
+    ? `date-${draft.sessions.length - 1}-startTime`
+    : ''
   message.value = ''
 }
 function slotsFor(date) {
@@ -268,7 +271,8 @@ function setRepeatTime(date, index, field, value) {
   if (!setSessionTime(slots, index, field, value))
     return (message.value = 'Choose a time within this date’s available times.')
   repeat.edits[date] = slots
-  openControl.value = field === 'startTime' ? `${date}-${index}-endTime` : ''
+  openControl.value =
+    shouldAdvanceSchedulePicker() && field === 'startTime' ? `${date}-${index}-endTime` : ''
   message.value = ''
 }
 function saveRepeat() {
@@ -283,8 +287,13 @@ function saveRepeat() {
 function setTime(index, field, value) {
   if (!setSessionTime(draft.sessions, index, field, value))
     return (message.value = 'Choose a time within this date’s available times.')
-  openControl.value = field === 'startTime' ? `date-${index}-endTime` : ''
+  openControl.value =
+    shouldAdvanceSchedulePicker() && field === 'startTime' ? `date-${index}-endTime` : ''
   message.value = ''
+}
+function selectDate(value) {
+  draft.date = value
+  openControl.value = shouldAdvanceSchedulePicker() ? 'date-0-startTime' : ''
 }
 function toggleControl(key) {
   openControl.value = openControl.value === key ? '' : key
@@ -555,13 +564,14 @@ onBeforeUnmount(() => {
       >
         <div class="schedule-inline-fields">
           <ScheduleDatePicker
-            v-model="draft.date"
+            :model-value="draft.date"
             label="Date"
             :disabled="readOnly || readingImage"
             :minimum="today"
             :maximum="maximum"
             :open="openControl === 'date-calendar'"
             @toggle="toggleControl('date-calendar')"
+            @update:model-value="selectDate"
           />
           <div class="schedule-sessions">
             <div v-for="(slot, index) in draft.sessions" :key="index" class="schedule-session">

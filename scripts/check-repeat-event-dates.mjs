@@ -104,8 +104,32 @@ try {
     return { html: await renderToString(app), state }
   }
   const initial = await renderSection(schedule.createExplicitSchedule())
+  let desktop = false
+  globalThis.window = { matchMedia: () => ({ matches: desktop }) }
+  const mobile = await renderSection(schedule.createExplicitSchedule())
+  mobile.state.selectDate('2027-01-26')
+  assert.equal(mobile.state.openControl, '', 'mobile date selection closes without advancing')
+  mobile.state.setTime(0, 'startTime', '09:00')
+  assert.equal(mobile.state.openControl, '', 'mobile start time does not open end time')
+  mobile.state.setTime(0, 'endTime', '10:00')
+  assert.equal(mobile.state.openControl, '')
+  mobile.state.addTime()
+  assert.equal(mobile.state.openControl, '', 'mobile additional sessions remain manually opened')
+  desktop = true
+  mobile.state.selectDate('2027-01-27')
+  assert.equal(mobile.state.openControl, 'date-0-startTime')
+  mobile.state.setTime(0, 'startTime', '09:00')
+  assert.equal(
+    mobile.state.openControl,
+    'date-0-endTime',
+    'desktop advancement resumes after resize',
+  )
+  delete globalThis.window
   assert.ok(!initial.html.includes('Add event date'))
-  assert.ok(initial.html.includes('schedule-date-button'), 'the recurring form begins with its date dropdown')
+  assert.ok(
+    initial.html.includes('schedule-date-button'),
+    'the recurring form begins with its date dropdown',
+  )
   assert.ok(initial.html.includes('Customize this occurrence'))
   assert.ok(initial.html.includes('Add another time for the same day'))
   assert.ok(!initial.html.includes('This date uses your original'))
@@ -197,7 +221,10 @@ try {
   assert.ok(!grouped.html.includes('View dates') && !grouped.html.includes('<dialog'))
   for (const day of Object.values(state.config.days)) {
     for (const slot of day.sessions) {
-      assert.ok(grouped.html.includes(schedule.formatScheduleSession(slot)), 'saved cards show their actual session time range')
+      assert.ok(
+        grouped.html.includes(schedule.formatScheduleSession(slot)),
+        'saved cards show their actual session time range',
+      )
     }
   }
   const expanding = await renderSection(state.schedule, (state) => {
@@ -277,6 +304,7 @@ try {
   const timeHtml = await renderToString(timePicker)
   assert.ok(timeHtml.match(/<button([^>]*)>\s*9:00 AM\s*<\/button>/)[1].includes('disabled'))
   assert.ok(!timeHtml.match(/<button([^>]*)>\s*9:15 AM\s*<\/button>/)[1].includes('disabled'))
+  assert.ok(!timeHtml.includes('Show every minute') && !timeHtml.includes('Show fewer times'))
   await timeState.select('09:00')
   assert.equal(pickedTime, '', 'disabled choices cannot emit a time')
   timeState.list = {
@@ -288,6 +316,29 @@ try {
   assert.equal(timeState.options[focused], '09:15', 'keyboard navigation skips disabled choices')
   timeState.keys({ key: 'End', preventDefault() {} }, 40)
   assert.equal(timeState.options[focused], '17:00')
+  async function timeOptions(props) {
+    let state
+    const app = createSSRApp(TimePicker, { label: 'Time', ...props })
+    app.mixin({
+      created() {
+        if (this.$.type.__name === 'ScheduleTimeDropdown') state = this.$.setupState
+      },
+    })
+    await renderToString(app)
+    return state
+  }
+  const savedMinute = await timeOptions({ modelValue: '18:01' })
+  assert.ok(savedMinute.options.includes('18:01'))
+  assert.equal(
+    savedMinute.options.length,
+    97,
+    'saved minute precision does not expand to every minute',
+  )
+  const finalMinute = await timeOptions({ after: '23:58', maximum: '23:59' })
+  assert.ok(finalMinute.options.includes('23:59') && finalMinute.allowed('23:59'))
+  const narrowWindow = await timeOptions({ after: '09:00', maximum: '09:10' })
+  assert.ok(narrowWindow.options.includes('09:01') && narrowWindow.allowed('09:01'))
+  assert.equal(narrowWindow.allowed('not-a-time'), false)
   const wire = schedule.scheduleWireValue(state.schedule)
   wire.configurations.monthly.days = []
   wire.configurations.monthly.drafts = []
@@ -297,5 +348,6 @@ try {
     'PASS weekly/monthly previews, skipped months, leap years, custom times, grouping/removal, duplicates, atomic validation, Vue integration and PHP map round trips',
   )
 } finally {
+  delete globalThis.window
   await server.close()
 }

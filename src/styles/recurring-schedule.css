@@ -944,7 +944,21 @@ dialog.schedule-confirm-dialog {
 }
 
 .one-time-timing .schedule-time-control {
-  margin-top: var(--ds-space-12);
+  margin-top: 0;
+}
+
+.rh-schedule :is(.schedule-date-button, .schedule-time-field) > svg {
+  transition: transform var(--ds-motion-fast) ease;
+}
+
+.rh-schedule :is(.schedule-date-button, .schedule-time-field)[aria-expanded='true'] > svg {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rh-schedule :is(.schedule-date-button, .schedule-time-field) > svg {
+    transition: none;
+  }
 }
 
 @media (max-width: 480px) {
